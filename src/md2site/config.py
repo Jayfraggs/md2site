@@ -1,3 +1,331 @@
 """Configuration schema, loading, and validation for md2site."""
 
 from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+SOURCE_LINK_MODES = frozenset({"relative", "editor", "remote", "auto"})
+THEME_MODES = frozenset({"system", "light", "dark"})
+
+
+class ConfigError(ValueError):
+    """Raised when configuration loading or validation fails."""
+
+
+@dataclass(frozen=True)
+class SearchConfig:
+    """Search index configuration."""
+
+    enabled: bool = True
+    body_chars: int = 6000
+
+
+@dataclass(frozen=True)
+class ThemePaletteConfig:
+    """Color palette tokens for a single theme mode."""
+
+    bg_primary: str
+    bg_sidebar: str
+    text_primary: str
+
+
+@dataclass(frozen=True)
+class ThemeConfig:
+    """Theme and typography configuration."""
+
+    default_mode: str = "system"
+    accent_color: str = "#7c3aed"
+    accent_color_dark: str = "#a78bfa"
+    code_theme_light: str = "default"
+    code_theme_dark: str = "github-dark"
+    light: ThemePaletteConfig = field(
+        default_factory=lambda: ThemePaletteConfig(
+            bg_primary="#ffffff",
+            bg_sidebar="#f8fafc",
+            text_primary="#0f172a",
+        )
+    )
+    dark: ThemePaletteConfig = field(
+        default_factory=lambda: ThemePaletteConfig(
+            bg_primary="#0b0f19",
+            bg_sidebar="#111827",
+            text_primary="#f1f5f9",
+        )
+    )
+    font_sans: str = "system-ui, -apple-system, sans-serif"
+    font_mono: str = "'JetBrains Mono', 'Fira Code', monospace"
+
+
+@dataclass(frozen=True)
+class Config:
+    """Resolved md2site configuration."""
+
+    site_title: str = "Project Documentation"
+    docs_dir: Path = field(default_factory=lambda: Path("."))
+    output_dir: Path = field(default_factory=lambda: Path("_site"))
+    repo_root: Path = field(default_factory=lambda: Path("."))
+    exclude: tuple[str, ...] = ()
+    source_link_mode: str = "relative"
+    remote_repo_url: str = ""
+    remote_branch: str = "main"
+    editor_scheme: str = "vscode"
+    autolink_code_paths: bool = False
+    wikilinks: bool = True
+    allow_html: bool = True
+    mermaid: bool = True
+    search: SearchConfig = field(default_factory=SearchConfig)
+    theme: ThemeConfig = field(default_factory=ThemeConfig)
+    config_path: Path | None = None
+    warnings: tuple[str, ...] = ()
+
+
+def default_config_dict() -> dict[str, Any]:
+    """Return a fresh dictionary matching the PRD §7 default config schema."""
+    return {
+        "site_title": "Project Documentation",
+        "docs_dir": ".",
+        "output_dir": "_site",
+        "repo_root": "auto",
+        "exclude": [],
+        "source_link_mode": "relative",
+        "remote_repo_url": "",
+        "remote_branch": "main",
+        "editor_scheme": "vscode",
+        "autolink_code_paths": False,
+        "wikilinks": True,
+        "allow_html": True,
+        "mermaid": True,
+        "search": {"enabled": True, "body_chars": 6000},
+        "theme": {
+            "default_mode": "system",
+            "accent_color": "#7c3aed",
+            "accent_color_dark": "#a78bfa",
+            "code_theme_light": "default",
+            "code_theme_dark": "github-dark",
+            "light": {
+                "bg_primary": "#ffffff",
+                "bg_sidebar": "#f8fafc",
+                "text_primary": "#0f172a",
+            },
+            "dark": {
+                "bg_primary": "#0b0f19",
+                "bg_sidebar": "#111827",
+                "text_primary": "#f1f5f9",
+            },
+            "font_sans": "system-ui, -apple-system, sans-serif",
+            "font_mono": "'JetBrains Mono', 'Fira Code', monospace",
+        },
+    }
+
+
+def _find_git_root(start: Path) -> Path | None:
+    """Return nearest ancestor (including start) containing ``.git``, else None."""
+    resolved = start.resolve()
+    for candidate in (resolved, *resolved.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def _deep_merge_and_collect_unknown(
+    defaults: dict[str, Any],
+    overrides: dict[str, Any],
+    prefix: str,
+    warnings: list[str],
+) -> dict[str, Any]:
+    """Deep-merge overrides onto defaults while recording unknown keys."""
+    merged: dict[str, Any] = dict(defaults)
+    for key in sorted(overrides):
+        dotted = f"{prefix}.{key}" if prefix else key
+        if key not in defaults:
+            warnings.append(f"Unknown config key '{dotted}' will be ignored")
+            continue
+        default_val = defaults[key]
+        override_val = overrides[key]
+        if isinstance(default_val, dict):
+            if not isinstance(override_val, dict):
+                raise ConfigError(
+                    f"Invalid type for '{dotted}': expected object, "
+                    f"got {type(override_val).__name__}"
+                )
+            merged[key] = _deep_merge_and_collect_unknown(
+                default_val, override_val, dotted, warnings
+            )
+        else:
+            merged[key] = override_val
+    return merged
+
+
+def _require_str(data: dict[str, Any], key: str, prefix: str = "") -> str:
+    dotted = f"{prefix}.{key}" if prefix else key
+    val = data[key]
+    if not isinstance(val, str):
+        raise ConfigError(f"Invalid type for '{dotted}': expected string, got {type(val).__name__}")
+    return val
+
+
+def _require_bool(data: dict[str, Any], key: str, prefix: str = "") -> bool:
+    dotted = f"{prefix}.{key}" if prefix else key
+    val = data[key]
+    if not isinstance(val, bool):
+        raise ConfigError(
+            f"Invalid type for '{dotted}': expected boolean, got {type(val).__name__}"
+        )
+    return val
+
+
+def _require_int(data: dict[str, Any], key: str, prefix: str = "") -> int:
+    dotted = f"{prefix}.{key}" if prefix else key
+    val = data[key]
+    if not isinstance(val, int) or isinstance(val, bool):
+        raise ConfigError(
+            f"Invalid type for '{dotted}': expected integer, got {type(val).__name__}"
+        )
+    return val
+
+
+def load_config(
+    path_or_dir: Path | str = ".",
+    *,
+    config_file: Path | str | None = None,
+) -> Config:
+    """Load md2site configuration from a directory or config file.
+
+    When ``config_file`` is provided, it is loaded directly. Otherwise, if
+    ``path_or_dir`` is a file it is loaded as the config file; if it is a
+    directory, ``md2site.config.json`` inside that directory is loaded if
+    present (without walking upward). When no config file is found, defaults
+    are used with ``docs_dir`` set to ``path_or_dir``.
+    """
+    target = Path(path_or_dir)
+    if config_file is not None:
+        cfg_path = Path(config_file)
+        if not cfg_path.is_file():
+            raise ConfigError(f"Config file not found: {cfg_path}")
+        resolved_cfg_path: Path | None = cfg_path.resolve()
+        base_dir = resolved_cfg_path.parent
+    elif target.is_file():
+        resolved_cfg_path = target.resolve()
+        base_dir = resolved_cfg_path.parent
+    elif target.is_dir():
+        base_dir = target.resolve()
+        candidate = base_dir / "md2site.config.json"
+        resolved_cfg_path = candidate if candidate.is_file() else None
+    else:
+        raise ConfigError(f"Path does not exist or is not a file/directory: {path_or_dir}")
+
+    warnings: list[str] = []
+    defaults = default_config_dict()
+
+    if resolved_cfg_path is not None:
+        try:
+            raw_text = resolved_cfg_path.read_text(encoding="utf-8-sig")
+            raw_data = json.loads(raw_text)
+        except OSError as exc:
+            raise ConfigError(f"Unable to read config file {resolved_cfg_path}: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise ConfigError(f"Invalid JSON in config file {resolved_cfg_path}: {exc}") from exc
+
+        if not isinstance(raw_data, dict):
+            raise ConfigError(f"Invalid config root in {resolved_cfg_path}: expected JSON object")
+        merged = _deep_merge_and_collect_unknown(defaults, raw_data, "", warnings)
+    else:
+        merged = defaults
+
+    site_title = _require_str(merged, "site_title")
+    docs_dir_raw = _require_str(merged, "docs_dir")
+    output_dir_raw = _require_str(merged, "output_dir")
+    repo_root_raw = _require_str(merged, "repo_root")
+
+    exclude_raw = merged["exclude"]
+    if not isinstance(exclude_raw, list) or not all(isinstance(item, str) for item in exclude_raw):
+        raise ConfigError("Invalid type for 'exclude': expected list of strings")
+    exclude = tuple(exclude_raw)
+
+    source_link_mode = _require_str(merged, "source_link_mode")
+    if source_link_mode not in SOURCE_LINK_MODES:
+        allowed = ", ".join(sorted(SOURCE_LINK_MODES))
+        raise ConfigError(
+            f"Invalid value for 'source_link_mode': {source_link_mode!r} "
+            f"(expected one of: {allowed})"
+        )
+
+    remote_repo_url = _require_str(merged, "remote_repo_url")
+    remote_branch = _require_str(merged, "remote_branch")
+    editor_scheme = _require_str(merged, "editor_scheme")
+    if not editor_scheme.strip():
+        raise ConfigError("Invalid value for 'editor_scheme': must be a non-empty string")
+
+    autolink_code_paths = _require_bool(merged, "autolink_code_paths")
+    wikilinks = _require_bool(merged, "wikilinks")
+    allow_html = _require_bool(merged, "allow_html")
+    mermaid = _require_bool(merged, "mermaid")
+
+    search_dict = merged["search"]
+    search_enabled = _require_bool(search_dict, "enabled", "search")
+    search_body_chars = _require_int(search_dict, "body_chars", "search")
+    if search_body_chars < 0:
+        raise ConfigError("Invalid value for 'search.body_chars': must be >= 0")
+    search_cfg = SearchConfig(enabled=search_enabled, body_chars=search_body_chars)
+
+    theme_dict = merged["theme"]
+    default_mode = _require_str(theme_dict, "default_mode", "theme")
+    if default_mode not in THEME_MODES:
+        allowed = ", ".join(sorted(THEME_MODES))
+        raise ConfigError(
+            f"Invalid value for 'theme.default_mode': {default_mode!r} (expected one of: {allowed})"
+        )
+
+    light_dict = theme_dict["light"]
+    light_cfg = ThemePaletteConfig(
+        bg_primary=_require_str(light_dict, "bg_primary", "theme.light"),
+        bg_sidebar=_require_str(light_dict, "bg_sidebar", "theme.light"),
+        text_primary=_require_str(light_dict, "text_primary", "theme.light"),
+    )
+    dark_dict = theme_dict["dark"]
+    dark_cfg = ThemePaletteConfig(
+        bg_primary=_require_str(dark_dict, "bg_primary", "theme.dark"),
+        bg_sidebar=_require_str(dark_dict, "bg_sidebar", "theme.dark"),
+        text_primary=_require_str(dark_dict, "text_primary", "theme.dark"),
+    )
+    theme_cfg = ThemeConfig(
+        default_mode=default_mode,
+        accent_color=_require_str(theme_dict, "accent_color", "theme"),
+        accent_color_dark=_require_str(theme_dict, "accent_color_dark", "theme"),
+        code_theme_light=_require_str(theme_dict, "code_theme_light", "theme"),
+        code_theme_dark=_require_str(theme_dict, "code_theme_dark", "theme"),
+        light=light_cfg,
+        dark=dark_cfg,
+        font_sans=_require_str(theme_dict, "font_sans", "theme"),
+        font_mono=_require_str(theme_dict, "font_mono", "theme"),
+    )
+
+    docs_dir = (base_dir / docs_dir_raw).resolve()
+    output_dir = (base_dir / output_dir_raw).resolve()
+    if repo_root_raw == "auto":
+        repo_root = _find_git_root(base_dir) or base_dir
+    else:
+        repo_root = (base_dir / repo_root_raw).resolve()
+
+    return Config(
+        site_title=site_title,
+        docs_dir=docs_dir,
+        output_dir=output_dir,
+        repo_root=repo_root,
+        exclude=exclude,
+        source_link_mode=source_link_mode,
+        remote_repo_url=remote_repo_url,
+        remote_branch=remote_branch,
+        editor_scheme=editor_scheme,
+        autolink_code_paths=autolink_code_paths,
+        wikilinks=wikilinks,
+        allow_html=allow_html,
+        mermaid=mermaid,
+        search=search_cfg,
+        theme=theme_cfg,
+        config_path=resolved_cfg_path,
+        warnings=tuple(warnings),
+    )

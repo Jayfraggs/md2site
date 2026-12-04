@@ -1,3 +1,80 @@
 """Core shared data model types for md2site."""
 
 from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from md2site.config import Config
+
+
+@dataclass(frozen=True)
+class Heading:
+    """A parsed Markdown heading with its generated anchor ID."""
+
+    level: int
+    text: str
+    id: str
+
+
+@dataclass(frozen=True)
+class AssetCopy:
+    """An asset file scheduled to be copied into the output directory."""
+
+    src: Path
+    dest_rel: PurePosixPath
+
+
+@dataclass
+class Page:
+    """A single Markdown page and its parsed/resolved artifacts."""
+
+    src: Path
+    rel: PurePosixPath
+    out_rel: PurePosixPath
+    title: str
+    order: float | None
+    hidden: bool
+    draft: bool
+    aliases: tuple[str, ...]
+    tags: tuple[str, ...]
+    meta: dict[str, Any]
+    headings: list[Heading] = field(default_factory=list)
+    tokens: list[Any] = field(default_factory=list)
+    text: str = ""
+
+
+@dataclass
+class NavNode:
+    """A node in the hierarchical navigation tree."""
+
+    label: str
+    page: Page | None
+    children: list[NavNode]
+    is_dir: bool
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    """A structured warning or error produced during build or check."""
+
+    level: str
+    code: str
+    file: str
+    line: int | None
+    message: str
+    target: str | None = None
+    suggestion: str | None = None
+
+
+@dataclass
+class Site:
+    """Aggregated site state passed across pipeline stages."""
+
+    config: Config
+    pages: list[Page]
+    nav: list[NavNode]
+    by_rel: dict[PurePosixPath, Page]
+    assets: list[AssetCopy]
+    diagnostics: list[Diagnostic]
