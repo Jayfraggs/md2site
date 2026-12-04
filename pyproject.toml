@@ -1,0 +1,67 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "md2site-cli"
+dynamic = ["version"]
+description = "Compile a folder of Markdown into a static, offline-capable HTML docs site."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Jayfraggs" },
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Documentation",
+    "Topic :: Software Development :: Documentation",
+    "Topic :: Text Processing :: Markup :: Markdown",
+]
+dependencies = [
+    "markdown-it-py>=3",
+    "mdit-py-plugins>=0.4",
+    "pygments>=2.17",
+    "jinja2>=3.1",
+    "watchdog>=4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff",
+    "build",
+]
+
+[project.scripts]
+md2site = "md2site.cli:main"
+md2site-cli = "md2site.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Jayfraggs/md2site"
+Repository = "https://github.com/Jayfraggs/md2site"
+Issues = "https://github.com/Jayfraggs/md2site/issues"
+
+[tool.hatch.version]
+path = "src/md2site/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/md2site"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
