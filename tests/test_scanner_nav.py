@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path, PurePosixPath
 
@@ -116,3 +117,96 @@ def test_scan_symlinks_and_collisions_and_determinism(tmp_path: Path) -> None:
     assert pages1 == pages2
     assert diags1 == diags2
     assert nav1 == nav2
+
+
+def test_explicit_nav_override_ordering_labels_breadcrumbs_and_diagnostics(tmp_path: Path) -> None:
+    from md2site.build import run_pipeline
+    from md2site.config import load_config
+
+    docs = tmp_path / "docs"
+    (docs / "guide").mkdir(parents=True)
+    (docs / "ref").mkdir(parents=True)
+
+    (docs / "index.md").write_text("---\norder: 100\n---\n# Home Title\n", encoding="utf-8")
+    (docs / "01_first.md").write_text("---\norder: 1\n---\n# First Page\n", encoding="utf-8")
+    (docs / "02_second.md").write_text("---\norder: 2\n---\n# Second Page\n", encoding="utf-8")
+    (docs / "unlisted.md").write_text(
+        "# Unlisted Extra\n\nStill built and searchable.\n", encoding="utf-8"
+    )
+    (docs / "guide" / "index.md").write_text("# Guide Root\n", encoding="utf-8")
+    (docs / "guide" / "a.md").write_text("# Guide A\n", encoding="utf-8")
+    (docs / "guide" / "b.md").write_text("# Guide B\n", encoding="utf-8")
+    (docs / "ref" / "cli.md").write_text("# CLI Docs\n", encoding="utf-8")
+
+    (docs / "md2site.config.json").write_text(
+        json.dumps(
+            {
+                "nav": [
+                    {"label": "Custom Start", "page": "02_second.md"},
+                    "index.md",
+                    "guide/",
+                    {"label": "Manual Group", "children": ["ref/cli.md", "01_first.md"]},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    cfg = load_config(docs)
+    res = run_pipeline(cfg, write=True)
+    assert res.diagnostics == []
+    assert [n.label for n in res.site.nav] == [
+        "Custom Start",
+        "Home Title",
+        "Guide Root",
+        "Manual Group",
+    ]
+    assert [c.label for c in res.site.nav[2].children] == ["Guide A", "Guide B"]
+    assert [p.rel.as_posix() for p in flatten(res.site.nav)] == [
+        "02_second.md",
+        "index.md",
+        "guide/index.md",
+        "guide/a.md",
+        "guide/b.md",
+        "ref/cli.md",
+        "01_first.md",
+    ]
+
+    # Active ancestor <details open>, aria-current="page", and prev/next follow explicit nav
+    cli_html = (docs / "_site" / "ref" / "cli.html").read_text(encoding="utf-8")
+    assert '<details class="nav-group" open>' in cli_html
+    assert 'aria-current="page"' in cli_html
+    assert 'href="../01_first.html"' in cli_html  # next page in explicit nav
+
+    # Custom label updates nav/breadcrumb without mutating <title> / <h1>
+    second_html = (docs / "_site" / "02_second.html").read_text(encoding="utf-8")
+    assert "<title>Second Page — Project Documentation</title>" in second_html
+    assert ">Custom Start</a>" in second_html
+
+    # Unlisted page is still compiled and included in search index, and breadcrumbs work
+    unlisted_page = res.site.by_rel[PurePosixPath("unlisted.md")]
+    assert (docs / "_site" / "unlisted.html").is_file()
+    assert breadcrumbs(res.site.nav, unlisted_page) == [("Unlisted Extra", unlisted_page)]
+    search_js = (docs / "_site" / "assets" / "search-index.js").read_text(encoding="utf-8")
+    assert "Unlisted Extra" in search_js
+
+
+def test_explicit_nav_missing_target_emits_diagnostic(tmp_path: Path) -> None:
+    from md2site.build import run_pipeline
+    from md2site.config import load_config
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "setup.md").write_text("# Setup\n", encoding="utf-8")
+    (docs / "md2site.config.json").write_text(
+        json.dumps({"nav": ["setup.md", "setp.md", "missing_dir/"]}),
+        encoding="utf-8",
+    )
+
+    cfg = load_config(docs)
+    res = run_pipeline(cfg, write=False)
+    assert len(res.diagnostics) == 2
+    assert all(d.code == "MD2S001" for d in res.diagnostics)
+    by_target = {d.target: d for d in res.diagnostics}
+    assert by_target["setp.md"].suggestion == "setup.md"
+    assert [n.label for n in res.site.nav] == ["Setup"]

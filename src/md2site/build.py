@@ -18,7 +18,7 @@ from md2site.config import Config
 from md2site.links import resolve_site
 from md2site.markdown import make_engine, parse, render
 from md2site.model import Diagnostic, Site
-from md2site.nav import build_nav
+from md2site.nav import resolve_nav
 from md2site.render import RenderSession, render_landing, render_page
 from md2site.scanner import scan
 from md2site.search import build_search_index_js
@@ -60,14 +60,15 @@ def run_pipeline(
         parse(page, raw_text, engine)
 
     # Pass 2b: index + resolve
-    nav = build_nav(pages)
+    cfg_label = config.config_path.name if config.config_path is not None else "md2site.config.json"
+    nav, nav_diags = resolve_nav(pages, config.nav, config_file=cfg_label)
     site = Site(
         config=config,
         pages=pages,
         nav=nav,
         by_rel={},
         assets=[],
-        diagnostics=scan_diags,
+        diagnostics=[*scan_diags, *nav_diags],
     )
     resolve_site(site)
 

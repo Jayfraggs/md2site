@@ -90,3 +90,60 @@ def test_config_bad_json_raises_config_error(tmp_path: Path) -> None:
     (tmp_path / "md2site.config.json").write_text("{bad json", encoding="utf-8")
     with pytest.raises(ConfigError):
         load_config(tmp_path)
+
+
+def test_config_nav_valid_entries(tmp_path: Path) -> None:
+    assert load_config(tmp_path).nav is None
+
+    payload = {
+        "nav": [
+            "index.md",
+            "guide/",
+            {"label": "Start Here", "page": "./quickstart.md"},
+            {
+                "label": "Reference",
+                "page": "ref/index.md",
+                "children": ["ref/cli.md", {"label": "Config", "page": "ref/config.md"}],
+            },
+            {"label": "More", "children": ["about.md"]},
+        ]
+    }
+    (tmp_path / "md2site.config.json").write_text(json.dumps(payload), encoding="utf-8")
+    cfg = load_config(tmp_path)
+    assert cfg.nav is not None
+    assert len(cfg.nav) == 5
+    assert cfg.nav[0].path == "index.md"
+    assert cfg.nav[1].path == "guide"
+    assert cfg.nav[1].is_dir_auto is True
+    assert cfg.nav[2].label == "Start Here"
+    assert cfg.nav[2].path == "quickstart.md"
+    assert cfg.nav[3].has_children is True
+    assert cfg.nav[3].children[1].label == "Config"
+    assert cfg.nav[4].path is None
+    assert cfg.nav[4].label == "More"
+
+
+@pytest.mark.parametrize(
+    ("nav_payload", "expected_msg"),
+    [
+        ("index.md", "nav"),
+        ([123], "nav[0]"),
+        ([""], "nav[0]"),
+        (["/abs.md"], "absolute"),
+        (["../escape.md"], ".."),
+        (["./"], "invalid"),
+        ([{"label": "Empty"}], "nav[0]"),
+        ([{"children": ["a.md"]}], "label"),
+        ([{"label": "Bad", "page": "dir/"}], "directory"),
+        ([{"label": "Bad", "page": "a.md", "extra": 1}], "Unknown key"),
+    ],
+)
+def test_config_nav_validation_errors(
+    tmp_path: Path, nav_payload: object, expected_msg: str
+) -> None:
+    (tmp_path / "md2site.config.json").write_text(
+        json.dumps({"nav": nav_payload}), encoding="utf-8"
+    )
+    with pytest.raises(ConfigError) as exc_info:
+        load_config(tmp_path)
+    assert expected_msg in str(exc_info.value)

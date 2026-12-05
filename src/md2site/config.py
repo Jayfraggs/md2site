@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 SOURCE_LINK_MODES = frozenset({"relative", "editor", "remote", "auto"})
@@ -60,6 +60,17 @@ class ThemeConfig:
 
 
 @dataclass(frozen=True)
+class NavConfigEntry:
+    """Explicit navigation entry configured under ``nav`` in ``md2site.config.json``."""
+
+    path: str | None = None
+    label: str | None = None
+    children: tuple[NavConfigEntry, ...] = ()
+    is_dir_auto: bool = False
+    has_children: bool = False
+
+
+@dataclass(frozen=True)
 class Config:
     """Resolved md2site configuration."""
 
@@ -78,6 +89,7 @@ class Config:
     mermaid: bool = True
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
+    nav: tuple[NavConfigEntry, ...] | None = None
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -98,6 +110,7 @@ def default_config_dict() -> dict[str, Any]:
         "wikilinks": True,
         "allow_html": True,
         "mermaid": True,
+        "nav": None,
         "search": {"enabled": True, "body_chars": 6000},
         "theme": {
             "default_mode": "system",
@@ -185,6 +198,85 @@ def _require_int(data: dict[str, Any], key: str, prefix: str = "") -> int:
             f"Invalid type for '{dotted}': expected integer, got {type(val).__name__}"
         )
     return val
+
+
+def _normalize_nav_rel(raw: str, dotted: str, *, allow_trailing_slash: bool) -> tuple[str, bool]:
+    """Validate and normalize a nav relative POSIX path entry."""
+    val = raw.strip().replace("\\", "/")
+    if not val:
+        raise ConfigError(f"Invalid value for '{dotted}': must be a non-empty string")
+    if val.startswith("/"):
+        raise ConfigError(f"Invalid value for '{dotted}': path cannot be absolute ({raw!r})")
+    is_dir_auto = val.endswith("/")
+    if is_dir_auto and not allow_trailing_slash:
+        raise ConfigError(
+            f"Invalid value for '{dotted}': 'page' cannot be a directory path ({raw!r})"
+        )
+    trimmed = val.rstrip("/")
+    if not trimmed:
+        raise ConfigError(f"Invalid value for '{dotted}': invalid directory path ({raw!r})")
+    norm_path = PurePosixPath(trimmed)
+    if ".." in norm_path.parts:
+        raise ConfigError(f"Invalid value for '{dotted}': path cannot contain '..' ({raw!r})")
+    norm = norm_path.as_posix()
+    if norm == ".":
+        raise ConfigError(f"Invalid value for '{dotted}': invalid path ({raw!r})")
+    return norm, is_dir_auto
+
+
+def _parse_nav_entry(raw: Any, dotted: str) -> NavConfigEntry:
+    if isinstance(raw, str):
+        norm, is_dir_auto = _normalize_nav_rel(raw, dotted, allow_trailing_slash=True)
+        return NavConfigEntry(path=norm, is_dir_auto=is_dir_auto)
+
+    if isinstance(raw, dict):
+        allowed_keys = {"label", "page", "children"}
+        for key in sorted(raw):
+            if key not in allowed_keys:
+                raise ConfigError(f"Unknown key '{dotted}.{key}' in nav entry")
+
+        label: str | None = None
+        if "label" in raw and raw["label"] is not None:
+            if not isinstance(raw["label"], str) or not raw["label"].strip():
+                raise ConfigError(f"Invalid value for '{dotted}.label': expected non-empty string")
+            label = raw["label"].strip()
+
+        page_path: str | None = None
+        if "page" in raw and raw["page"] is not None:
+            if not isinstance(raw["page"], str):
+                raise ConfigError(f"Invalid type for '{dotted}.page': expected string")
+            page_path, _ = _normalize_nav_rel(
+                raw["page"], f"{dotted}.page", allow_trailing_slash=False
+            )
+
+        children: tuple[NavConfigEntry, ...] = ()
+        has_children = "children" in raw and raw["children"] is not None
+        if has_children:
+            children = _parse_nav_list(raw["children"], f"{dotted}.children")
+
+        if page_path is None and not has_children:
+            raise ConfigError(f"Invalid nav object at '{dotted}': expected 'page' or 'children'")
+        if page_path is None and label is None:
+            raise ConfigError(
+                f"Invalid nav object at '{dotted}': section without 'page' requires 'label'"
+            )
+        return NavConfigEntry(
+            path=page_path,
+            label=label,
+            children=children,
+            is_dir_auto=False,
+            has_children=has_children,
+        )
+
+    raise ConfigError(
+        f"Invalid type for '{dotted}': expected string or object, got {type(raw).__name__}"
+    )
+
+
+def _parse_nav_list(raw: Any, dotted: str) -> tuple[NavConfigEntry, ...]:
+    if not isinstance(raw, list):
+        raise ConfigError(f"Invalid type for '{dotted}': expected list, got {type(raw).__name__}")
+    return tuple(_parse_nav_entry(item, f"{dotted}[{idx}]") for idx, item in enumerate(raw))
 
 
 def load_config(
@@ -303,6 +395,9 @@ def load_config(
         font_mono=_require_str(theme_dict, "font_mono", "theme"),
     )
 
+    raw_nav = merged["nav"]
+    nav_cfg = _parse_nav_list(raw_nav, "nav") if raw_nav is not None else None
+
     docs_dir = (base_dir / docs_dir_raw).resolve()
     output_dir = (base_dir / output_dir_raw).resolve()
     if repo_root_raw == "auto":
@@ -326,6 +421,7 @@ def load_config(
         mermaid=mermaid,
         search=search_cfg,
         theme=theme_cfg,
+        nav=nav_cfg,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )
