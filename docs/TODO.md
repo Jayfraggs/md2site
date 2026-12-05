@@ -7,4 +7,5 @@ Items parked from prompts or deferred for later prompts.
 - [x] Implement link rewriter, wikilinks, source-file linking, and diagnostics (Prompt 04).
 - [x] Implement Jinja2 templates, theme, CSS/JS, and reader UI (Prompt 05).
 - [x] Implement offline JS search index/modal, vendored Mermaid, and asset emission (Prompt 06).
-- [ ] Implement build pipeline, init, check, watch, and CLI wiring (Prompt 07).
+- [x] Implement build pipeline, init, check, watch, and CLI wiring (Prompt 07).
+- [ ] Implement agent skill, hook command, and AGENTS.md snippet (Prompt 08).

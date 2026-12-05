@@ -1,3 +1,151 @@
 """Two-pass build and check pipeline orchestrator for md2site."""
 
 from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from md2site.assets import (
+    clean_stale_files,
+    emit_copies,
+    emit_static,
+    plan_static_rel_paths,
+    validate_safe_output_dir,
+    write_if_changed,
+)
+from md2site.config import Config
+from md2site.links import resolve_site
+from md2site.markdown import make_engine, parse, render
+from md2site.model import Diagnostic, Site
+from md2site.nav import build_nav
+from md2site.render import RenderSession, render_landing, render_page
+from md2site.scanner import scan
+from md2site.search import build_search_index_js
+
+
+@dataclass
+class BuildResult:
+    """Result returned by ``run_pipeline``."""
+
+    site: Site
+    diagnostics: list[Diagnostic]
+    written_files: list[Path]
+    skipped_count: int
+    removed_files: list[Path]
+    duration_ms: int
+    generated_landing: bool = False
+
+
+def run_pipeline(
+    config: Config,
+    *,
+    drafts: bool = False,
+    write: bool = True,
+) -> BuildResult:
+    """Execute the two-pass md2site pipeline.
+
+    When ``write`` is False (``md2site check``), stops immediately after
+    ``resolve_site`` without touching the output directory on disk.
+    """
+    t0 = time.perf_counter()
+
+    # Pass 1: scan
+    pages, scan_diags = scan(config, include_drafts=drafts)
+
+    # Pass 2a: parse (reuse one MarkdownIt engine per run)
+    engine = make_engine(config)
+    for page in pages:
+        raw_text = page.src.read_bytes().decode("utf-8-sig", errors="replace")
+        parse(page, raw_text, engine)
+
+    # Pass 2b: index + resolve
+    nav = build_nav(pages)
+    site = Site(
+        config=config,
+        pages=pages,
+        nav=nav,
+        by_rel={},
+        assets=[],
+        diagnostics=scan_diags,
+    )
+    resolve_site(site)
+
+    if not write:
+        duration_ms = int((time.perf_counter() - t0) * 1000)
+        return BuildResult(
+            site=site,
+            diagnostics=list(site.diagnostics),
+            written_files=[],
+            skipped_count=0,
+            removed_files=[],
+            duration_ms=duration_ms,
+        )
+
+    out_dir = config.output_dir
+    validate_safe_output_dir(out_dir, config)
+
+    has_mermaid = any(bool(config.mermaid and p.meta.get("_has_mermaid")) for p in site.pages)
+    search_index_js = build_search_index_js(site) if config.search.enabled else None
+
+    written: list[Path] = []
+    skipped = 0
+
+    static_written = emit_static(
+        config,
+        out_dir,
+        has_mermaid=has_mermaid,
+        search_index_js=search_index_js,
+    )
+    written.extend(static_written)
+    static_expected = plan_static_rel_paths(
+        config,
+        has_mermaid=has_mermaid,
+        has_search_index=config.search.enabled,
+    )
+    skipped += max(0, len(static_expected) - len(static_written))
+
+    copies_written = emit_copies(site, out_dir)
+    written.extend(copies_written)
+    skipped += max(0, len(site.assets) - len(copies_written))
+
+    expected_rel_paths: list[PurePosixPath] = [*static_expected, *(a.dest_rel for a in site.assets)]
+    has_root_index = False
+
+    session = RenderSession.create(site)
+    for page in site.pages:
+        if page.out_rel == PurePosixPath("index.html"):
+            has_root_index = True
+        body_html = render(page, engine)
+        full_html = render_page(site, page, body_html, session=session)
+        dest_html = out_dir / page.out_rel
+        expected_rel_paths.append(page.out_rel)
+        if write_if_changed(dest_html, full_html.encode("utf-8")):
+            written.append(dest_html)
+        else:
+            skipped += 1
+
+    generated_landing = False
+    if not has_root_index:
+        landing_html = render_landing(site)
+        landing_rel = PurePosixPath("index.html")
+        landing_dest = out_dir / landing_rel
+        expected_rel_paths.append(landing_rel)
+        if write_if_changed(landing_dest, landing_html.encode("utf-8")):
+            written.append(landing_dest)
+        else:
+            skipped += 1
+        generated_landing = True
+
+    removed_files = clean_stale_files(out_dir, expected_rel_paths, config)
+    duration_ms = int((time.perf_counter() - t0) * 1000)
+
+    return BuildResult(
+        site=site,
+        diagnostics=list(site.diagnostics),
+        written_files=written,
+        skipped_count=skipped,
+        removed_files=removed_files,
+        duration_ms=duration_ms,
+        generated_landing=generated_landing,
+    )

@@ -4,8 +4,26 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections import defaultdict
+from dataclasses import replace
+from pathlib import Path
 
 from md2site import __version__
+from md2site.build import run_pipeline
+from md2site.config import Config, ConfigError, load_config
+from md2site.diagnostics import format_diagnostic, to_json
+from md2site.init_cmd import InitError, run_init
+from md2site.model import Diagnostic
+from md2site.watcher import watch_and_serve
+
+_HELP_EPILOG = """\
+examples:
+  md2site init docs
+  md2site build docs --strict
+  md2site check docs --json
+  md2site watch docs --port 8000 --open
+  md2site hook < hook-payload.json
+"""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -13,6 +31,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="md2site",
         description="Compile a folder of Markdown into a static, offline-capable HTML docs site.",
+        epilog=_HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--version",
@@ -169,9 +189,158 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _print_grouped_diagnostics(diagnostics: list[Diagnostic]) -> None:
+    if not diagnostics:
+        return
+    by_file: dict[str, list[Diagnostic]] = defaultdict(list)
+    for diag in diagnostics:
+        by_file[diag.file].append(diag)
+    for file_rel in sorted(by_file):
+        for diag in by_file[file_rel]:
+            print(format_diagnostic(diag), file=sys.stderr)
+
+
+def _load_cli_config(
+    path: str,
+    *,
+    config_file: str | None = None,
+    mode: str | None = None,
+    out_dir: str | None = None,
+) -> Config:
+    cfg = load_config(path, config_file=config_file)
+    if mode is not None:
+        cfg = replace(cfg, source_link_mode=mode)
+    if out_dir is not None:
+        cfg = replace(cfg, output_dir=Path(out_dir).resolve())
+    return cfg
+
+
+def _handle_init(args: argparse.Namespace) -> int:
+    try:
+        res = run_init(args.path, force=args.force, with_skill=args.with_skill)
+    except (InitError, OSError) as exc:
+        print(f"md2site init: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"Initialized md2site in {res.target_dir}", file=sys.stderr)
+    print(f"  created {res.config_path}", file=sys.stderr)
+    print(f"  created {res.custom_css_path}", file=sys.stderr)
+    print(f"  ensured {res.output_dir}", file=sys.stderr)
+    if res.gitignore_updated and res.gitignore_path is not None:
+        print(f"  added {res.gitignore_entry} to {res.gitignore_path}", file=sys.stderr)
+    for notice in res.notices:
+        print(f"  note: {notice}", file=sys.stderr)
+    return 0
+
+
+def _handle_build(args: argparse.Namespace) -> int:
+    try:
+        cfg = _load_cli_config(
+            args.path,
+            config_file=args.config,
+            mode=args.mode,
+            out_dir=args.out,
+        )
+        if not args.quiet:
+            for warn in cfg.warnings:
+                print(f"warning: {warn}", file=sys.stderr)
+        result = run_pipeline(cfg, drafts=args.drafts, write=True)
+    except (ConfigError, OSError) as exc:
+        print(f"md2site build: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json_output:
+        print(
+            to_json(
+                result.diagnostics,
+                pages=len(result.site.pages),
+                duration_ms=result.duration_ms,
+            ),
+            file=sys.stdout,
+        )
+    elif not args.quiet:
+        _print_grouped_diagnostics(result.diagnostics)
+        err_cnt = sum(1 for d in result.diagnostics if d.level == "error")
+        warn_cnt = sum(1 for d in result.diagnostics if d.level == "warning")
+        print(
+            f"Built {len(result.site.pages)} pages "
+            f"({len(result.written_files)} written, {result.skipped_count} unchanged, "
+            f"{len(result.removed_files)} removed) in {result.duration_ms} ms "
+            f"[{err_cnt} errors, {warn_cnt} warnings]",
+            file=sys.stderr,
+        )
+
+    has_errors = any(d.level == "error" for d in result.diagnostics)
+    if has_errors or (args.strict and result.diagnostics):
+        return 1
+    return 0
+
+
+def _handle_check(args: argparse.Namespace) -> int:
+    try:
+        cfg = _load_cli_config(args.path, config_file=args.config)
+        if not args.json_output:
+            for warn in cfg.warnings:
+                print(f"warning: {warn}", file=sys.stderr)
+        result = run_pipeline(cfg, drafts=False, write=False)
+    except (ConfigError, OSError) as exc:
+        print(f"md2site check: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json_output:
+        print(
+            to_json(
+                result.diagnostics,
+                pages=len(result.site.pages),
+                duration_ms=result.duration_ms,
+            ),
+            file=sys.stdout,
+        )
+    else:
+        _print_grouped_diagnostics(result.diagnostics)
+        err_cnt = sum(1 for d in result.diagnostics if d.level == "error")
+        warn_cnt = sum(1 for d in result.diagnostics if d.level == "warning")
+        print(
+            f"Checked {len(result.site.pages)} pages in {result.duration_ms} ms "
+            f"[{err_cnt} errors, {warn_cnt} warnings]",
+            file=sys.stderr,
+        )
+
+    return 1 if result.diagnostics else 0
+
+
+def _handle_watch(args: argparse.Namespace) -> int:
+    try:
+        cfg = _load_cli_config(args.path, config_file=args.config)
+        for warn in cfg.warnings:
+            print(f"warning: {warn}", file=sys.stderr)
+        return watch_and_serve(
+            cfg,
+            path_arg=args.path,
+            config_file=args.config,
+            host=args.host,
+            port=args.port,
+            open_browser=args.open_browser,
+            emit_msg=lambda msg: print(msg, file=sys.stderr),
+        )
+    except (ConfigError, OSError) as exc:
+        print(f"md2site watch: {exc}", file=sys.stderr)
+        return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a process exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "init":
+        return _handle_init(args)
+    if args.command == "build":
+        return _handle_build(args)
+    if args.command == "check":
+        return _handle_check(args)
+    if args.command == "watch":
+        return _handle_watch(args)
+
     print(f"md2site {args.command}: not implemented yet", file=sys.stderr)
     return 2
