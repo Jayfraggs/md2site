@@ -76,4 +76,17 @@ All adversarial checks ran against the built `0.1.0` wheel in `/tmp/audit_venv`:
 
 1. **Unverified PyPI & Pages host flows:** `PUBLISH_TO_PYPI` and `ENABLE_PAGES` are repo variables to be enabled by the maintainer after configuring PyPI Trusted Publishing and GitHub Pages settings; `uvx --from md2site-cli md2site build` cannot be smoke-tested until PyPI publication occurs.
 2. **Untested human desktop rendering (`file://`):** Headless CI and HTML crawlers verified markup, CSS tokens, JS syntax, and Mermaid bundle integrity, but real visual rendering across Chrome, Firefox, and Safari under `file://` requires manual verification.
-3. **Very large multi-megabyte single pages / `?query` local links:** A single 5 MB Markdown page takes ~13 s to parse/highlight/serialize; local `.md` links carrying `?query` parameters currently trigger `MD2S002` (both parked as P2 items for v0.2).
+3. **Host-relative external `--out` links:** When `--out` sits outside `repo_root` on the same mount, `relative` repo-file links depend on that machine's directory layout (use `--mode remote` for portable multi-machine hosting).
+
+---
+
+## 5. v0.2.0 Addendum
+
+All five planned v0.2 improvements and fresh-wheel packaging checks were verified cleanly:
+
+- **Packaging & CLI:** Built `md2site_cli-0.2.0-py3-none-any.whl` (`1,672,434 bytes`) and `md2site_cli-0.2.0.tar.gz` (`2,560,721 bytes`), installed into a fresh non-editable venv (`md2site --version` -> `md2site 0.2.0`), and verified `md2site check docs --json` (`13` pages, `0` errors, `0` warnings) + strict build (`224 ms`).
+- **Prompt 13 (`?query` parameters):** Verified `./guide.md?tab=1#intro` -> `./guide.html?tab=1#intro` via wheel CLI and crawler; `%3F` literal `?` filenames remain intact.
+- **Prompt 14 (explicit `nav` override):** Verified custom config `nav` ordering, label overrides, `"dir/"` auto-expansion, active `<details open>`, `prev`/`next`, unlisted page availability, and `MD2S001` missing-target diagnostics.
+- **Prompt 15 (performance & bounds):** 100-page cold build improved to `468 ms` (`0.468 s`); 1 MB JSON code fence dropped from `1.996 s` to `60 ms` (`max_highlight_bytes=262144`); deterministic `search.max_index_bytes` verified.
+- **Prompt 16 (exact inline diagnostic lines):** Verified exact 1-based line reporting across multi-line paragraphs, lists, GFM tables, GitHub callouts, CRLF files, and YAML front-matter offsets (`line == 5` on front-matter + multi-line wheel test).
+- **Prompt 17 (external `--out` handling):** Verified same-mount `--out` outside `repo_root` (`../repo/src/app.py#L1` cleanly resolved) and simulated Windows cross-drive fallback (`remote_repo_url` preference + once-per-build `MD2S011`).

@@ -113,7 +113,10 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 | `exclude` | `[]` | POSIX glob patterns excluded from scanning |
 | `source_link_mode` | `"relative"` | One of `relative`, `editor`, `remote`, or `auto` |
 | `wikilinks` | `true` | Enable `[[Wikilinks]]` and `![[embeds]]` |
+| `max_highlight_bytes` | `262144` | Max fence bytes for Pygments highlighting (`0` = unlimited) |
+| `nav` | `null` | Optional explicit sidebar ordering override (`null` = auto tree) |
 | `search.enabled` | `true` | Emit offline `assets/search-index.js` and enable `Ctrl/Cmd+K` modal |
+| `search.max_index_bytes` | `0` | Optional byte budget for `assets/search-index.js` (`0` = unlimited) |
 
 <details>
 <summary>Full default md2site.config.json</summary>
@@ -133,7 +136,9 @@ Run `md2site --version` or `md2site <command> --help` for full details.
   "wikilinks": true,
   "allow_html": true,
   "mermaid": true,
-  "search": { "enabled": true, "body_chars": 6000 },
+  "max_highlight_bytes": 262144,
+  "nav": null,
+  "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0 },
   "theme": {
     "default_mode": "system",
     "accent_color": "#7c3aed",
@@ -175,7 +180,7 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 
 | Code | Meaning |
 |---|---|
-| `MD2S001` | Broken Markdown link (target `.md` not found) |
+| `MD2S001` | Broken Markdown link (target `.md` not found) or missing explicit `nav` target |
 | `MD2S002` | Broken file/asset link |
 | `MD2S003` | Ambiguous wikilink (resolved to nearest) |
 | `MD2S004` | Unresolved wikilink |
@@ -185,6 +190,7 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 | `MD2S008` | Output path or asset collision |
 | `MD2S009` | Bad front matter or invalid UTF-8 bytes |
 | `MD2S010` | `remote`/`auto` mode without `remote_repo_url` |
+| `MD2S011` | Cross-filesystem `relative` repo-file fallback when `--out` cannot reach `repo_root` |
 
 ## Works offline, from `file://`
 
@@ -203,7 +209,7 @@ Browsers enforce strict restrictions when opening HTML files straight from disk:
 
 ## Performance
 
-- Cold build of **100 pages** (~2 KB each with Python code blocks, cross-links, and GFM tables): **~509 ms** (0.51 s) on a Linux x86_64 VM (Python 3.12).
+- Cold build of **100 pages** (~2 KB each with Python code blocks, cross-links, and GFM tables): **~468 ms** (0.47 s) on a Linux x86_64 VM (Python 3.12).
 - Incremental `watch` re-renders only the edited page and `search-index.js` when headings, metadata, and outgoing link targets are unchanged; unchanged outputs are skipped by content comparison.
 
 ## Non-goals

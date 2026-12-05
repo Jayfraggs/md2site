@@ -19,11 +19,11 @@ Items parked from prompts or deferred for later prompts.
 - [x] Expand CI matrix, add release/pages workflows, bump 0.1.0, and tag release (Prompt 11).
 - [x] Complete Prompt 12 final audit (`docs/AUDIT.md`).
 
-## v0.2 / P2 Backlog
+## v0.2.0
 
-- [ ] Preserve/strip `?query` parameters cleanly when resolving local `.md` document links.
-- [ ] Add optional explicit `nav` ordering override in `md2site.config.json`.
-- [ ] Improve performance for multi-megabyte Markdown pages and bounded indexing for very large doc trees.
-- [ ] Improve diagnostic line precision for inline links inside multi-line Markdown paragraphs.
-- [ ] Support relative external link mapping when `--out` is placed outside `repo_root`.
-
+- [x] Preserve/strip `?query` parameters cleanly when resolving local `.md` document links (Prompt 13).
+- [x] Add optional explicit `nav` ordering override in `md2site.config.json` (Prompt 14).
+- [x] Improve performance for multi-megabyte Markdown pages and bounded indexing for very large doc trees (Prompt 15).
+- [x] Improve diagnostic line precision for inline links inside multi-line Markdown paragraphs (Prompt 16).
+- [x] Support relative external link mapping when `--out` is placed outside `repo_root` (Prompt 17).
+- [x] Sync docs/CHANGELOG, bump `0.2.0`, verify fresh wheel + CI, and tag `v0.2.0` (Prompt 18).

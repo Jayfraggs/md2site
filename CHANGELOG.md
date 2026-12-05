@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-05
+
+### Added
+
+- Optional explicit `"nav"` ordering and hierarchy override in `md2site.config.json` (leaf paths, `"dir/"` auto-expansion sections, custom labels, grouped sections, and `MD2S001` diagnostics for missing nav targets; unlisted pages stay built and searchable).
+- Exact 1-based inline source line numbers for diagnostics (`MD2S001`–`MD2S007`, `MD2S010`, `MD2S011`) across multi-line paragraphs, lists, GFM tables, GitHub callouts, and YAML front-matter offsets.
+- Code highlighting size bound (`max_highlight_bytes`, default `262144` / 256 KiB, `0` disables) with clean `<pre><code>` fallback on oversized fences.
+- Optional deterministic search index byte budget (`search.max_index_bytes`, default `0` unlimited) that trims page body snippets fairly before headings/entries.
+- Diagnostic `MD2S011` and graceful fallback when `output_dir` / `--out` cannot reach `repo_root` across drives/filesystems (preferring `remote_repo_url` when set, otherwise `file:///` URI with once-per-build `MD2S011`).
+
+### Fixed
+
+- Preserved `?query` parameters (while keeping percent-encoded literal `?` filenames like `why%3F.md`) across local `.md` links, doc assets, images, and `repo_file` links (`relative`, `remote`, `auto`).
+- Optimized block-level map shifting, linkless inline-token traversal, and large fence rendering (~33x speedup on 1 MB JSON fences; ~39% faster on 5 MB prose pages).
+- Atomic output file writes (`write_if_changed` via sibling temp file + `os.replace`) so interrupted or concurrent builds never leave half-written HTML/CSS/JS files.
+
+### Known Limitations
+
+- The client-side `assets/search-index.js` index scales linearly unless bounded with `search.max_index_bytes`.
+- `source_link_mode: "relative"` on cross-machine deployments assumes `_site/` stays inside the repository checkout (use `--mode remote` when hosting externally).
+- No third-party plugin system (intentional non-goal).
+
 ## [0.1.0] - 2026-12-05
 
 ### Added
@@ -14,15 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two-pass build pipeline (`scan -> parse -> index -> resolve -> render -> emit`) with SHA-256 hash-skipping incremental writes and deterministic output.
 - Full-fidelity GFM rendering via `markdown-it-py`: tables, task lists, footnotes, GitHub alerts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), heading anchors, build-time Pygments syntax highlighting with copy buttons, and front matter (`---` / `+++`).
 - Intelligent link and reference resolution: relative and root-relative `.md` links, directory `index.md`/`README.md` resolution, `[[Wikilinks]]` and `![[embeds]]` with nearest-match tie-breaking, heading `#anchor` validation, case-mismatch detection (`MD2S006`), repo source-file linking (`relative`, `editor`, `remote`, `auto`), and opt-in inline-code path autolinking.
-- Structured compiler diagnostics (`MD2S001`–`MD2S011`) with machine-readable `md2site check --json` and `--strict` gate.
+- Structured compiler diagnostics (`MD2S001`–`MD2S010`) with machine-readable `md2site check --json` and `--strict` gate.
 - Responsive reader UI with flicker-free light/dark toggle, configurable CSS tokens, reading-time metadata, collapsible mobile navigation drawer, right-hand TOC spy, prev/next links, and print stylesheet.
 - Offline client-side search (`Ctrl`/`Cmd+K`) powered by `assets/search-index.js` loaded lazily on demand, with vendored offline Mermaid (`mermaid@12.3.0`) included only on pages containing diagrams.
 - Agent integration: `md2site init --with-skill` (`SKILL.md`), `md2site hook` post-edit stdin validator, `md2site check --json`, and live-reloading `md2site watch` server with SSE.
 - Dogfooded project documentation under `docs/` and automated CI/release/Pages workflows.
-
-### Known Limitations
-
-- Inline link diagnostic line numbers point to the enclosing block token's start line (approximate rather than exact inline column/line).
-- `source_link_mode: "relative"` assumes the generated `_site/` directory remains inside the repository checkout.
-- The client-side `assets/search-index.js` index scales linearly with total documentation text.
-- No third-party plugin system (intentional non-goal).
