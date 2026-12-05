@@ -44,9 +44,8 @@ Read the sketch left to right:
 
 ## Install
 
-Note: the PyPI distribution name is `md2site-cli` (the `md2site` name on PyPI belongs to an unrelated project), while the CLI command and Python package remain `md2site`.
+Note: the PyPI distribution name is `md2site-cli` (the `md2site` name on PyPI belongs to an unrelated project), while the CLI command and Python package remain `md2site`. (`md2site-cli` will be published to PyPI once trusted publishing is enabled; until then, install directly from Git.)
 
-<!-- TODO(11): replace with PyPI install (md2site-cli) after release -->
 ```bash
 pipx install git+https://github.com/Jayfraggs/md2site.git
 ```

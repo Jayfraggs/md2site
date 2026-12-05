@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,7 +7,8 @@ name = "md2site-cli"
 dynamic = ["version"]
 description = "Compile a folder of Markdown into a static, offline-capable HTML docs site."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
 requires-python = ">=3.11"
 authors = [
     { name = "Jayfraggs" },
