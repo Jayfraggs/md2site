@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.resources
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +39,8 @@ class InitResult:
     gitignore_entry: str | None
     gitignore_updated: bool
     notices: tuple[str, ...]
+    skill_path: Path | None = None
+    skill_written: bool = False
 
 
 def _find_git_root(start: Path) -> Path | None:
@@ -48,17 +51,18 @@ def _find_git_root(start: Path) -> Path | None:
     return None
 
 
+def _read_packaged_skill() -> bytes:
+    skill_ref = importlib.resources.files("md2site").joinpath("skill", "SKILL.md")
+    return skill_ref.read_bytes()
+
+
 def run_init(
     path: Path | str = ".",
     *,
     force: bool = False,
     with_skill: bool = False,
 ) -> InitResult:
-    """Initialize md2site config, custom.css stub, output dir, and .gitignore."""
-    if with_skill:
-        # TODO(prompt-08): install bundled SKILL.md into <git root>/.claude/skills/md2site/SKILL.md
-        raise InitError("md2site init --with-skill: not implemented yet (scheduled for Prompt 08)")
-
+    """Initialize md2site config, custom.css stub, output dir, .gitignore, and optional skill."""
     target = Path(path)
     if target.exists() and not target.is_dir():
         raise InitError(f"Target path is not a directory: {target}")
@@ -75,13 +79,43 @@ def run_init(
             names = ", ".join(p.name for p in existing)
             raise InitError(f"Refusing to overwrite existing file(s) ({names}); pass --force")
 
+    git_root = _find_git_root(target_dir)
+    notices: list[str] = []
+
+    skill_path: Path | None = None
+    skill_written = False
+    skill_bytes: bytes | None = None
+    if with_skill:
+        skill_bytes = _read_packaged_skill()
+        skill_base = git_root if git_root is not None else target_dir
+        skill_path = skill_base / ".claude" / "skills" / "md2site" / "SKILL.md"
+        if skill_path.exists() and not force:
+            try:
+                if skill_path.read_bytes() != skill_bytes:
+                    raise InitError(
+                        f"Refusing to overwrite modified skill file ({skill_path}); pass --force"
+                    )
+            except OSError as exc:
+                raise InitError(f"Unable to read existing skill file {skill_path}: {exc}") from exc
+
     config_payload = json.dumps(default_config_dict(), indent=2) + "\n"
     config_path.write_text(config_payload, encoding="utf-8")
     custom_css_path.write_text(_CUSTOM_CSS_STUB, encoding="utf-8")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    notices: list[str] = []
-    git_root = _find_git_root(target_dir)
+    if with_skill and skill_path is not None and skill_bytes is not None:
+        if skill_path.exists() and not force:
+            notices.append(f"SKILL.md already up to date at {skill_path}")
+        else:
+            skill_path.parent.mkdir(parents=True, exist_ok=True)
+            if not skill_path.exists() or skill_path.read_bytes() != skill_bytes:
+                skill_path.write_bytes(skill_bytes)
+                skill_written = True
+            else:
+                notices.append(f"SKILL.md already up to date at {skill_path}")
+        if git_root is None:
+            notices.append("Outside a git repository; installed SKILL.md under target directory.")
+
     gitignore_path: Path | None = None
     gitignore_entry: str | None = None
     gitignore_updated = False
@@ -114,4 +148,6 @@ def run_init(
         gitignore_entry=gitignore_entry,
         gitignore_updated=gitignore_updated,
         notices=tuple(notices),
+        skill_path=skill_path,
+        skill_written=skill_written,
     )

@@ -10,3 +10,4 @@ Format: `YYYY-MM-DD · decision · why`
 - 2026-12-04 · Resolve bare `[[Note]]` wikilinks via stem/nearest tie-breaker rather than root-only exact path · Lets `[[Note]]` inside a subfolder resolve to its sibling `sub/Note.md` with `MD2S003` instead of silently jumping to root `Note.md`.
 - 2026-12-04 · Emit unresolved wikilinks and embeds as `<span class="broken-link" title="Unresolved wikilink">` tokens (not `html_inline`) · Keeps unresolved wikilinks visible even when `allow_html=false` and avoids dead `href`/`src` attributes.
 - 2026-12-04 · Normalize repo-file `:42` / `#L42-L50` line specs into `L42`/`L42-L50` and emit `:42` in `editor` mode or `#L42` in `remote`/`relative` modes · Satisfies all four `source_link_mode` formats consistently.
+- 2026-12-05 · Keep `src/md2site/skill/SKILL.md` as single source of truth (referenced in `docs/agents.md`, installed via `init --with-skill`) · Avoids duplicating `SKILL.md` in two repo locations that could drift out of sync.

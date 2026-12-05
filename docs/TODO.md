@@ -8,4 +8,5 @@ Items parked from prompts or deferred for later prompts.
 - [x] Implement Jinja2 templates, theme, CSS/JS, and reader UI (Prompt 05).
 - [x] Implement offline JS search index/modal, vendored Mermaid, and asset emission (Prompt 06).
 - [x] Implement build pipeline, init, check, watch, and CLI wiring (Prompt 07).
-- [ ] Implement agent skill, hook command, and AGENTS.md snippet (Prompt 08).
+- [x] Implement agent skill, hook command, and AGENTS.md snippet (Prompt 08).
+- [ ] Consolidate fixtures, golden tests, site crawler, and perf tests (Prompt 09).

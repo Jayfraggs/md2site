@@ -12,6 +12,7 @@ from md2site import __version__
 from md2site.build import run_pipeline
 from md2site.config import Config, ConfigError, load_config
 from md2site.diagnostics import format_diagnostic, to_json
+from md2site.hook import run_hook
 from md2site.init_cmd import InitError, run_init
 from md2site.model import Diagnostic
 from md2site.watcher import watch_and_serve
@@ -226,6 +227,8 @@ def _handle_init(args: argparse.Namespace) -> int:
     print(f"  created {res.config_path}", file=sys.stderr)
     print(f"  created {res.custom_css_path}", file=sys.stderr)
     print(f"  ensured {res.output_dir}", file=sys.stderr)
+    if res.skill_written and res.skill_path is not None:
+        print(f"  created {res.skill_path}", file=sys.stderr)
     if res.gitignore_updated and res.gitignore_path is not None:
         print(f"  added {res.gitignore_entry} to {res.gitignore_path}", file=sys.stderr)
     for notice in res.notices:
@@ -341,6 +344,11 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_check(args)
     if args.command == "watch":
         return _handle_watch(args)
+    if args.command == "hook":
+        rc, err_msg = run_hook()
+        if err_msg:
+            print(err_msg, file=sys.stderr)
+        return rc
 
     print(f"md2site {args.command}: not implemented yet", file=sys.stderr)
     return 2

@@ -67,10 +67,6 @@ def test_init_and_gitignore_inside_and_outside_git(
     assert main(["init", str(standalone)]) == 2
     assert "--force" in capsys.readouterr().err
 
-    # --with-skill fails gracefully until Prompt 08
-    assert main(["init", str(standalone), "--with-skill"]) == 2
-    assert "Prompt 08" in capsys.readouterr().err
-
     # Inside git repo with nested docs folder
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)

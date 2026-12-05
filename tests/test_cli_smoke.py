@@ -42,12 +42,17 @@ def test_help_includes_examples(capsys: pytest.CaptureFixture[str]) -> None:
     assert "md2site watch" in out
 
 
-def test_hook_stub_exits_2_on_stderr(capsys: pytest.CaptureFixture[str]) -> None:
+def test_hook_empty_stdin_exits_0_silently(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import io
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     rc = main(["hook"])
-    assert rc == 2
+    assert rc == 0
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err.strip() == "md2site hook: not implemented yet"
+    assert captured.err == ""
 
 
 @pytest.mark.parametrize(
