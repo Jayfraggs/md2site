@@ -6,6 +6,10 @@ Turn a folder of Markdown into a static, offline-capable HTML docs site — with
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 
+## Demo
+
+https://github.com/user-attachments/assets/49c98ba6-f62b-4001-bfdb-0a869fded44e
+
 ## How it works
 
 <p align="center">
