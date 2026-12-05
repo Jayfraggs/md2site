@@ -796,11 +796,144 @@ kbd {
   }
 }
 
+/* Search modal */
+.search-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4rem 1rem 1rem;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.search-backdrop[hidden] {
+  display: none;
+}
+
+.search-modal {
+  width: min(640px, 100%);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+
+.search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1rem;
+  outline: none;
+}
+
+.search-close {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+
+.search-status {
+  padding: 0.45rem 1rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  overflow-y: auto;
+}
+
+.search-result-item {
+  border-radius: 0.45rem;
+}
+
+.search-result-item.is-selected {
+  background-color: var(--bg-hover);
+}
+
+.search-result-link {
+  display: block;
+  padding: 0.6rem 0.75rem;
+  text-decoration: none;
+  color: var(--text-primary);
+}
+
+.search-result-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.search-result-path {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 0.1rem;
+}
+
+.search-result-snippet {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+}
+
+.search-modal mark {
+  background-color: var(--bg-hover);
+  color: var(--accent);
+  font-weight: 600;
+  padding: 0 0.1em;
+  border-radius: 0.15rem;
+}
+
+/* Mermaid diagrams */
+.mermaid-rendered {
+  margin: 1.25rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.mermaid-rendered svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-error {
+  margin: 0.35rem 0 1.25rem;
+  font-size: 0.85rem;
+  color: var(--broken-color);
+}
+
 /* Print stylesheet */
 @media print {
   .site-header,
   .sidebar,
   .sidebar-backdrop,
+  .search-backdrop,
   .toc-rail,
   .breadcrumbs,
   .prevnext,

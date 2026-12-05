@@ -71,6 +71,9 @@
   </footer>
 
   <script defer src="{{ root }}assets/app.js"></script>
+  {% if search_enabled %}
+  <script defer src="{{ root }}assets/search.js"></script>
+  {% endif %}
   {% if has_mermaid %}
   <script defer src="{{ root }}assets/vendor/mermaid.min.js"></script>
   <script defer src="{{ root }}assets/mermaid-init.js"></script>
