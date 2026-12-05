@@ -44,16 +44,16 @@ Read the sketch left to right:
 
 ## Install
 
-Note: the PyPI distribution name is `md2site-cli` (the `md2site` name on PyPI belongs to an unrelated project), while the CLI command and Python package remain `md2site`. (`md2site-cli` will be published to PyPI once trusted publishing is enabled; until then, install directly from Git.)
+Note: the PyPI distribution name is `md2site-cli` (the `md2site` name on PyPI belongs to an unrelated project), while the CLI command and Python package remain `md2site`.
 
 ```bash
-pipx install git+https://github.com/Jayfraggs/md2site.git
+pipx install md2site-cli
 ```
 
 Or run without installing:
 
 ```bash
-uvx --from git+https://github.com/Jayfraggs/md2site md2site build
+uvx --from md2site-cli md2site build
 ```
 
 ## Quick start
