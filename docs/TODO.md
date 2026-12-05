@@ -1,3 +1,8 @@
+---
+title: TODO
+order: 11
+---
+
 # TODO
 
 Items parked from prompts or deferred for later prompts.
@@ -10,4 +15,5 @@ Items parked from prompts or deferred for later prompts.
 - [x] Implement build pipeline, init, check, watch, and CLI wiring (Prompt 07).
 - [x] Implement agent skill, hook command, and AGENTS.md snippet (Prompt 08).
 - [x] Consolidate fixtures, golden tests, site crawler, and perf tests (Prompt 09).
-- [ ] Write README with overview diagram and dogfooded docs (Prompt 10).
+- [x] Write README with overview diagram and dogfooded docs (Prompt 10).
+- [ ] Expand CI matrix, add release/pages workflows, bump 0.1.0, and tag release (Prompt 11).

@@ -1,3 +1,8 @@
+---
+title: Decisions
+order: 9
+---
+
 # Architecture & Project Decisions
 
 Format: `YYYY-MM-DD · decision · why`
@@ -13,3 +18,4 @@ Format: `YYYY-MM-DD · decision · why`
 - 2026-12-05 · Keep `src/md2site/skill/SKILL.md` as single source of truth (referenced in `docs/agents.md`, installed via `init --with-skill`) · Avoids duplicating `SKILL.md` in two repo locations that could drift out of sync.
 - 2026-12-05 · Add `pytest-cov` to `[project.optional-dependencies].dev` · Required by Prompt 09 to report per-module test coverage in CI (dev-only extra; runtime dependencies remain unchanged).
 - 2026-12-05 · Keep `site_full` diagnostics-free by using qualified `[[guide/Shared]]` in `site_full` and unqualified ambiguous `[[Shared]]` in `site_broken` · Satisfies Prompt 09's requirement that `site_full` produces zero diagnostics while `site_broken` exercises `MD2S003`.
+- 2026-12-05 · Exclude `prompts/**` in `docs/md2site.config.json` · Keeps the dogfooded documentation site navigation focused on user and architecture docs while retaining the prompt pack in git.

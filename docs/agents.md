@@ -1,3 +1,8 @@
+---
+title: AI Agent Integration
+order: 7
+---
+
 # AI Agent Integration
 
 `md2site` is built for coding agents that write and maintain Markdown documentation. Every check produces machine-readable diagnostics (`file`, `line`, `code`, `suggestion`) so an agent can fix broken references in the same loop that wrote the docs.

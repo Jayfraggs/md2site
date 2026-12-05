@@ -1,0 +1,24 @@
+---
+title: Overview
+order: 0
+---
+
+# md2site
+
+**md2site** compiles a folder of Markdown into a static, offline-capable HTML documentation site — while validating every link, anchor, wikilink, and asset reference along the way.
+
+![Hand-drawn overview of md2site pipeline from docs/ Markdown to live HTML](./assets/md2site-overview.jpg)
+
+> [!TIP]
+> Zero configuration is required. Run `md2site build docs` in any Markdown folder to emit a complete `_site/` that opens directly via `file://` with search, light/dark theme switching, copyable code blocks, and Mermaid diagrams.
+
+## Where to Start
+
+- [Quickstart](./quickstart.md) — initialize, build, check, and watch in under two minutes.
+- [CLI Reference](./cli.md) — every subcommand, flag, and exit code.
+- [Configuration](./configuration.md) — customize titles, excludes, themes, and link modes.
+- [Link Resolution & Diagnostics](./link-resolution.md) — relative `.md` links, `[[Wikilinks]]`, repo source links, and `MD2S001`–`MD2S010`.
+- [Theming & Reader UI](./theming.md) — CSS tokens, light/dark toggle, Pygments highlighting, and print styles.
+- [Search & Mermaid](./search-and-mermaid.md) — offline `search-index.js` modal and vendored Mermaid diagrams.
+- [AI Agent Integration](./agents.md) — `SKILL.md`, `AGENTS.md` snippet, and `md2site hook`.
+- [Architecture](./architecture.md) — two-pass pipeline diagram and module map (see [`build.py`](../src/md2site/build.py)).

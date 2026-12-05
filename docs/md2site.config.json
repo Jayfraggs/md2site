@@ -1,0 +1,16 @@
+{
+  "site_title": "md2site",
+  "docs_dir": ".",
+  "output_dir": "_site",
+  "repo_root": "..",
+  "exclude": ["prompts/**"],
+  "source_link_mode": "relative",
+  "remote_repo_url": "https://github.com/Jayfraggs/md2site",
+  "remote_branch": "main",
+  "editor_scheme": "vscode",
+  "autolink_code_paths": false,
+  "wikilinks": true,
+  "allow_html": true,
+  "mermaid": true,
+  "search": { "enabled": true, "body_chars": 6000 }
+}
