@@ -1,3 +1,385 @@
-"""Markdown engine, alerts, code fences, headings, and text extraction."""
+"""Markdown engine, alerts, fences, headings, and text extraction."""
 
 from __future__ import annotations
+
+import html
+import re
+from collections.abc import Sequence
+from typing import Any
+
+from markdown_it import MarkdownIt
+from markdown_it.rules_core import StateCore
+from markdown_it.token import Token
+from mdit_py_plugins.footnote import footnote_plugin
+from mdit_py_plugins.front_matter import front_matter_plugin
+from mdit_py_plugins.tasklists import tasklists_plugin
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexer import Lexer
+from pygments.lexers import get_lexer_by_name
+from pygments.styles import get_all_styles, get_style_by_name
+from pygments.util import ClassNotFound
+
+from md2site.config import Config, ConfigError
+from md2site.frontmatter import split_front_matter
+from md2site.model import Heading, Page
+from md2site.slug import Slugger
+
+_ALERT_RE = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+(.*)|$)", re.IGNORECASE)
+_ALERT_TITLES = {
+    "note": "Note",
+    "tip": "Tip",
+    "important": "Important",
+    "warning": "Warning",
+    "caution": "Caution",
+}
+
+
+def _extract_heading_text(inline_token: Token) -> str:
+    """Extract clean plain text from a heading's inline token."""
+    if not inline_token.children:
+        return inline_token.content.strip()
+    parts: list[str] = []
+    for child in inline_token.children:
+        if child.type in ("text", "code_inline"):
+            parts.append(child.content)
+        elif child.type in ("softbreak", "hardbreak"):
+            parts.append(" ")
+        elif child.type == "image" and child.content:
+            parts.append(child.content)
+    return "".join(parts).strip()
+
+
+def _headings_core_rule(state: StateCore) -> None:
+    """Assign unique GitHub-compatible IDs to headings and record them in env."""
+    slugger = Slugger()
+    headings: list[Heading] = state.env.setdefault("headings", [])
+    tokens = state.tokens
+
+    for idx, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        level = int(token.tag[1:])
+        text = ""
+        if idx + 1 < len(tokens) and tokens[idx + 1].type == "inline":
+            text = _extract_heading_text(tokens[idx + 1])
+        hid = slugger.slug(text)
+        token.attrSet("id", hid)
+        headings.append(Heading(level=level, text=text, id=hid))
+
+
+def _find_matching_blockquote_close(tokens: list[Token], open_idx: int) -> int:
+    """Find the matching ``blockquote_close`` index for ``tokens[open_idx]``."""
+    depth = 0
+    for idx in range(open_idx, len(tokens)):
+        tok = tokens[idx]
+        if tok.type == "blockquote_open":
+            depth += 1
+        elif tok.type == "blockquote_close":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return len(tokens) - 1
+
+
+def _alerts_core_rule(state: StateCore) -> None:
+    """Convert GitHub-style ``> [!NOTE]`` blockquotes into callout tokens."""
+    tokens = state.tokens
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok.type != "blockquote_open":
+            idx += 1
+            continue
+
+        close_idx = _find_matching_blockquote_close(tokens, idx)
+        if (
+            idx + 3 <= close_idx
+            and tokens[idx + 1].type == "paragraph_open"
+            and tokens[idx + 2].type == "inline"
+            and tokens[idx + 3].type == "paragraph_close"
+        ):
+            inline_tok = tokens[idx + 2]
+            children = inline_tok.children or []
+            if children and children[0].type == "text":
+                first_text = children[0]
+                match = _ALERT_RE.match(first_text.content)
+                has_line_break_next = len(children) > 1 and children[1].type in (
+                    "softbreak",
+                    "hardbreak",
+                )
+                valid_boundary = match is not None and (
+                    match.group(2) is not None or len(children) == 1 or has_line_break_next
+                )
+                if match is not None and valid_boundary:
+                    kind = match.group(1).lower()
+                    remainder = match.group(2) or ""
+
+                    tok.type = "callout_open"
+                    tok.tag = "div"
+                    tok.meta = {**tok.meta, "alert_type": kind}
+
+                    if close_idx < len(tokens) and tokens[close_idx].type == "blockquote_close":
+                        tokens[close_idx].type = "callout_close"
+                        tokens[close_idx].tag = "div"
+
+                    if remainder:
+                        first_text.content = remainder
+                    elif has_line_break_next:
+                        # Remove "[!KIND]" and the immediately following break.
+                        del children[0:2]
+                    else:
+                        del children[0]
+
+                    if not children:
+                        # Strip the now-empty first paragraph inside the callout.
+                        del tokens[idx + 1 : idx + 4]
+                    else:
+                        inline_tok.content = "".join(c.content for c in children)
+
+        idx += 1
+
+
+def _make_fence_renderer() -> Any:
+    """Build a stateful-per-engine fence renderer with a local lexer cache."""
+    lexer_cache: dict[str, Lexer | None] = {}
+    formatter = HtmlFormatter(nowrap=False, cssclass="highlight")
+
+    def _get_lexer(lang: str) -> Lexer | None:
+        key = lang.lower()
+        if key not in lexer_cache:
+            try:
+                lexer_cache[key] = get_lexer_by_name(key, stripall=False)
+            except ClassNotFound:
+                lexer_cache[key] = None
+        return lexer_cache[key]
+
+    def _render_fence(
+        self: Any,
+        tokens: Sequence[Token],
+        idx: int,
+        options: Any,
+        env: dict[str, Any],
+    ) -> str:
+        token = tokens[idx]
+        info = token.info.strip()
+        lang = info.split()[0] if info else ""
+        lang_lower = lang.lower()
+
+        if lang_lower == "mermaid":
+            escaped = html.escape(token.content, quote=True)
+            return f'<pre class="mermaid" data-src="{escaped}">{escaped}</pre>\n'
+
+        escaped_lang = html.escape(lang, quote=True)
+        lexer = _get_lexer(lang) if lang else None
+        if lexer is not None:
+            highlighted = highlight(token.content, lexer, formatter)
+            return f'<div class="code-block" data-lang="{escaped_lang}">{highlighted}</div>\n'
+
+        escaped_code = html.escape(token.content, quote=False)
+        return (
+            f'<div class="code-block" data-lang="{escaped_lang}">'
+            f"<pre><code>{escaped_code}</code></pre></div>\n"
+        )
+
+    return _render_fence
+
+
+def make_engine(config: Config) -> MarkdownIt:
+    """Construct and configure a reusable ``MarkdownIt`` engine instance."""
+    md = MarkdownIt("commonmark", {"html": config.allow_html}).enable(["table", "strikethrough"])
+    md.use(front_matter_plugin)
+    md.use(footnote_plugin)
+    md.use(tasklists_plugin)
+
+    md.core.ruler.push("md2site_alerts", _alerts_core_rule)
+    md.core.ruler.push("md2site_headings", _headings_core_rule)
+
+    orig_heading_open = md.renderer.rules.get("heading_open")
+    orig_heading_close = md.renderer.rules.get("heading_close")
+    orig_table_open = md.renderer.rules.get("table_open")
+    orig_table_close = md.renderer.rules.get("table_close")
+
+    def _render_heading_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        hid = tokens[idx].attrGet("id") or ""
+        stack: list[str] = env.setdefault("_heading_stack", [])
+        stack.append(str(hid))
+        if orig_heading_open is not None:
+            return str(orig_heading_open(tokens, idx, options, env))
+        return md.renderer.renderToken(tokens, idx, options, env)
+
+    def _render_heading_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        stack: list[str] = env.setdefault("_heading_stack", [])
+        hid = stack.pop() if stack else ""
+        anchor = (
+            f'<a class="anchor" href="#{html.escape(hid, quote=True)}" '
+            f'aria-label="Link to this section">#</a>'
+            if hid
+            else ""
+        )
+        if orig_heading_close is not None:
+            close_html = str(orig_heading_close(tokens, idx, options, env))
+        else:
+            close_html = md.renderer.renderToken(tokens, idx, options, env)
+        return f"{anchor}{close_html}"
+
+    def _render_callout_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        kind = str(tokens[idx].meta.get("alert_type", "note"))
+        title = _ALERT_TITLES.get(kind, kind.capitalize())
+        return (
+            f'<div class="callout callout-{html.escape(kind, quote=True)}" role="note">'
+            f'<p class="callout-title">{html.escape(title)}</p>\n'
+        )
+
+    def _render_callout_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return "</div>\n"
+
+    def _render_table_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        inner = (
+            str(orig_table_open(tokens, idx, options, env))
+            if orig_table_open is not None
+            else md.renderer.renderToken(tokens, idx, options, env)
+        )
+        return f'<div class="table-wrap">\n{inner}'
+
+    def _render_table_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        inner = (
+            str(orig_table_close(tokens, idx, options, env))
+            if orig_table_close is not None
+            else md.renderer.renderToken(tokens, idx, options, env)
+        )
+        return f"{inner}</div>\n"
+
+    fence_renderer = _make_fence_renderer()
+
+    def _render_fence_rule(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return str(fence_renderer(md.renderer, tokens, idx, options, env))
+
+    md.renderer.rules["heading_open"] = _render_heading_open
+    md.renderer.rules["heading_close"] = _render_heading_close
+    md.renderer.rules["callout_open"] = _render_callout_open
+    md.renderer.rules["callout_close"] = _render_callout_close
+    md.renderer.rules["table_open"] = _render_table_open
+    md.renderer.rules["table_close"] = _render_table_close
+    md.renderer.rules["fence"] = _render_fence_rule
+
+    return md
+
+
+def _offset_token_maps(tokens: Sequence[Token], offset: int) -> bool:
+    """Shift token ``.map`` line ranges by ``offset`` and detect Mermaid fences."""
+    has_mermaid = False
+    for token in tokens:
+        if offset and token.map is not None:
+            token.map = [token.map[0] + offset, token.map[1] + offset]
+        if token.type == "fence":
+            info = token.info.strip()
+            lang = info.split()[0].lower() if info else ""
+            if lang == "mermaid":
+                has_mermaid = True
+        if token.children and _offset_token_maps(token.children, offset):
+            has_mermaid = True
+    return has_mermaid
+
+
+def _extract_plain_text(tokens: Sequence[Token]) -> str:
+    """Extract collapsed plain text for search, dropping code fences and HTML."""
+    chunks: list[str] = []
+    for token in tokens:
+        if token.type in ("fence", "code_block", "html_block", "front_matter", "hr"):
+            continue
+        if token.type == "inline":
+            if token.children:
+                inline_parts: list[str] = []
+                for child in token.children:
+                    if child.type in ("text", "code_inline"):
+                        inline_parts.append(child.content)
+                    elif child.type in ("softbreak", "hardbreak"):
+                        inline_parts.append(" ")
+                    elif child.type == "image" and child.content:
+                        inline_parts.append(child.content)
+                text = "".join(inline_parts).strip()
+                if text:
+                    chunks.append(text)
+            elif token.content.strip():
+                chunks.append(token.content.strip())
+    return " ".join(" ".join(chunks).split())
+
+
+def parse(
+    page: Page,
+    text: str,
+    engine: MarkdownIt,
+    *,
+    body_line_offset: int | None = None,
+) -> None:
+    """Parse ``text`` into ``page.tokens``, ``page.headings``, and ``page.text``."""
+    if body_line_offset is None:
+        _, body, offset, _ = split_front_matter(text)
+    else:
+        body = text
+        offset = body_line_offset
+
+    env: dict[str, Any] = {"headings": []}
+    tokens = engine.parse(body, env)
+    has_mermaid = _offset_token_maps(tokens, offset)
+
+    page.tokens = tokens
+    page.headings = env["headings"]
+    page.text = _extract_plain_text(tokens)
+    if has_mermaid:
+        page.meta["_has_mermaid"] = True
+    else:
+        page.meta.pop("_has_mermaid", None)
+
+
+def render(page: Page, engine: MarkdownIt) -> str:
+    """Render ``page.tokens`` to HTML without mutating tokens or page state."""
+    env: dict[str, Any] = {}
+    return str(engine.renderer.render(page.tokens, engine.options, env))
+
+
+def _validate_pygments_style(name: str, role: str) -> None:
+    try:
+        get_style_by_name(name)
+    except ClassNotFound as exc:
+        valid_sample = ", ".join(sorted(get_all_styles())[:8])
+        raise ConfigError(
+            f"Invalid Pygments style {name!r} for '{role}'. "
+            f"Valid styles include: {valid_sample}, ..."
+        ) from exc
+
+
+def pygments_css(light: str, dark: str) -> str:
+    """Return scoped Pygments CSS rules for light and dark themes."""
+    _validate_pygments_style(light, "theme.code_theme_light")
+    _validate_pygments_style(dark, "theme.code_theme_dark")
+
+    light_defs = HtmlFormatter(style=light).get_style_defs('[data-theme="light"] .highlight')
+    dark_defs = HtmlFormatter(style=dark).get_style_defs('[data-theme="dark"] .highlight')
+
+    light_lines = [line for line in light_defs.splitlines() if line.startswith("[data-theme=")]
+    dark_lines = [line for line in dark_defs.splitlines() if line.startswith("[data-theme=")]
+
+    return "\n".join(
+        [
+            "pre { line-height: 125%; }",
+            *light_lines,
+            *dark_lines,
+            "",
+        ]
+    )
