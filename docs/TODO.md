@@ -6,4 +6,5 @@ Items parked from prompts or deferred for later prompts.
 - [x] Implement Markdown engine, alerts, fences, headings, and text extraction (Prompt 03).
 - [x] Implement link rewriter, wikilinks, source-file linking, and diagnostics (Prompt 04).
 - [x] Implement Jinja2 templates, theme, CSS/JS, and reader UI (Prompt 05).
-- [ ] Implement offline JS search index/modal, vendored Mermaid, and asset emission (Prompt 06).
+- [x] Implement offline JS search index/modal, vendored Mermaid, and asset emission (Prompt 06).
+- [ ] Implement build pipeline, init, check, watch, and CLI wiring (Prompt 07).
