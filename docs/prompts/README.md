@@ -22,16 +22,34 @@ Everything your coding agent needs to build **md2site** (https://github.com/Jayf
 | `12_final_audit.md` | PRD traceability audit + adversarial pass before you announce |
 | `assets/md2site-overview.jpg` | Your sketch. Prompt 01 copies it to `docs/assets/` |
 
+### v0.2 Prompt Pack (`13`–`18`)
+
+| File | Purpose |
+|---|---|
+| `13_v02_query_params_in_doc_links.md` | Strip and preserve `?query` parameters on local `.md`, asset, and repo-file links |
+| `14_v02_explicit_nav_override.md` | Optional explicit `nav` ordering override key in `md2site.config.json` |
+| `15_v02_large_file_perf_and_search_bounds.md` | Profile & optimize multi-MB Markdown rendering + `max_highlight_bytes` & `search.max_index_bytes` |
+| `16_v02_exact_inline_diagnostic_lines.md` | Exact 1-based inline link/image/wikilink line numbers in compiler diagnostics |
+| `17_v02_external_out_relative_repo_links.md` | Clean handling of `relative` repo-file links when `--out` is outside `repo_root` (`MD2S011`) |
+| `18_v02_release_and_audit.md` | Docs/CHANGELOG sync, `0.2.0` version bump, fresh-wheel audit, CI gate, and `v0.2.0` tag |
+
 ## How to use it
 
 1. Put this folder somewhere your agent can read (or paste files as needed).
 2. Start a fresh agent session per prompt. Begin each with: *"Read `00_MASTER_CONTEXT.md` and `PRD_v1.2.md`, then execute `NN_….md`."* After Prompt 01 the rules live in the repo's `AGENTS.md`, so later sessions can just say *"Read AGENTS.md, then execute `NN_….md`."*
-3. Run the prompts **in order**, with one exception: **04 and 05 can run in parallel** (different files; use separate git worktrees if you run two agents). Everything else is sequential.
+3. Run the prompts **in order**, with two parallelizable opportunities: **04 and 05** in v0.1.0, and **13, 14, and 15** (and then **16 and 17**) in v0.2. Everything else is sequential.
 4. Review at the **gates** below before starting the next phase. They take minutes and save hours.
 
 ```
+v0.1.0:
 01 → 02 → 03 ─┬→ 04 ─┐
               └→ 05 ─┴→ 06 → 07 → 08 → 09 → 10 → 11 → 12
+
+v0.2.0:
+12 ─┬→ 13 ─┬→ 16 ─┐
+    │      └→ 17 ─┤
+    ├→ 14 ────────┼→ 18
+    └→ 15 ────────┘
 ```
 
 ## Suggested schedule (ship by end of Sat 2026-12-05)
