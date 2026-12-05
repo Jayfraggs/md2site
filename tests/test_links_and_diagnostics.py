@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -785,7 +786,6 @@ def test_query_parameters_on_local_links_assets_and_repo_files(tmp_path: Path) -
 
     (docs / "guide" / "index.md").write_text("# Guide Index\n", encoding="utf-8")
     (docs / "guide" / "setup.md").write_text("# Setup\n\n## Install\n", encoding="utf-8")
-    (docs / "why?.md").write_text("# Why Question\n", encoding="utf-8")
     (docs / "diagram.png").write_bytes(b"PNGDATA")
     (repo / "assets" / "ext.png").write_bytes(b"EXTPNG")
     (repo / "src" / "app.py").write_text("print('ok')\n", encoding="utf-8")
@@ -797,8 +797,6 @@ def test_query_parameters_on_local_links_assets_and_repo_files(tmp_path: Path) -
         "- [Dir query](./guide/?view=full)\n"
         "- [Empty trailing query](./guide/setup.md?)\n"
         "- [Asset query](./diagram.png?v=2)\n"
-        "- [Qmark file](./why%3F.md)\n"
-        "- [Qmark file+query](./why%3F.md?a=1)\n"
         "- ![Dia](./diagram.png?v=2)\n"
         "- ![Ext](../assets/ext.png?w=200)\n"
         "- [Code](../src/app.py?raw=1#L1)\n",
@@ -823,11 +821,44 @@ def test_query_parameters_on_local_links_assets_and_repo_files(tmp_path: Path) -
     assert '<a href="guide/index.html?view=full">Dir query</a>' in html_out
     assert '<a href="guide/setup.html">Empty trailing query</a>' in html_out
     assert '<a href="./diagram.png?v=2">Asset query</a>' in html_out
-    assert '<a href="./why%3F.html">Qmark file</a>' in html_out
-    assert '<a href="./why%3F.html?a=1">Qmark file+query</a>' in html_out
     assert '<img src="./diagram.png?v=2"' in html_out
     assert '<img src="_external/assets/ext.png?w=200"' in html_out
     assert '<a href="../../src/app.py?raw=1#L1">Code</a>' in html_out
+
+    # Pure resolver %3F check runs on every OS including Windows (where '?' is illegal on NTFS)
+    qmark_rel = PurePosixPath("why?.md")
+    qmark_page = Page(
+        src=docs / "why_qmark_virtual.md",
+        rel=qmark_rel,
+        out_rel=out_rel_for(qmark_rel),
+        title="Why?",
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=(),
+        tags=(),
+        meta={},
+    )
+    pages_q = {p.rel: p for p in pages_rel}
+    pages_q[qmark_rel] = qmark_page
+    r1 = resolve_relative(
+        idx_page,
+        "./why%3F.md",
+        docs_dir=docs,
+        repo_root=repo,
+        pages_by_rel=pages_q,
+        exists=lambda _p: False,
+    )
+    assert r1.kind == "page" and r1.page == qmark_page and r1.query is None
+    r2 = resolve_relative(
+        idx_page,
+        "./why%3F.md?a=1",
+        docs_dir=docs,
+        repo_root=repo,
+        pages_by_rel=pages_q,
+        exists=lambda _p: False,
+    )
+    assert r2.kind == "page" and r2.page == qmark_page and r2.query == "a=1"
 
     # Test remote, auto, and editor modes on repo_file with ?query
     for mode, expected_attr, expected_substr in (
@@ -859,6 +890,22 @@ def test_query_parameters_on_local_links_assets_and_repo_files(tmp_path: Path) -
             assert expected_substr in out_m
             if mode == "editor":
                 assert "?raw=1" not in out_m
+
+    if os.name != "nt":
+        (docs / "why?.md").write_text("# Why Question\n", encoding="utf-8")
+        (docs / "index.md").write_text(
+            "# Home\n\n- [Q](./why%3F.md)\n- [Q2](./why%3F.md?a=1)\n", encoding="utf-8"
+        )
+        p_posix, d_posix = scan(cfg_rel)
+        eng_p = make_engine(cfg_rel)
+        for p in p_posix:
+            parse(p, p.src.read_text(encoding="utf-8"), eng_p)
+        s_posix = Site(cfg_rel, p_posix, build_nav(p_posix), {}, [], d_posix)
+        resolve_site(s_posix)
+        assert s_posix.diagnostics == []
+        out_p = render(next(p for p in p_posix if p.rel == PurePosixPath("index.md")), eng_p)
+        assert '<a href="./why%3F.html">Q</a>' in out_p
+        assert '<a href="./why%3F.html?a=1">Q2</a>' in out_p
 
 
 def test_query_parameters_broken_link_and_bad_anchor_diagnostics(tmp_path: Path) -> None:
