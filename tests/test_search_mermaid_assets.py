@@ -275,3 +275,23 @@ def test_new_js_has_no_fetch_or_modules_or_cdns() -> None:
         assert "http://" not in content
         assert "https://" not in content
         assert not re.search(r"^\s*(?:import|export)\s", content, re.MULTILINE)
+
+
+def test_write_if_changed_is_atomic_on_interrupt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from md2site.assets import write_if_changed
+
+    dest = tmp_path / "out" / "index.html"
+    assert write_if_changed(dest, b"<html>good</html>") is True
+
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        raise KeyboardInterrupt("simulated interrupt")
+
+    monkeypatch.setattr("md2site.assets.os.replace", _boom)
+    with pytest.raises(KeyboardInterrupt):
+        write_if_changed(dest, b"<html>partial</html>")
+
+    assert dest.read_bytes() == b"<html>good</html>"
+    leftovers = [p for p in dest.parent.iterdir() if p.name != "index.html"]
+    assert leftovers == []

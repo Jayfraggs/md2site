@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
@@ -16,7 +17,7 @@ MANIFEST_FILENAME = ".md2site-manifest.json"
 
 
 def write_if_changed(dest: Path, data: bytes) -> bool:
-    """Write ``data`` to ``dest`` only if missing or byte-different.
+    """Atomically write ``data`` to ``dest`` only if missing or byte-different.
 
     Returns ``True`` if the file was written, ``False`` if skipped.
     """
@@ -27,7 +28,22 @@ def write_if_changed(dest: Path, data: bytes) -> bool:
         except OSError:
             pass
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(data)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=dest.parent,
+            prefix=f".{dest.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(data)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     return True
 
 
