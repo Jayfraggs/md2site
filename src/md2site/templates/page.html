@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% include "partials/breadcrumbs.html" %}
+  <article class="doc-article">
+    {{ body_html }}
+  </article>
+  {% include "partials/prevnext.html" %}
+{% endblock %}
+
+{% block toc_aside %}
+  {% include "partials/toc.html" %}
+{% endblock %}

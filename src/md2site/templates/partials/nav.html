@@ -1,0 +1,37 @@
+{% macro render_nav(nodes) %}
+<ul class="nav-list">
+  {% for node in nodes %}
+  <li class="nav-item">
+    {% if node.is_dir %}
+    <details class="nav-group"{% if node.is_open %} open{% endif %}>
+      <summary class="nav-summary">
+        {% if node.href %}
+        <a
+          href="{{ node.href }}"
+          class="nav-link{% if node.is_current %} is-current{% endif %}"
+          {% if node.is_current %}aria-current="page"{% endif %}
+        >{{ node.label }}</a>
+        {% else %}
+        <span class="nav-folder-label">{{ node.label }}</span>
+        {% endif %}
+      </summary>
+      {% if node.children %}
+      {{ render_nav(node.children) }}
+      {% endif %}
+    </details>
+    {% else %}
+      {% if node.href %}
+      <a
+        href="{{ node.href }}"
+        class="nav-link{% if node.is_current %} is-current{% endif %}"
+        {% if node.is_current %}aria-current="page"{% endif %}
+      >{{ node.label }}</a>
+      {% else %}
+      <span class="nav-label">{{ node.label }}</span>
+      {% endif %}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{{ render_nav(nav) }}

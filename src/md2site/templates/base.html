@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="md2site-root" content="{{ root }}">
+  <title>{% if page.title and page.title != site_title %}{{ page.title }} — {{ site_title }}{% else %}{{ site_title }}{% endif %}</title>
+  <script>window.__MD2SITE_DEFAULT_THEME__={{ theme.default_mode | tojson }};{{ theme_init_js }}</script>
+  <style>{{ theme_css }}</style>
+  <link rel="stylesheet" href="{{ root }}assets/pygments.css">
+  <link rel="stylesheet" href="{{ root }}assets/md2site.css">
+  {% if has_custom_css %}
+  <link rel="stylesheet" href="{{ root }}custom.css">
+  {% endif %}
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-left">
+      <button
+        id="nav-toggle"
+        type="button"
+        class="nav-toggle"
+        aria-label="Toggle navigation"
+        aria-controls="site-sidebar"
+        aria-expanded="false"
+      >Menu</button>
+      <a class="site-brand" href="{{ root }}index.html">{{ site_title }}</a>
+    </div>
+    <div class="header-actions">
+      <button
+        id="search-open"
+        type="button"
+        class="search-trigger"
+        aria-label="Search documentation"
+        data-search-enabled="{{ 'true' if search_enabled else 'false' }}"
+        disabled
+        hidden
+      >Search <kbd>Ctrl+K</kbd></button>
+      <button
+        id="theme-toggle"
+        type="button"
+        class="theme-toggle"
+        aria-label="Toggle color theme"
+        aria-pressed="false"
+      >Theme</button>
+    </div>
+  </header>
+
+  <div class="layout-shell">
+    <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+    <aside id="site-sidebar" class="sidebar">
+      <nav class="sidebar-nav" aria-label="Documentation">
+        {% include "partials/nav.html" %}
+      </nav>
+    </aside>
+
+    <main id="content" class="main-content" tabindex="-1">
+      <div class="content-inner">
+        {% block content %}{% endblock %}
+      </div>
+      <div class="sr-only" id="a11y-announcer" aria-live="polite"></div>
+    </main>
+
+    {% block toc_aside %}{% endblock %}
+  </div>
+
+  <footer class="site-footer">
+    <p>Built with md2site</p>
+  </footer>
+
+  <script defer src="{{ root }}assets/app.js"></script>
+  {% if has_mermaid %}
+  <script defer src="{{ root }}assets/vendor/mermaid.min.js"></script>
+  <script defer src="{{ root }}assets/mermaid-init.js"></script>
+  {% endif %}
+</body>
+</html>

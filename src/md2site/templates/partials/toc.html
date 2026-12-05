@@ -1,0 +1,14 @@
+{% if toc %}
+<aside class="toc-rail">
+  <nav class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul class="toc-list">
+      {% for h in toc %}
+      <li class="toc-item toc-level-{{ h.level }}">
+        <a href="#{{ h.id }}" class="toc-link">{{ h.text }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+</aside>
+{% endif %}

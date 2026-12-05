@@ -1,0 +1,15 @@
+{% if breadcrumbs and (breadcrumbs | length > 1) %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+  <ol class="breadcrumb-list">
+    {% for label, href in breadcrumbs %}
+    <li class="breadcrumb-item">
+      {% if href and not loop.last %}
+      <a href="{{ href }}">{{ label }}</a>
+      {% else %}
+      <span class="breadcrumb-current">{{ label }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</nav>
+{% endif %}

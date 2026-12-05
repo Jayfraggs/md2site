@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="landing">
+    <header class="landing-hero">
+      <h1>{{ site_title }}</h1>
+      <p class="landing-intro">Browse the documentation sections below.</p>
+    </header>
+    <div class="landing-grid" role="list">
+      {% for card in cards %}
+      <article class="landing-card" role="listitem">
+        <h2 class="landing-card-title">
+          {% if card.href %}
+            <a href="{{ card.href }}">{{ card.label }}</a>
+          {% else %}
+            <span>{{ card.label }}</span>
+          {% endif %}
+        </h2>
+        {% if card.children %}
+        <ul class="landing-card-links">
+          {% for child_label, child_href in card.children %}
+          <li><a href="{{ child_href }}">{{ child_label }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+{% endblock %}
