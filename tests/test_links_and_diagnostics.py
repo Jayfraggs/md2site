@@ -774,3 +774,110 @@ def test_wikilink_folder_case_and_invalid_syntax(tmp_path: Path) -> None:
     assert "[[unclosed" in html_out
     assert any(d.code == MD2S006 for d in site.diagnostics)
     assert any(d.code == MD2S004 for d in site.diagnostics)
+
+
+def test_query_parameters_on_local_links_assets_and_repo_files(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    (docs / "guide").mkdir(parents=True)
+    (repo / "src").mkdir(parents=True)
+    (repo / "assets").mkdir(parents=True)
+
+    (docs / "guide" / "index.md").write_text("# Guide Index\n", encoding="utf-8")
+    (docs / "guide" / "setup.md").write_text("# Setup\n\n## Install\n", encoding="utf-8")
+    (docs / "why?.md").write_text("# Why Question\n", encoding="utf-8")
+    (docs / "diagram.png").write_bytes(b"PNGDATA")
+    (repo / "assets" / "ext.png").write_bytes(b"EXTPNG")
+    (repo / "src" / "app.py").write_text("print('ok')\n", encoding="utf-8")
+
+    (docs / "index.md").write_text(
+        "# Home\n\n"
+        "- [Setup query](./guide/setup.md?tab=unix)\n"
+        "- [Setup query+anchor](./guide/setup.md?tab=unix#install)\n"
+        "- [Dir query](./guide/?view=full)\n"
+        "- [Empty trailing query](./guide/setup.md?)\n"
+        "- [Asset query](./diagram.png?v=2)\n"
+        "- [Qmark file](./why%3F.md)\n"
+        "- [Qmark file+query](./why%3F.md?a=1)\n"
+        "- ![Dia](./diagram.png?v=2)\n"
+        "- ![Ext](../assets/ext.png?w=200)\n"
+        "- [Code](../src/app.py?raw=1#L1)\n",
+        encoding="utf-8",
+    )
+
+    cfg_rel = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=repo)
+    pages_rel, diags_rel = scan(cfg_rel)
+    eng = make_engine(cfg_rel)
+    for p in pages_rel:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site_rel = Site(cfg_rel, pages_rel, build_nav(pages_rel), {}, [], diags_rel)
+    resolve_site(site_rel)
+    # Rewriting twice must be idempotent without double-appending ?query.
+    resolve_site(site_rel)
+    assert site_rel.diagnostics == []
+
+    idx_page = next(p for p in pages_rel if p.rel == PurePosixPath("index.md"))
+    html_out = render(idx_page, eng)
+    assert '<a href="guide/setup.html?tab=unix">Setup query</a>' in html_out
+    assert '<a href="guide/setup.html?tab=unix#install">Setup query+anchor</a>' in html_out
+    assert '<a href="guide/index.html?view=full">Dir query</a>' in html_out
+    assert '<a href="guide/setup.html">Empty trailing query</a>' in html_out
+    assert '<a href="./diagram.png?v=2">Asset query</a>' in html_out
+    assert '<a href="./why%3F.html">Qmark file</a>' in html_out
+    assert '<a href="./why%3F.html?a=1">Qmark file+query</a>' in html_out
+    assert '<img src="./diagram.png?v=2"' in html_out
+    assert '<img src="_external/assets/ext.png?w=200"' in html_out
+    assert '<a href="../../src/app.py?raw=1#L1">Code</a>' in html_out
+
+    # Test remote, auto, and editor modes on repo_file with ?query
+    for mode, expected_attr, expected_substr in (
+        ("remote", 'href="https://github.com/o/r/blob/main/src/app.py?raw=1#L1"', None),
+        (
+            "auto",
+            'href="../../src/app.py?raw=1#L1"',
+            'data-remote="https://github.com/o/r/blob/main/src/app.py?raw=1#L1"',
+        ),
+        ("editor", "vscode://file/", ":1"),
+    ):
+        cfg_m = Config(
+            docs_dir=docs,
+            output_dir=docs / "_site",
+            repo_root=repo,
+            source_link_mode=mode,
+            remote_repo_url="https://github.com/o/r",
+        )
+        p_m, d_m = scan(cfg_m)
+        eng_m = make_engine(cfg_m)
+        for p in p_m:
+            parse(p, p.src.read_text(encoding="utf-8"), eng_m)
+        s_m = Site(cfg_m, p_m, build_nav(p_m), {}, [], d_m)
+        resolve_site(s_m)
+        assert s_m.diagnostics == []
+        out_m = render(next(p for p in p_m if p.rel == PurePosixPath("index.md")), eng_m)
+        assert expected_attr in out_m
+        if expected_substr:
+            assert expected_substr in out_m
+            if mode == "editor":
+                assert "?raw=1" not in out_m
+
+
+def test_query_parameters_broken_link_and_bad_anchor_diagnostics(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "setup.md").write_text("# Setup\n\n## Install\n", encoding="utf-8")
+    (docs / "index.md").write_text(
+        "# Home\n\n- [Bad anchor](./setup.md?tab=unix#missing)\n- [Typo md](./setp.md?foo=bar)\n",
+        encoding="utf-8",
+    )
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site = Site(cfg, pages, build_nav(pages), {}, [], diags)
+    resolve_site(site)
+
+    by_code = {d.code: d for d in site.diagnostics}
+    assert MD2S005 in by_code
+    assert MD2S001 in by_code
+    assert by_code[MD2S001].suggestion == "./setup.md"

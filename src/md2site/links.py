@@ -58,6 +58,7 @@ class Resolution:
     case_mismatch_of: str | None = None
     escapes_repo: bool = False
     broken_code: str | None = None
+    query: str | None = None
 
 
 def classify(href: str) -> Kind:
@@ -83,12 +84,21 @@ def _normalize_line_spec(start: str, end: str | None) -> str:
     return f"L{start}"
 
 
-def _extract_path_fragment_and_lines(href: str) -> tuple[str, str | None, str | None, str | None]:
-    """Split ``href`` into ``(raw_path, raw_fragment, frag_line_spec, colon_line_spec)``."""
+def _extract_path_fragment_and_lines(
+    href: str,
+) -> tuple[str, str | None, str | None, str | None, str | None]:
+    """Split ``href`` into ``(path, query, fragment, frag_line_spec, colon_line_spec)``."""
     if "#" in href:
-        path_part, raw_frag = href.split("#", 1)
+        pre_frag, raw_frag = href.split("#", 1)
     else:
-        path_part, raw_frag = href, None
+        pre_frag, raw_frag = href, None
+
+    if "?" in pre_frag:
+        path_part, raw_query = pre_frag.split("?", 1)
+        if not raw_query:
+            raw_query = None
+    else:
+        path_part, raw_query = pre_frag, None
 
     frag_line_spec: str | None = None
     if raw_frag is not None:
@@ -103,7 +113,7 @@ def _extract_path_fragment_and_lines(href: str) -> tuple[str, str | None, str | 
         colon_line_spec = _normalize_line_spec(colon_match.group(1), colon_match.group(2))
         path_part = path_part[: colon_match.start()]
 
-    return path_part, raw_frag, frag_line_spec, colon_line_spec
+    return path_part, raw_query, raw_frag, frag_line_spec, colon_line_spec
 
 
 def _norm_path(path: Path) -> Path:
@@ -142,8 +152,8 @@ def resolve_relative(
 ) -> Resolution:
     """Resolve a relative or docs-root-absolute target purely via injected predicates."""
     stripped = href.strip()
-    path_part, raw_frag, frag_line_spec, colon_line_spec = _extract_path_fragment_and_lines(
-        stripped
+    path_part, raw_query, raw_frag, frag_line_spec, colon_line_spec = (
+        _extract_path_fragment_and_lines(stripped)
     )
 
     is_root_abs = path_part.startswith("/")
@@ -177,6 +187,7 @@ def resolve_relative(
             line_spec=colon_line_spec or frag_line_spec,
             escapes_repo=True,
             broken_code=MD2S007,
+            query=raw_query,
         )
 
     pages_lower: dict[str, Page] = {k.as_posix().lower(): v for k, v in pages_by_rel.items()}
@@ -193,6 +204,7 @@ def resolve_relative(
                 fragment=raw_frag,
                 line_spec=None,
                 page=matched_page,
+                query=raw_query,
             )
 
         # 2. Directory index match (e.g. "dir/", "dir", "./", "/")
@@ -215,6 +227,7 @@ def resolve_relative(
                         fragment=raw_frag,
                         line_spec=None,
                         page=matched_page,
+                        query=raw_query,
                     )
                 ci_page = pages_lower.get(cand_str.lower())
                 if ci_page is not None:
@@ -225,6 +238,7 @@ def resolve_relative(
                         line_spec=None,
                         page=ci_page,
                         case_mismatch_of=ci_page.rel.as_posix(),
+                        query=raw_query,
                     )
             if ends_with_slash or (is_dir is not None and is_dir(target_abs)):
                 return Resolution(
@@ -233,6 +247,7 @@ def resolve_relative(
                     fragment=raw_frag,
                     line_spec=None,
                     broken_code=MD2S001,
+                    query=raw_query,
                 )
 
         # 3. Case-insensitive fallback for pages (runs before filesystem asset check
@@ -247,6 +262,7 @@ def resolve_relative(
                     line_spec=None,
                     page=ci_page,
                     case_mismatch_of=ci_page.rel.as_posix(),
+                    query=raw_query,
                 )
 
         # 4. Non-Markdown doc asset (exact case check first, then case-insensitive fallback)
@@ -264,6 +280,7 @@ def resolve_relative(
                 fragment=raw_frag,
                 line_spec=colon_line_spec or frag_line_spec,
                 case_mismatch_of=mismatch_rel,
+                query=raw_query,
             )
 
         if doc_rel != PurePosixPath(".") and case_lookup is not None:
@@ -276,6 +293,7 @@ def resolve_relative(
                     fragment=raw_frag,
                     line_spec=colon_line_spec or frag_line_spec,
                     case_mismatch_of=actual_rel,
+                    query=raw_query,
                 )
 
         is_md_like = (
@@ -287,6 +305,7 @@ def resolve_relative(
             fragment=raw_frag,
             line_spec=colon_line_spec or frag_line_spec,
             broken_code=MD2S001 if is_md_like else MD2S002,
+            query=raw_query,
         )
 
     # Outside docs_dir, inside repo_root -> repo_file
@@ -308,6 +327,7 @@ def resolve_relative(
             fragment=repo_frag,
             line_spec=line_spec,
             case_mismatch_of=mismatch_repo,
+            query=raw_query,
         )
 
     if case_lookup is not None:
@@ -319,6 +339,7 @@ def resolve_relative(
                 fragment=repo_frag,
                 line_spec=line_spec,
                 case_mismatch_of=_rel_posix(actual, repo_norm).as_posix(),
+                query=raw_query,
             )
 
     return Resolution(
@@ -327,6 +348,7 @@ def resolve_relative(
         fragment=repo_frag,
         line_spec=line_spec,
         broken_code=MD2S002,
+        query=raw_query,
     )
 
 
@@ -360,12 +382,15 @@ def format_remote_url(
     remote_branch: str,
     repo_rel: PurePosixPath,
     line_spec: str | None = None,
+    query: str | None = None,
 ) -> str:
-    """Format a remote repository blob URL with optional ``#L..`` line anchor."""
+    """Format a remote repository blob URL with optional query and ``#L..`` line anchor."""
     base = remote_repo_url.rstrip("/")
     branch = quote(remote_branch, safe="/")
     encoded_rel = quote_posix_path(repo_rel)
     url = f"{base}/blob/{branch}/{encoded_rel}"
+    if query:
+        url += f"?{query}"
     if line_spec:
         url += f"#{line_spec}"
     return url
@@ -377,12 +402,15 @@ def _format_relative_fs_url(
     *,
     line_spec: str | None = None,
     fragment: str | None = None,
+    query: str | None = None,
 ) -> str:
     # Note: relative repo-file links assume output_dir (_site/) stays inside the repo checkout.
     try:
         rel_raw = os.path.relpath(str(target_abs), start=str(from_dir)).replace(os.sep, "/")
     except ValueError:
         url = target_abs.resolve().as_uri()
+        if query:
+            url += f"?{query}"
         if line_spec:
             url += f"#{line_spec}"
         elif fragment:
@@ -394,6 +422,8 @@ def _format_relative_fs_url(
     url = "/".join(encoded_parts)
     if not url.startswith(("./", "../")):
         url = f"./{url}"
+    if query:
+        url += f"?{query}"
     if line_spec:
         url += f"#{line_spec}"
     elif fragment:
@@ -671,7 +701,9 @@ def _autolink_code_span(
     if stripped.startswith(("-", "<", ">", "#")):
         return None
 
-    path_part, _raw_frag, _frag_line, colon_line = _extract_path_fragment_and_lines(stripped)
+    path_part, _raw_query, _raw_frag, _frag_line, colon_line = _extract_path_fragment_and_lines(
+        stripped
+    )
     if "/" not in path_part and "." not in path_part:
         return None
 
@@ -773,6 +805,7 @@ def resolve_site(site: Site) -> None:
         line_spec: str | None,
         fragment: str | None,
         line: int | None,
+        query: str | None = None,
     ) -> None:
         html_dir = (config.output_dir / source_page.out_rel).parent
         rel_href = _format_relative_fs_url(
@@ -780,6 +813,7 @@ def resolve_site(site: Site) -> None:
             target_abs,
             line_spec=line_spec,
             fragment=fragment,
+            query=query,
         )
         mode = config.source_link_mode
         if mode == "relative":
@@ -802,6 +836,7 @@ def resolve_site(site: Site) -> None:
                         config.remote_branch,
                         repo_rel,
                         line_spec,
+                        query=query,
                     ),
                 )
         elif mode == "auto":
@@ -817,6 +852,7 @@ def resolve_site(site: Site) -> None:
                         config.remote_branch,
                         repo_rel,
                         line_spec,
+                        query=query,
                     ),
                 )
 
@@ -1016,6 +1052,8 @@ def resolve_site(site: Site) -> None:
                             )
                         if res.kind == "page" and res.page is not None:
                             url = rel_url(page.out_rel, res.page.out_rel)
+                            if res.query:
+                                url += f"?{res.query}"
                             if res.fragment:
                                 resolved_id, valid = _resolve_heading_fragment(
                                     res.page, res.fragment, index, is_wikilink=False
@@ -1045,6 +1083,8 @@ def resolve_site(site: Site) -> None:
                                 res.target, dest_rel, asset_map, collector, page_file, line
                             )
                             url = rel_url(page.out_rel, dest_rel)
+                            if res.query:
+                                url += f"?{res.query}"
                             if res.fragment:
                                 url += f"#{quote(unquote(res.fragment), safe='')}"
                             child.attrSet("href", url)
@@ -1056,19 +1096,23 @@ def resolve_site(site: Site) -> None:
                                 res.line_spec,
                                 res.fragment,
                                 line,
+                                query=res.query,
                             )
                         else:
                             code = res.broken_code or MD2S002
+                            raw_sug_target = href.split("#", 1)[0].split("?", 1)[0]
                             if code == MD2S007:
                                 msg = f"Link target escapes repo_root: {href}"
                                 sug = None
                             elif code == MD2S001:
                                 msg = f"Link target not found: {href}"
-                                sug = suggest_match(href, _page_suggestion_candidates(page, index))
+                                sug = suggest_match(
+                                    raw_sug_target, _page_suggestion_candidates(page, index)
+                                )
                             else:
                                 msg = f"File or asset not found: {href}"
                                 sug = suggest_match(
-                                    href,
+                                    raw_sug_target,
                                     _asset_suggestion_candidates(page, res.target, index),
                                 )
                             if code != MD2S007:
@@ -1208,23 +1252,34 @@ def resolve_site(site: Site) -> None:
                             _register_asset(
                                 res.target, dest_rel, asset_map, collector, page_file, line
                             )
-                            child.attrSet("src", rel_url(page.out_rel, dest_rel))
+                            url = rel_url(page.out_rel, dest_rel)
+                            if res.query:
+                                url += f"?{res.query}"
+                            if res.fragment:
+                                url += f"#{quote(unquote(res.fragment), safe='')}"
+                            child.attrSet("src", url)
                         elif res.kind == "repo_file" and res.target is not None:
                             repo_rel = _rel_posix(res.target, index.repo_root)
                             dest_rel = PurePosixPath("_external") / repo_rel
                             _register_asset(
                                 res.target, dest_rel, asset_map, collector, page_file, line
                             )
-                            child.attrSet("src", rel_url(page.out_rel, dest_rel))
+                            url = rel_url(page.out_rel, dest_rel)
+                            if res.query:
+                                url += f"?{res.query}"
+                            if res.fragment:
+                                url += f"#{quote(unquote(res.fragment), safe='')}"
+                            child.attrSet("src", url)
                         else:
                             code = res.broken_code or MD2S002
+                            raw_sug_target = src_val.split("#", 1)[0].split("?", 1)[0]
                             if code == MD2S007:
                                 msg = f"Image target escapes repo_root: {src_val}"
                                 sug = None
                             else:
                                 msg = f"Image or asset not found: {src_val}"
                                 sug = suggest_match(
-                                    src_val,
+                                    raw_sug_target,
                                     _asset_suggestion_candidates(page, res.target, index),
                                 )
                                 _add_token_attr_word(child, "class", "broken-link")

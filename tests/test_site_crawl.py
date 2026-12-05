@@ -162,7 +162,8 @@ def test_crawl_site_full_all_modes_and_principles(
                 continue
 
             assert not ref.startswith("/"), f"Root-absolute link {ref} in {html_path}"
-            path_part, _, frag_part = ref.partition("#")
+            pre_frag, _, frag_part = ref.partition("#")
+            path_part, _, _query_part = pre_frag.partition("?")
             assert not path_part.endswith("/"), f"Bare directory link {ref} in {html_path}"
 
             target_fs = (html_path.parent / unquote(path_part)).resolve()
@@ -210,3 +211,34 @@ def test_mermaid_vendor_omitted_when_no_mermaid_pages(tmp_path: Path) -> None:
 
     assert main(["build", str(docs)]) == 0
     assert not (docs / "_site" / "assets" / "vendor" / "mermaid.min.js").exists()
+
+
+def test_crawl_local_links_with_query_parameters(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text("# Guide\n\n## Install\n", encoding="utf-8")
+    (docs / "pic.png").write_bytes(b"PNG")
+    (docs / "index.md").write_text(
+        "# Home\n\n- [Guide](./guide.md?tab=mac#install)\n- ![Pic](./pic.png?v=2)\n",
+        encoding="utf-8",
+    )
+
+    rc = main(["build", str(docs), "--strict"])
+    capsys.readouterr()
+    assert rc == 0
+
+    out_dir = docs / "_site"
+    html_text = (out_dir / "index.html").read_text(encoding="utf-8")
+    assert 'href="./guide.html?tab=mac#install"' in html_text
+    assert 'src="./pic.png?v=2"' in html_text
+
+    parser = _AttrAndIdParser()
+    parser.feed(html_text)
+    for _attr, ref in parser.refs:
+        if not ref or ref.startswith(("#", "http://", "https://", "mailto:", "tel:")):
+            continue
+        pre_frag, _, _frag = ref.partition("#")
+        path_part, _, _query = pre_frag.partition("?")
+        assert (out_dir / unquote(path_part)).is_file()
