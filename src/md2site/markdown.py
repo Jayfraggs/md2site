@@ -141,7 +141,7 @@ def _alerts_core_rule(state: StateCore) -> None:
         idx += 1
 
 
-def _make_fence_renderer() -> Any:
+def _make_fence_renderer(*, mermaid_enabled: bool = True) -> Any:
     """Build a stateful-per-engine fence renderer with a local lexer cache."""
     lexer_cache: dict[str, Lexer | None] = {}
     formatter = HtmlFormatter(nowrap=False, cssclass="highlight")
@@ -167,12 +167,14 @@ def _make_fence_renderer() -> Any:
         lang = info.split()[0] if info else ""
         lang_lower = lang.lower()
 
-        if lang_lower == "mermaid":
+        if mermaid_enabled and lang_lower == "mermaid":
             escaped = html.escape(token.content, quote=True)
             return f'<pre class="mermaid" data-src="{escaped}">{escaped}</pre>\n'
 
         escaped_lang = html.escape(lang, quote=True)
-        lexer = _get_lexer(lang) if lang else None
+        lexer = (
+            _get_lexer(lang) if (lang and (mermaid_enabled or lang_lower != "mermaid")) else None
+        )
         if lexer is not None:
             highlighted = highlight(token.content, lexer, formatter)
             return f'<div class="code-block" data-lang="{escaped_lang}">{highlighted}</div>\n'
@@ -188,7 +190,10 @@ def _make_fence_renderer() -> Any:
 
 def make_engine(config: Config) -> MarkdownIt:
     """Construct and configure a reusable ``MarkdownIt`` engine instance."""
-    md = MarkdownIt("commonmark", {"html": config.allow_html}).enable(["table", "strikethrough"])
+    md = MarkdownIt(
+        "commonmark",
+        {"html": config.allow_html, "md2site_mermaid": config.mermaid},
+    ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
     md.use(footnote_plugin)
     md.use(tasklists_plugin)
@@ -265,7 +270,7 @@ def make_engine(config: Config) -> MarkdownIt:
         )
         return f"{inner}</div>\n"
 
-    fence_renderer = _make_fence_renderer()
+    fence_renderer = _make_fence_renderer(mermaid_enabled=config.mermaid)
 
     def _render_fence_rule(
         tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
@@ -339,7 +344,9 @@ def parse(
 
     env: dict[str, Any] = {"headings": []}
     tokens = engine.parse(body, env)
-    has_mermaid = _offset_token_maps(tokens, offset)
+    has_mermaid = _offset_token_maps(tokens, offset) and bool(
+        engine.options.get("md2site_mermaid", True)
+    )
 
     page.tokens = tokens
     page.headings = env["headings"]
