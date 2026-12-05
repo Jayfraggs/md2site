@@ -24,6 +24,7 @@ from md2site.diagnostics import (
     MD2S007,
     MD2S008,
     MD2S010,
+    MD2S011,
     Collector,
     suggest_match,
 )
@@ -396,26 +397,45 @@ def format_remote_url(
     return url
 
 
-def _format_relative_fs_url(
-    from_dir: Path,
+def _format_file_uri(
     target_abs: Path,
     *,
     line_spec: str | None = None,
     fragment: str | None = None,
     query: str | None = None,
 ) -> str:
-    # Note: relative repo-file links assume output_dir (_site/) stays inside the repo checkout.
+    url = target_abs.resolve().as_uri()
+    if query:
+        url += f"?{query}"
+    if line_spec:
+        url += f"#{line_spec}"
+    elif fragment:
+        url += f"#{quote(fragment, safe='')}"
+    return url
+
+
+def _format_relative_fs_url_checked(
+    from_dir: Path,
+    target_abs: Path,
+    *,
+    line_spec: str | None = None,
+    fragment: str | None = None,
+    query: str | None = None,
+) -> tuple[str, bool]:
+    """Format a relative FS URL and report ``(url, cross_drive_fallback_used)``."""
+    # Note: relative repo-file links assume output_dir stays on a reachable mount.
     try:
         rel_raw = os.path.relpath(str(target_abs), start=str(from_dir)).replace(os.sep, "/")
     except ValueError:
-        url = target_abs.resolve().as_uri()
-        if query:
-            url += f"?{query}"
-        if line_spec:
-            url += f"#{line_spec}"
-        elif fragment:
-            url += f"#{quote(fragment, safe='')}"
-        return url
+        return (
+            _format_file_uri(
+                target_abs,
+                line_spec=line_spec,
+                fragment=fragment,
+                query=query,
+            ),
+            True,
+        )
     encoded_parts = [
         part if part in (".", "..") else quote(part, safe="") for part in rel_raw.split("/")
     ]
@@ -428,6 +448,24 @@ def _format_relative_fs_url(
         url += f"#{line_spec}"
     elif fragment:
         url += f"#{quote(fragment, safe='')}"
+    return url, False
+
+
+def _format_relative_fs_url(
+    from_dir: Path,
+    target_abs: Path,
+    *,
+    line_spec: str | None = None,
+    fragment: str | None = None,
+    query: str | None = None,
+) -> str:
+    url, _ = _format_relative_fs_url_checked(
+        from_dir,
+        target_abs,
+        line_spec=line_spec,
+        fragment=fragment,
+        query=query,
+    )
     return url
 
 
@@ -790,6 +828,7 @@ def resolve_site(site: Site) -> None:
     collector = Collector(site.diagnostics)
     asset_map: dict[PurePosixPath, Path] = {a.dest_rel: a.src for a in site.assets}
     emitted_md2s010 = any(d.code == MD2S010 for d in site.diagnostics)
+    emitted_md2s011 = any(d.code == MD2S011 for d in site.diagnostics)
     config: Config = site.config
 
     def _emit_md2s010_once(file_rel: str, line: int | None) -> None:
@@ -806,6 +845,22 @@ def resolve_site(site: Site) -> None:
             )
             emitted_md2s010 = True
 
+    def _emit_md2s011_once(file_rel: str, line: int | None, target_ref: str) -> None:
+        nonlocal emitted_md2s011
+        if not emitted_md2s011:
+            collector.add(
+                code=MD2S011,
+                file=file_rel,
+                line=line,
+                message=(
+                    "output_dir is on a different filesystem from repo_root in "
+                    f"'{config.source_link_mode}' mode; falling back to file:// URI "
+                    "(pass --mode remote or --mode editor for portable links)"
+                ),
+                target=target_ref,
+            )
+            emitted_md2s011 = True
+
     def _apply_repo_file_href(
         token: Token,
         source_page: Page,
@@ -815,54 +870,53 @@ def resolve_site(site: Site) -> None:
         line: int | None,
         query: str | None = None,
     ) -> None:
+        mode = config.source_link_mode
+        if mode == "editor":
+            token.attrSet(
+                "href",
+                format_editor_url(config.editor_scheme, target_abs, line_spec),
+            )
+            return
+
+        has_remote = bool(config.remote_repo_url.strip())
+        remote_url = (
+            format_remote_url(
+                config.remote_repo_url,
+                config.remote_branch,
+                _rel_posix(target_abs, index.repo_root),
+                line_spec,
+                query=query,
+            )
+            if has_remote
+            else None
+        )
+
+        if mode == "remote":
+            if remote_url is not None:
+                token.attrSet("href", remote_url)
+                return
+            _emit_md2s010_once(source_page.rel.as_posix(), line)
+
         html_dir = (config.output_dir / source_page.out_rel).parent
-        rel_href = _format_relative_fs_url(
+        rel_href, cross_drive = _format_relative_fs_url_checked(
             html_dir,
             target_abs,
             line_spec=line_spec,
             fragment=fragment,
             query=query,
         )
-        mode = config.source_link_mode
-        if mode == "relative":
-            token.attrSet("href", rel_href)
-        elif mode == "editor":
-            token.attrSet(
-                "href",
-                format_editor_url(config.editor_scheme, target_abs, line_spec),
-            )
-        elif mode == "remote":
-            if not config.remote_repo_url.strip():
-                _emit_md2s010_once(source_page.rel.as_posix(), line)
-                token.attrSet("href", rel_href)
+        if cross_drive:
+            if remote_url is not None:
+                rel_href = remote_url
             else:
-                repo_rel = _rel_posix(target_abs, index.repo_root)
-                token.attrSet(
-                    "href",
-                    format_remote_url(
-                        config.remote_repo_url,
-                        config.remote_branch,
-                        repo_rel,
-                        line_spec,
-                        query=query,
-                    ),
-                )
-        elif mode == "auto":
-            token.attrSet("href", rel_href)
-            if not config.remote_repo_url.strip():
+                _emit_md2s011_once(source_page.rel.as_posix(), line, rel_href)
+
+        token.attrSet("href", rel_href)
+        if mode == "auto":
+            if remote_url is None:
                 _emit_md2s010_once(source_page.rel.as_posix(), line)
             else:
-                repo_rel = _rel_posix(target_abs, index.repo_root)
-                token.attrSet(
-                    "data-remote",
-                    format_remote_url(
-                        config.remote_repo_url,
-                        config.remote_branch,
-                        repo_rel,
-                        line_spec,
-                        query=query,
-                    ),
-                )
+                token.attrSet("data-remote", remote_url)
 
     for page in sorted(site.pages, key=lambda p: p.rel.as_posix()):
         page_file = page.rel.as_posix()

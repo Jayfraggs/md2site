@@ -164,3 +164,61 @@ def test_cross_drive_relative_fs_url_fallback(
     url = _format_relative_fs_url(tmp_path / "out", target, line_spec="L12")
     assert url.startswith("file:///")
     assert url.endswith("/src/app.py#L12")
+
+
+def test_cross_drive_resolve_site_prefers_remote_else_md2s011_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from md2site.diagnostics import MD2S011
+    from md2site.markdown import render
+    from md2site.nav import build_nav
+
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    src = repo / "src"
+    out_dir = tmp_path / "external_out"
+    docs.mkdir(parents=True)
+    src.mkdir(parents=True)
+    (src / "a.py").write_text("a = 1\n", encoding="utf-8")
+    (src / "b.py").write_text("b = 2\n", encoding="utf-8")
+    (docs / "index.md").write_text(
+        "# Home\n\n- [A](../src/a.py#L1)\n- [B](../src/b.py#L2)\n",
+        encoding="utf-8",
+    )
+
+    def _raise_cross_drive(*_args: object, **_kwargs: object) -> str:
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+
+    monkeypatch.setattr("md2site.links.os.path.relpath", _raise_cross_drive)
+
+    # Without remote_repo_url -> file:// fallback + MD2S011 emitted once for multiple links
+    cfg_no_remote = Config(docs_dir=docs, output_dir=out_dir, repo_root=repo)
+    pages1, diags1 = scan(cfg_no_remote)
+    eng1 = make_engine(cfg_no_remote)
+    parse(pages1[0], pages1[0].src.read_text(encoding="utf-8"), eng1)
+    site1 = Site(cfg_no_remote, pages1, build_nav(pages1), {}, [], diags1)
+    resolve_site(site1)
+
+    md11 = [d for d in site1.diagnostics if d.code == MD2S011]
+    assert len(md11) == 1
+    html1 = render(pages1[0], eng1)
+    assert 'href="file:///' in html1
+    assert '/src/a.py#L1"' in html1
+
+    # With remote_repo_url -> clean remote blob URL fallback without MD2S011 or file:// leak
+    cfg_remote = Config(
+        docs_dir=docs,
+        output_dir=out_dir,
+        repo_root=repo,
+        remote_repo_url="https://github.com/Jayfraggs/md2site",
+    )
+    pages2, diags2 = scan(cfg_remote)
+    eng2 = make_engine(cfg_remote)
+    parse(pages2[0], pages2[0].src.read_text(encoding="utf-8"), eng2)
+    site2 = Site(cfg_remote, pages2, build_nav(pages2), {}, [], diags2)
+    resolve_site(site2)
+
+    assert site2.diagnostics == []
+    html2 = render(pages2[0], eng2)
+    assert "file:///" not in html2
+    assert 'href="https://github.com/Jayfraggs/md2site/blob/main/src/a.py#L1"' in html2

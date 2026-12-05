@@ -30,6 +30,9 @@ Every reference in Markdown is resolved during the second pass in [`links.py`](.
 | `remote` | `https://github.com/Jayfraggs/md2site/blob/main/src/md2site/links.py#L42` | Requires `remote_repo_url` (falls back to `relative` + `MD2S010`) |
 | `auto` | `href` = relative + `data-remote` = remote | Uses relative on `file://` and `localhost`, swaps to remote elsewhere |
 
+> [!NOTE]
+> When `--out` / `output_dir` is placed outside `repo_root` under `relative` or `auto` mode, same-mount builds compute working relative paths on that filesystem. For portable hosting across machines—or cross-drive Windows paths (which fall back to `remote_repo_url` if set, otherwise `file:///` with diagnostic `MD2S011`)—pass `--mode remote` or `--mode editor`.
+
 ## Diagnostics Codes
 
 Implemented in [`diagnostics.py`](../src/md2site/diagnostics.py):
@@ -46,3 +49,4 @@ Implemented in [`diagnostics.py`](../src/md2site/diagnostics.py):
 | `MD2S008` | Output path or asset collision |
 | `MD2S009` | Malformed front matter or invalid UTF-8 bytes |
 | `MD2S010` | `remote` or `auto` mode used without `remote_repo_url` |
+| `MD2S011` | Cross-filesystem `relative` repo-file fallback when `--out` cannot reach `repo_root` |

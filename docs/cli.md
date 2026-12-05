@@ -17,7 +17,7 @@ Implemented in [`cli.py`](../src/md2site/cli.py).
 | `watch` | `md2site watch [PATH] [--config FILE] [--host 127.0.0.1] [--port 8000] [--open]` | Serve locally with SSE live reload and incremental rebuilds |
 | `hook` | `md2site hook` | Read post-edit JSON on stdin, check + rebuild, exit `2` on diagnostics |
 
-Pass `md2site --version` (or `python -m md2site --version`) to print the installed version.
+Pass `md2site --version` (or `python -m md2site --version`) to print the installed version. When specifying `--out` outside the repository checkout for docs that link to repo source files, prefer `--mode remote` (or `--mode editor`) if the built site will be moved to another machine or drive.
 
 ## Exit Codes
 

@@ -955,3 +955,43 @@ def test_exact_inline_diagnostic_line_numbers(tmp_path: Path) -> None:
         d for d in site2.diagnostics if d.file == "crlf.md" and d.target == "./nope5.md"
     )
     assert crlf_diag.line == 5
+
+
+def test_external_output_dir_same_mount_relative_and_auto(tmp_path: Path) -> None:
+    from md2site.build import run_pipeline
+
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    src = repo / "src"
+    ext_out = tmp_path / "outside_site"
+    docs.mkdir(parents=True)
+    src.mkdir(parents=True)
+    target_src = src / "server.py"
+    target_src.write_text("def run():\n    pass\n", encoding="utf-8")
+    (docs / "index.md").write_text(
+        "# Home\n\nSee [Server](../src/server.py#L2).\n", encoding="utf-8"
+    )
+
+    # Relative mode with --out outside repo_root resolves cleanly on disk with zero diagnostics
+    cfg_rel = Config(docs_dir=docs, output_dir=ext_out, repo_root=repo, source_link_mode="relative")
+    res_rel = run_pipeline(cfg_rel, write=True)
+    assert res_rel.diagnostics == []
+    html_rel = (ext_out / "index.html").read_text(encoding="utf-8")
+    assert 'href="../repo/src/server.py#L2"' in html_rel
+    assert (ext_out / "../repo/src/server.py").resolve() == target_src.resolve()
+
+    # Auto mode sets both valid relative href and data-remote
+    cfg_auto = Config(
+        docs_dir=docs,
+        output_dir=ext_out,
+        repo_root=repo,
+        source_link_mode="auto",
+        remote_repo_url="https://github.com/Jayfraggs/md2site",
+    )
+    res_auto = run_pipeline(cfg_auto, write=True)
+    assert res_auto.diagnostics == []
+    html_auto = (ext_out / "index.html").read_text(encoding="utf-8")
+    assert 'href="../repo/src/server.py#L2"' in html_auto
+    assert (
+        'data-remote="https://github.com/Jayfraggs/md2site/blob/main/src/server.py#L2"' in html_auto
+    )
