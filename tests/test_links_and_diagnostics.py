@@ -734,3 +734,43 @@ def test_collector_sorting_and_counts() -> None:
     assert c.error_count == 1
     assert c.warning_count == 1
     assert [d.file for d in c.sorted_items()] == ["a.md", "b.md"]
+
+
+def test_wikilink_folder_case_and_invalid_syntax(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    (docs / "guide").mkdir(parents=True)
+    (docs / "guide" / "index.md").write_text("# Guide Home\n", encoding="utf-8")
+    (docs / "guide" / "Setup.md").write_text("# Setup\n", encoding="utf-8")
+    (docs / "guide" / "pic.png").write_bytes(b"PNG")
+    (docs / "index.md").write_text(
+        "# Home\n\n"
+        "- Folder index: [[guide/]]\n"
+        "- Explicit md with ./: [[./guide/Setup.md]]\n"
+        "- Case mismatch md: [[guide/setup.md]]\n"
+        "- Case mismatch path: [[guide/setup]]\n"
+        "- Case mismatch embed path: ![[guide/PIC.PNG]]\n"
+        "- Missing embed path: ![[guide/missing.png]]\n"
+        "- Ignored invalid forms: [[[triple]]] [[unclosed [[]] [[|lbl]] [[#]]\n"
+        "[[line1\nline2]]\n",
+        encoding="utf-8",
+    )
+
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site = Site(cfg, pages, build_nav(pages), {}, [], diags)
+    resolve_site(site)
+
+    index_page = next(p for p in pages if p.rel == PurePosixPath("index.md"))
+    html_out = render(index_page, eng)
+    assert '<a href="guide/index.html">guide/</a>' in html_out
+    assert '<a href="guide/Setup.html">./guide/Setup.md</a>' in html_out
+    assert '<img src="guide/pic.png"' in html_out
+    assert (
+        '<span class="broken-link" title="Unresolved wikilink">guide/missing.png</span>' in html_out
+    )
+    assert "[[unclosed" in html_out
+    assert any(d.code == MD2S006 for d in site.diagnostics)
+    assert any(d.code == MD2S004 for d in site.diagnostics)

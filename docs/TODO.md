@@ -9,4 +9,5 @@ Items parked from prompts or deferred for later prompts.
 - [x] Implement offline JS search index/modal, vendored Mermaid, and asset emission (Prompt 06).
 - [x] Implement build pipeline, init, check, watch, and CLI wiring (Prompt 07).
 - [x] Implement agent skill, hook command, and AGENTS.md snippet (Prompt 08).
-- [ ] Consolidate fixtures, golden tests, site crawler, and perf tests (Prompt 09).
+- [x] Consolidate fixtures, golden tests, site crawler, and perf tests (Prompt 09).
+- [ ] Write README with overview diagram and dogfooded docs (Prompt 10).

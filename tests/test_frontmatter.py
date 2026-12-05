@@ -59,11 +59,44 @@ def test_malformed_front_matter_returns_error_not_exception() -> None:
     for bad in [
         "---\ntitle: Unterminated\n# body\n",
         '---\ntitle: "unclosed quote\n---\nBody\n',
+        '---\ntitle: "bad\\qescape"\n---\nBody\n',
+        '---\ntitle: "trailing\\\n---\nBody\n',
+        '---\ntitle: unquoted"quote\n---\nBody\n',
+        "---\ntitle: {nested: 1}\n---\nBody\n",
         "---\ntags: [a, b\n---\nBody\n",
+        "---\ntags: [a, ]\n---\nBody\n",
+        "---\ntags: [a, [b]]\n---\nBody\n",
+        '---\ntags: ["unterminated]\n---\nBody\n',
         "---\nnested:\n  child: true\n---\nBody\n",
         "---\n- orphan list item\n---\nBody\n",
+        "---\naliases:\n  -\n---\nBody\n",
+        "---\naliases:\n  - {bad: 1}\n---\nBody\n",
         "---\nnot a key value\n---\nBody\n",
     ]:
         meta, _body, _offset, err = split_front_matter(bad)
         assert meta == {}
         assert err is not None
+
+
+def test_escapes_null_tilde_and_ellipsis_terminator() -> None:
+    raw = (
+        "---\n"
+        'escaped: "line1\\n\\t\\"quote\\"\\\\slash\\/"\n'
+        'empty_q: ""\n'
+        "nothing: null\n"
+        "tilde: ~\n"
+        "inline_esc: [\"a\\\\b\", 'c']\n"
+        "...\n"
+        "Body text\n"
+    )
+    meta, body, offset, err = split_front_matter(raw)
+    assert err is None
+    assert meta == {
+        "escaped": 'line1\n\t"quote"\\slash/',
+        "empty_q": "",
+        "nothing": None,
+        "tilde": None,
+        "inline_esc": ["a\\b", "c"],
+    }
+    assert body == "Body text\n"
+    assert offset == 7

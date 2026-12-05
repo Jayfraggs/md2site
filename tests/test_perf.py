@@ -5,10 +5,13 @@ from __future__ import annotations
 import warnings
 from pathlib import Path
 
+import pytest
+
 from md2site.build import run_pipeline
 from md2site.config import Config
 
 
+@pytest.mark.perf
 def test_100_page_cold_build_under_perf_budget(tmp_path: Path) -> None:
     docs = tmp_path / "docs"
     docs.mkdir()
@@ -47,6 +50,7 @@ def test_100_page_cold_build_under_perf_budget(tmp_path: Path) -> None:
     assert len(result.site.pages) == 100
     assert result.diagnostics == []
     elapsed_s = result.duration_ms / 1000.0
+    print(f"\n100-page cold build: {result.duration_ms} ms ({elapsed_s:.3f}s)")
     if elapsed_s >= 1.5:
         warnings.warn(
             f"100-page cold build took {elapsed_s:.3f}s (target < 1.5s)",

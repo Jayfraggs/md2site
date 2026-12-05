@@ -1,0 +1,4 @@
+/* Fixture custom stylesheet */
+:root {
+  --fixture-custom: 1;
+}
