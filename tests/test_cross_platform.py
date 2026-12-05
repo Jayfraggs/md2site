@@ -101,3 +101,66 @@ def test_case_mismatch_respects_host_filesystem(tmp_path: Path) -> None:
         assert not (docs / "Setup.md").exists()
     else:
         pytest.skip("Host FS is case-insensitive; MD2S006 still verified above")
+
+
+def test_case_insensitive_exists_still_resolves_md_as_page() -> None:
+    docs_dir = Path("/repo/docs")
+    repo_root = Path("/repo")
+    setup_rel = PurePosixPath("guide/setup.md")
+    index_rel = PurePosixPath("index.md")
+    pages = {
+        index_rel: Page(
+            src=docs_dir / index_rel,
+            rel=index_rel,
+            out_rel=out_rel_for(index_rel),
+            title="Index",
+            order=None,
+            hidden=False,
+            draft=False,
+            aliases=(),
+            tags=(),
+            meta={},
+        ),
+        setup_rel: Page(
+            src=docs_dir / setup_rel,
+            rel=setup_rel,
+            out_rel=out_rel_for(setup_rel),
+            title="Setup",
+            order=None,
+            hidden=False,
+            draft=False,
+            aliases=(),
+            tags=(),
+            meta={},
+        ),
+    }
+    res = resolve_relative(
+        pages[index_rel],
+        "./Guide/Setup.md",
+        docs_dir=docs_dir,
+        repo_root=repo_root,
+        pages_by_rel=pages,
+        # Simulate case-insensitive macOS/Windows where wrong-case path reports exists() == True
+        exists=lambda _p: True,
+    )
+    assert res.kind == "page"
+    assert res.page == pages[setup_rel]
+    assert res.case_mismatch_of == "guide/setup.md"
+
+
+def test_cross_drive_relative_fs_url_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from md2site.links import _format_relative_fs_url
+
+    target = tmp_path / "src" / "app.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x = 1\n", encoding="utf-8")
+
+    def _raise_cross_drive(*_args: object, **_kwargs: object) -> str:
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+
+    monkeypatch.setattr("md2site.links.os.path.relpath", _raise_cross_drive)
+    url = _format_relative_fs_url(tmp_path / "out", target, line_spec="L12")
+    assert url.startswith("file:///")
+    assert url.endswith("/src/app.py#L12")

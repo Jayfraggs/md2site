@@ -235,7 +235,21 @@ def resolve_relative(
                     broken_code=MD2S001,
                 )
 
-        # 3. Non-Markdown doc asset (exact case check first)
+        # 3. Case-insensitive fallback for pages (runs before filesystem asset check
+        # so case-insensitive macOS/Windows filesystems don't treat Setup.md as doc_asset)
+        if doc_rel != PurePosixPath("."):
+            ci_page = pages_lower.get(doc_rel.as_posix().lower())
+            if ci_page is not None:
+                return Resolution(
+                    kind="page",
+                    target=ci_page.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=ci_page,
+                    case_mismatch_of=ci_page.rel.as_posix(),
+                )
+
+        # 4. Non-Markdown doc asset (exact case check first, then case-insensitive fallback)
         target_is_dir = is_dir is not None and is_dir(target_abs)
         if doc_rel != PurePosixPath(".") and not target_is_dir and exists(target_abs):
             mismatch_rel: str | None = None
@@ -252,29 +266,17 @@ def resolve_relative(
                 case_mismatch_of=mismatch_rel,
             )
 
-        # 4. Case-insensitive fallback for pages or doc assets
-        if doc_rel != PurePosixPath("."):
-            ci_page = pages_lower.get(doc_rel.as_posix().lower())
-            if ci_page is not None:
+        if doc_rel != PurePosixPath(".") and case_lookup is not None:
+            actual = case_lookup(target_abs)
+            if actual is not None and (is_dir is None or not is_dir(actual)):
+                actual_rel = _rel_posix(actual, docs_norm).as_posix()
                 return Resolution(
-                    kind="page",
-                    target=ci_page.src,
+                    kind="doc_asset",
+                    target=actual,
                     fragment=raw_frag,
-                    line_spec=None,
-                    page=ci_page,
-                    case_mismatch_of=ci_page.rel.as_posix(),
+                    line_spec=colon_line_spec or frag_line_spec,
+                    case_mismatch_of=actual_rel,
                 )
-            if case_lookup is not None:
-                actual = case_lookup(target_abs)
-                if actual is not None and (is_dir is None or not is_dir(actual)):
-                    actual_rel = _rel_posix(actual, docs_norm).as_posix()
-                    return Resolution(
-                        kind="doc_asset",
-                        target=actual,
-                        fragment=raw_frag,
-                        line_spec=colon_line_spec or frag_line_spec,
-                        case_mismatch_of=actual_rel,
-                    )
 
         is_md_like = (
             doc_rel.suffix.lower() in _MD_EXTENSIONS or ends_with_slash or doc_rel.suffix == ""
@@ -377,7 +379,15 @@ def _format_relative_fs_url(
     fragment: str | None = None,
 ) -> str:
     # Note: relative repo-file links assume output_dir (_site/) stays inside the repo checkout.
-    rel_raw = os.path.relpath(str(target_abs), start=str(from_dir)).replace(os.sep, "/")
+    try:
+        rel_raw = os.path.relpath(str(target_abs), start=str(from_dir)).replace(os.sep, "/")
+    except ValueError:
+        url = target_abs.resolve().as_uri()
+        if line_spec:
+            url += f"#{line_spec}"
+        elif fragment:
+            url += f"#{quote(fragment, safe='')}"
+        return url
     encoded_parts = [
         part if part in (".", "..") else quote(part, safe="") for part in rel_raw.split("/")
     ]
