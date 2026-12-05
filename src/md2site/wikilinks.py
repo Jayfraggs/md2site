@@ -273,6 +273,7 @@ def _wikilink_inline_rule(state: StateInline, silent: bool) -> bool:
     if not target_part and frag_part is None:
         return False
 
+    state.pos = close_pos + 2
     if silent:
         return True
 
@@ -305,7 +306,6 @@ def _wikilink_inline_rule(state: StateInline, silent: bool) -> bool:
         close_tok = state.push("link_close", "a", -1)
         close_tok.meta["wikilink_close"] = True
 
-    state.pos = close_pos + 2
     return True
 
 
