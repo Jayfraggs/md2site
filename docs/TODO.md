@@ -17,3 +17,13 @@ Items parked from prompts or deferred for later prompts.
 - [x] Consolidate fixtures, golden tests, site crawler, and perf tests (Prompt 09).
 - [x] Write README with overview diagram and dogfooded docs (Prompt 10).
 - [x] Expand CI matrix, add release/pages workflows, bump 0.1.0, and tag release (Prompt 11).
+- [x] Complete Prompt 12 final audit (`docs/AUDIT.md`).
+
+## v0.2 / P2 Backlog
+
+- [ ] Preserve/strip `?query` parameters cleanly when resolving local `.md` document links.
+- [ ] Add optional explicit `nav` ordering override in `md2site.config.json`.
+- [ ] Improve performance for multi-megabyte Markdown pages and bounded indexing for very large doc trees.
+- [ ] Improve diagnostic line precision for inline links inside multi-line Markdown paragraphs.
+- [ ] Support relative external link mapping when `--out` is placed outside `repo_root`.
+
