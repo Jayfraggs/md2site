@@ -1,0 +1,55 @@
+"""Performance benchmark test for 100-page cold build."""
+
+from __future__ import annotations
+
+import warnings
+from pathlib import Path
+
+from md2site.build import run_pipeline
+from md2site.config import Config
+
+
+def test_100_page_cold_build_under_perf_budget(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+
+    filler = (
+        "This documentation paragraph exercises typical prose, inline `code`, "
+        "and cross-references so each generated page is around two kilobytes.\n\n"
+    )
+    body_block = filler * 8
+
+    for i in range(100):
+        next_idx = (i + 1) % 100
+        fname = "index.md" if i == 0 else f"page_{i:03d}.md"
+        content = (
+            f"---\n"
+            f"title: Page {i}\n"
+            f"order: {i}\n"
+            f"---\n"
+            f"# Page {i}\n\n"
+            f"See [Next Page](./{'index.md' if next_idx == 0 else f'page_{next_idx:03d}.md'}).\n\n"
+            f"## Overview\n\n"
+            f"{body_block}"
+            f"```python\n"
+            f"def compute_{i}(x: int) -> int:\n"
+            f"    return x * {i} + 1\n"
+            f"```\n\n"
+            f"| Key | Value |\n"
+            f"| --- | ----- |\n"
+            f"| id  | {i}   |\n"
+        )
+        (docs / fname).write_text(content, encoding="utf-8")
+
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    result = run_pipeline(cfg, write=True)
+
+    assert len(result.site.pages) == 100
+    assert result.diagnostics == []
+    elapsed_s = result.duration_ms / 1000.0
+    if elapsed_s >= 1.5:
+        warnings.warn(
+            f"100-page cold build took {elapsed_s:.3f}s (target < 1.5s)",
+            stacklevel=1,
+        )
+    assert elapsed_s < 5.0, f"100-page cold build too slow: {elapsed_s:.3f}s"

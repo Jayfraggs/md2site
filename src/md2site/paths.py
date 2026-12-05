@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import PurePosixPath
@@ -10,6 +11,13 @@ from urllib.parse import quote
 from md2site.model import Diagnostic
 
 INDEX_STEMS = frozenset({"index", "README"})
+_SAFE_SEG_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+
+
+def _quote_seg(seg: str) -> str:
+    if _SAFE_SEG_RE.match(seg):
+        return seg
+    return quote(seg, safe="")
 
 
 def out_rel_for(rel_md: PurePosixPath) -> PurePosixPath:
@@ -96,7 +104,7 @@ def root_prefix(out_rel: PurePosixPath) -> str:
 def quote_posix_path(path: PurePosixPath | str) -> str:
     """Percent-encode each segment of a POSIX path while preserving ``/``."""
     pure = PurePosixPath(path)
-    return "/".join(quote(part, safe="") for part in pure.parts)
+    return "/".join(_quote_seg(part) for part in pure.parts)
 
 
 def rel_url(from_out: PurePosixPath, to_out: PurePosixPath) -> str:
@@ -112,7 +120,7 @@ def rel_url(from_out: PurePosixPath, to_out: PurePosixPath) -> str:
 
     ups = len(from_dir_parts) - common
     remainder = to_out.parts[common:]
-    quoted_remainder = "/".join(quote(part, safe="") for part in remainder)
+    quoted_remainder = "/".join(_quote_seg(part) for part in remainder)
 
     if ups == 0:
         if len(remainder) == 1:

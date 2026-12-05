@@ -15,7 +15,7 @@ from md2site.config import ThemeConfig
 from md2site.model import NavNode, Page, Site
 from md2site.nav import breadcrumbs as compute_breadcrumbs
 from md2site.nav import flatten
-from md2site.paths import rel_url, root_prefix
+from md2site.paths import quote_posix_path, rel_url, root_prefix
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _UNSAFE_STYLE_RE = re.compile(r"</style", re.IGNORECASE)
@@ -91,19 +91,79 @@ def build_theme_style_css(theme: ThemeConfig) -> Markup:
     return Markup("\n".join(lines))
 
 
+@dataclass
+class RenderSession:
+    """Per-build precomputed render helpers shared across all pages."""
+
+    site: Site
+    flat_nav: list[Page]
+    flat_index: dict[PurePosixPath, int]
+    theme_css: Markup
+    theme_init_js: Markup
+    has_custom_css: bool
+    quoted_out_rels: dict[PurePosixPath, str]
+    nav_hrefs_by_dir: dict[PurePosixPath, dict[PurePosixPath, str]]
+
+    @classmethod
+    def create(cls, site: Site) -> RenderSession:
+        flat_nav = flatten(site.nav)
+        flat_index = {p.rel: i for i, p in enumerate(flat_nav)}
+        quoted_out_rels = {p.out_rel: quote_posix_path(p.out_rel) for p in site.pages}
+        return cls(
+            site=site,
+            flat_nav=flat_nav,
+            flat_index=flat_index,
+            theme_css=build_theme_style_css(site.config.theme),
+            theme_init_js=Markup(_load_theme_init_js()),
+            has_custom_css=_has_custom_css(site),
+            quoted_out_rels=quoted_out_rels,
+            nav_hrefs_by_dir={},
+        )
+
+    def hrefs_for(self, from_out: PurePosixPath) -> dict[PurePosixPath, str]:
+        from_dir = from_out.parent
+        cached = self.nav_hrefs_by_dir.get(from_dir)
+        if cached is not None:
+            return cached
+        mapping: dict[PurePosixPath, str] = {}
+        if from_dir == PurePosixPath("."):
+            for p in self.site.pages:
+                out_rel = p.out_rel
+                quoted = self.quoted_out_rels.get(out_rel)
+                if quoted is not None and len(out_rel.parts) == 1:
+                    mapping[out_rel] = f"./{quoted}"
+                elif quoted is not None:
+                    mapping[out_rel] = quoted
+                else:
+                    mapping[out_rel] = rel_url(from_out, out_rel)
+        else:
+            for p in self.site.pages:
+                mapping[p.out_rel] = rel_url(from_out, p.out_rel)
+        self.nav_hrefs_by_dir[from_dir] = mapping
+        return mapping
+
+
 def _build_nav_view(
     nodes: list[NavNode],
     from_out: PurePosixPath,
     current_rel: PurePosixPath | None,
+    href_map: dict[PurePosixPath, str] | None = None,
 ) -> list[NavViewNode]:
     view_nodes: list[NavViewNode] = []
     for node in nodes:
-        children = _build_nav_view(node.children, from_out, current_rel)
+        children = _build_nav_view(node.children, from_out, current_rel, href_map)
         is_current = (
             current_rel is not None and node.page is not None and node.page.rel == current_rel
         )
         is_open = is_current or any(child.is_open for child in children)
-        href = rel_url(from_out, node.page.out_rel) if node.page is not None else None
+        if node.page is not None:
+            href = (
+                href_map[node.page.out_rel]
+                if href_map is not None and node.page.out_rel in href_map
+                else rel_url(from_out, node.page.out_rel)
+            )
+        else:
+            href = None
         view_nodes.append(
             NavViewNode(
                 label=node.label,
@@ -127,16 +187,22 @@ def _base_context(
     from_out: PurePosixPath,
     current_rel: PurePosixPath | None,
     has_mermaid: bool,
+    session: RenderSession | None = None,
 ) -> dict[str, Any]:
+    href_map = session.hrefs_for(from_out) if session is not None else None
     return {
         "site_title": site.config.site_title,
         "root": root_prefix(from_out),
-        "nav": _build_nav_view(site.nav, from_out, current_rel),
+        "nav": _build_nav_view(site.nav, from_out, current_rel, href_map),
         "has_mermaid": has_mermaid,
         "theme": site.config.theme,
-        "theme_css": build_theme_style_css(site.config.theme),
-        "theme_init_js": Markup(_load_theme_init_js()),
-        "has_custom_css": _has_custom_css(site),
+        "theme_css": session.theme_css
+        if session is not None
+        else build_theme_style_css(site.config.theme),
+        "theme_init_js": (
+            session.theme_init_js if session is not None else Markup(_load_theme_init_js())
+        ),
+        "has_custom_css": session.has_custom_css if session is not None else _has_custom_css(site),
         "search_enabled": site.config.search.enabled,
     }
 
@@ -147,29 +213,33 @@ def render_page(
     body_html: str,
     *,
     strict: bool = False,
+    session: RenderSession | None = None,
 ) -> str:
     """Render a documentation page into a full standalone HTML document."""
     env = get_jinja_env(strict=strict)
     template = env.get_template("page.html")
 
-    flat = flatten(site.nav)
+    flat = session.flat_nav if session is not None else flatten(site.nav)
     prev_ctx: dict[str, str] | None = None
     next_ctx: dict[str, str] | None = None
-    for idx, item in enumerate(flat):
-        if item.rel == page.rel:
-            if idx > 0:
-                prev_page = flat[idx - 1]
-                prev_ctx = {
-                    "title": prev_page.title,
-                    "href": rel_url(page.out_rel, prev_page.out_rel),
-                }
-            if idx + 1 < len(flat):
-                next_page = flat[idx + 1]
-                next_ctx = {
-                    "title": next_page.title,
-                    "href": rel_url(page.out_rel, next_page.out_rel),
-                }
-            break
+    idx = (
+        session.flat_index.get(page.rel)
+        if session is not None
+        else next((i for i, item in enumerate(flat) if item.rel == page.rel), None)
+    )
+    if idx is not None:
+        if idx > 0:
+            prev_page = flat[idx - 1]
+            prev_ctx = {
+                "title": prev_page.title,
+                "href": rel_url(page.out_rel, prev_page.out_rel),
+            }
+        if idx + 1 < len(flat):
+            next_page = flat[idx + 1]
+            next_ctx = {
+                "title": next_page.title,
+                "href": rel_url(page.out_rel, next_page.out_rel),
+            }
 
     raw_crumbs = compute_breadcrumbs(site.nav, page)
     crumb_items = [
@@ -184,6 +254,7 @@ def render_page(
         from_out=page.out_rel,
         current_rel=page.rel,
         has_mermaid=has_mermaid,
+        session=session,
     )
     ctx.update(
         {
