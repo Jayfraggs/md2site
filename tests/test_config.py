@@ -77,6 +77,10 @@ def test_config_does_not_walk_upward(tmp_path: Path) -> None:
         ({"exclude": "not-a-list"}, "exclude"),
         ({"wikilinks": "yes"}, "wikilinks"),
         ({"theme": "dark"}, "theme"),
+        ({"max_highlight_bytes": -1}, "max_highlight_bytes"),
+        ({"max_highlight_bytes": True}, "max_highlight_bytes"),
+        ({"search": {"max_index_bytes": -5}}, "search.max_index_bytes"),
+        ({"search": {"max_index_bytes": "1mb"}}, "search.max_index_bytes"),
     ],
 )
 def test_config_validation_errors(tmp_path: Path, payload: dict, expected_key: str) -> None:

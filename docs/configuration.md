@@ -24,8 +24,9 @@ order: 3
   "wikilinks": true,
   "allow_html": true,
   "mermaid": true,
+  "max_highlight_bytes": 262144,
   "nav": null,
-  "search": { "enabled": true, "body_chars": 6000 },
+  "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0 },
   "theme": {
     "default_mode": "system",
     "accent_color": "#7c3aed",
@@ -46,6 +47,8 @@ order: 3
 - `exclude`: Glob patterns matched against POSIX paths relative to `docs_dir` (e.g. `["prompts/**", "*.tmp.md"]`). Dot-directories, `.git`, `node_modules`, `.venv`, `__pycache__`, and `output_dir` are always excluded.
 - `source_link_mode`: One of `relative`, `editor`, `remote`, or `auto`. See [Link Resolution](./link-resolution.md#source-file-link-modes).
 - `autolink_code_paths`: When `true`, inline code spans like `` `src/server.py:42` `` automatically link if the file exists under `repo_root`.
+- `max_highlight_bytes`: Maximum UTF-8 byte size for an individual fenced code block to receive Pygments highlighting (default `262144`, i.e. 256 KiB; `0` disables the limit). Oversized fences fall back to escaped `<pre><code>` blocks.
+- `search.max_index_bytes`: Optional UTF-8 byte budget for `assets/search-index.js` (`0` = unlimited). When exceeded, bodies trim fairly across pages while preserving titles, URLs, and headings first.
 - `nav`: Optional sidebar ordering override (`null` by default for automatic directory order). Entries can be page paths (`"index.md"`), trailing-slash folder names (`"guide/"`) for automatic subfolder expansion, or section objects (`{"label": "Reference", "page": "cli.md", "children": [...]}`). Pages omitted from explicit `nav` are still built and searchable. Missing nav targets emit an `MD2S001` warning.
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

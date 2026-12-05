@@ -57,3 +57,32 @@ def test_100_page_cold_build_under_perf_budget(tmp_path: Path) -> None:
             stacklevel=1,
         )
     assert elapsed_s < 5.0, f"100-page cold build too slow: {elapsed_s:.3f}s"
+
+
+@pytest.mark.perf
+def test_large_file_with_oversized_code_fence_stays_fast(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+
+    prose = (
+        "Documentation prose without excessive inline bloat so markdown parsing stays brisk.\n\n"
+        * 12000
+    )
+    big_json = '{"item": 123, "ok": true, "tags": ["a", "b", "c"]}\n' * 10000  # ~550 KB
+    (docs / "large.md").write_text(
+        f"# Large Reference\n\n{prose}\n```json\n{big_json}```\n",
+        encoding="utf-8",
+    )
+
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    result = run_pipeline(cfg, write=True)
+
+    assert len(result.site.pages) == 1
+    assert result.diagnostics == []
+    elapsed_s = result.duration_ms / 1000.0
+    print(
+        f"\nLarge page (~1.5 MB w/ 550 KB code fence): {result.duration_ms} ms ({elapsed_s:.3f}s)"
+    )
+    assert elapsed_s < 5.0, f"Large page build too slow: {elapsed_s:.3f}s"
+    html_out = (docs / "_site" / "large.html").read_text(encoding="utf-8")
+    assert '<div class="code-block" data-lang="json"><pre><code>' in html_out

@@ -870,6 +870,15 @@ def resolve_site(site: Site) -> None:
             line = (token.map[0] + 1) if token.map is not None else fallback_line
 
             children = token.children
+            check_code = config.autolink_code_paths
+            if not any(
+                c.type == "link_open"
+                or c.type == "image"
+                or (check_code and c.type == "code_inline")
+                for c in children
+            ):
+                continue
+
             new_children: list[Token] = []
             link_depth = 0
             idx = 0

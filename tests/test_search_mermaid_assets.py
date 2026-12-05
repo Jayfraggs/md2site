@@ -295,3 +295,53 @@ def test_write_if_changed_is_atomic_on_interrupt(
     assert dest.read_bytes() == b"<html>good</html>"
     leftovers = [p for p in dest.parent.iterdir() if p.name != "index.html"]
     assert leftovers == []
+
+
+def test_search_index_respects_max_index_bytes_deterministically(tmp_path: Path) -> None:
+    from md2site.config import SearchConfig
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for i in range(6):
+        (docs / f"doc_{i}.md").write_text(
+            f"# Doc {i}\n\n## Section {i}\n\n" + (f"keyword_{i} content " * 40),
+            encoding="utf-8",
+        )
+
+    def _build_js(budget: int) -> str:
+        cfg = Config(
+            docs_dir=docs,
+            output_dir=docs / "_site",
+            repo_root=tmp_path,
+            search=SearchConfig(enabled=True, body_chars=6000, max_index_bytes=budget),
+        )
+        pages, diags = scan(cfg)
+        eng = make_engine(cfg)
+        for p in pages:
+            parse(p, p.src.read_text(encoding="utf-8"), eng)
+        site = Site(cfg, pages, build_nav(pages), {}, [], diags)
+        return build_search_index_js(site)
+
+    full_js = _build_js(0)
+    full_size = len(full_js.encode("utf-8"))
+    assert full_size > 800
+
+    # Stage 1 budget: tight enough to shrink bodies while keeping all 6 docs + headings
+    tight_budget = 650
+    bounded_1 = _build_js(tight_budget)
+    bounded_2 = _build_js(tight_budget)
+    assert bounded_1 == bounded_2
+    assert len(bounded_1.encode("utf-8")) <= tight_budget
+    decoded_1 = json.loads(bounded_1.removeprefix("window.__MD2SITE_INDEX__=").removesuffix(";"))
+    assert len(decoded_1) == 6
+    assert all(e["h"] for e in decoded_1)
+
+    # Stage 2/3 ultra-tight budget: stays valid JS under byte limit
+    tiny_budget = 220
+    bounded_tiny = _build_js(tiny_budget)
+    assert len(bounded_tiny.encode("utf-8")) <= tiny_budget
+    decoded_tiny = json.loads(
+        bounded_tiny.removeprefix("window.__MD2SITE_INDEX__=").removesuffix(";")
+    )
+    assert isinstance(decoded_tiny, list)
+    assert len(decoded_tiny) >= 1

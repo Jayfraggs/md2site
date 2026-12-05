@@ -15,12 +15,16 @@ class ConfigError(ValueError):
     """Raised when configuration loading or validation fails."""
 
 
+DEFAULT_MAX_HIGHLIGHT_BYTES = 262144
+
+
 @dataclass(frozen=True)
 class SearchConfig:
     """Search index configuration."""
 
     enabled: bool = True
     body_chars: int = 6000
+    max_index_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,7 @@ class Config:
     wikilinks: bool = True
     allow_html: bool = True
     mermaid: bool = True
+    max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     nav: tuple[NavConfigEntry, ...] | None = None
@@ -110,8 +115,9 @@ def default_config_dict() -> dict[str, Any]:
         "wikilinks": True,
         "allow_html": True,
         "mermaid": True,
+        "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
         "nav": None,
-        "search": {"enabled": True, "body_chars": 6000},
+        "search": {"enabled": True, "body_chars": 6000, "max_index_bytes": 0},
         "theme": {
             "default_mode": "system",
             "accent_color": "#7c3aed",
@@ -355,13 +361,23 @@ def load_config(
     wikilinks = _require_bool(merged, "wikilinks")
     allow_html = _require_bool(merged, "allow_html")
     mermaid = _require_bool(merged, "mermaid")
+    max_highlight_bytes = _require_int(merged, "max_highlight_bytes")
+    if max_highlight_bytes < 0:
+        raise ConfigError("Invalid value for 'max_highlight_bytes': must be >= 0")
 
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
     search_body_chars = _require_int(search_dict, "body_chars", "search")
     if search_body_chars < 0:
         raise ConfigError("Invalid value for 'search.body_chars': must be >= 0")
-    search_cfg = SearchConfig(enabled=search_enabled, body_chars=search_body_chars)
+    search_max_index_bytes = _require_int(search_dict, "max_index_bytes", "search")
+    if search_max_index_bytes < 0:
+        raise ConfigError("Invalid value for 'search.max_index_bytes': must be >= 0")
+    search_cfg = SearchConfig(
+        enabled=search_enabled,
+        body_chars=search_body_chars,
+        max_index_bytes=search_max_index_bytes,
+    )
 
     theme_dict = merged["theme"]
     default_mode = _require_str(theme_dict, "default_mode", "theme")
@@ -419,6 +435,7 @@ def load_config(
         wikilinks=wikilinks,
         allow_html=allow_html,
         mermaid=mermaid,
+        max_highlight_bytes=max_highlight_bytes,
         search=search_cfg,
         theme=theme_cfg,
         nav=nav_cfg,

@@ -247,3 +247,29 @@ def test_render_is_deterministic_and_repeatable() -> None:
     first = render(page, engine)
     second = render(page, engine)
     assert first == second
+
+
+def test_fence_respects_max_highlight_bytes_limit() -> None:
+    code = "x = 1\n" * 40  # ~240 bytes
+    md = f"# Code\n\n```python\n{code}```\n"
+
+    # Under limit -> Pygments highlighted
+    p_under = _make_page()
+    eng_under = make_engine(Config(max_highlight_bytes=1024))
+    parse(p_under, md, eng_under)
+    out_under = render(p_under, eng_under)
+    assert '<div class="code-block" data-lang="python"><div class="highlight">' in out_under
+
+    # Over limit -> fallback escaped pre/code block without Pygments spans
+    p_over = _make_page()
+    eng_over = make_engine(Config(max_highlight_bytes=64))
+    parse(p_over, md, eng_over)
+    out_over = render(p_over, eng_over)
+    assert '<div class="code-block" data-lang="python"><pre><code>' in out_over
+    assert '<div class="highlight">' not in out_over
+
+    # 0 disables the limit
+    p_unlim = _make_page()
+    eng_unlim = make_engine(Config(max_highlight_bytes=0))
+    parse(p_unlim, md, eng_unlim)
+    assert '<div class="highlight">' in render(p_unlim, eng_unlim)

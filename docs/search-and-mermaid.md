@@ -12,6 +12,7 @@ Standard `fetch()` calls against local JSON fail under `file://` due to browser 
 - Clicking **Search** or pressing `Ctrl+K` / `Cmd+K` lazily injects `<script src="{root}assets/search-index.js">` the first time the modal opens.
 - [`search.js`](../src/md2site/static/js/search.js) performs Unicode-aware prefix matching weighted `title > heading > body`, links heading hits directly to `page.html#id`, and renders `<mark>` highlights via DOM nodes (never raw `innerHTML`).
 - Pages can opt out with `search: false` in front matter; drafts are always excluded from the search index.
+- Set `search.max_index_bytes` in [Configuration](./configuration.md) to deterministically bound `assets/search-index.js` size on massive doc trees while keeping page titles, URLs, and headings searchable.
 
 ## Vendored Mermaid Diagrams
 

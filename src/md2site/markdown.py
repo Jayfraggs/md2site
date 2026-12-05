@@ -141,7 +141,11 @@ def _alerts_core_rule(state: StateCore) -> None:
         idx += 1
 
 
-def _make_fence_renderer(*, mermaid_enabled: bool = True) -> Any:
+def _make_fence_renderer(
+    *,
+    mermaid_enabled: bool = True,
+    max_highlight_bytes: int = 262144,
+) -> Any:
     """Build a stateful-per-engine fence renderer with a local lexer cache."""
     lexer_cache: dict[str, Lexer | None] = {}
     formatter = HtmlFormatter(nowrap=False, cssclass="highlight")
@@ -172,8 +176,13 @@ def _make_fence_renderer(*, mermaid_enabled: bool = True) -> Any:
             return f'<pre class="mermaid" data-src="{escaped}">{escaped}</pre>\n'
 
         escaped_lang = html.escape(lang, quote=True)
+        within_highlight_budget = (
+            max_highlight_bytes == 0 or len(token.content.encode("utf-8")) <= max_highlight_bytes
+        )
         lexer = (
-            _get_lexer(lang) if (lang and (mermaid_enabled or lang_lower != "mermaid")) else None
+            _get_lexer(lang)
+            if (lang and within_highlight_budget and (mermaid_enabled or lang_lower != "mermaid"))
+            else None
         )
         if lexer is not None:
             highlighted = highlight(token.content, lexer, formatter)
@@ -270,7 +279,10 @@ def make_engine(config: Config) -> MarkdownIt:
         )
         return f"{inner}</div>\n"
 
-    fence_renderer = _make_fence_renderer(mermaid_enabled=config.mermaid)
+    fence_renderer = _make_fence_renderer(
+        mermaid_enabled=config.mermaid,
+        max_highlight_bytes=config.max_highlight_bytes,
+    )
 
     def _render_fence_rule(
         tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
@@ -289,18 +301,15 @@ def make_engine(config: Config) -> MarkdownIt:
 
 
 def _offset_token_maps(tokens: Sequence[Token], offset: int) -> bool:
-    """Shift token ``.map`` line ranges by ``offset`` and detect Mermaid fences."""
+    """Shift top-level token ``.map`` line ranges by ``offset`` and detect Mermaid fences."""
     has_mermaid = False
     for token in tokens:
         if offset and token.map is not None:
             token.map = [token.map[0] + offset, token.map[1] + offset]
         if token.type == "fence":
             info = token.info.strip()
-            lang = info.split()[0].lower() if info else ""
-            if lang == "mermaid":
+            if info and info.split(None, 1)[0].lower() == "mermaid":
                 has_mermaid = True
-        if token.children and _offset_token_maps(token.children, offset):
-            has_mermaid = True
     return has_mermaid
 
 
@@ -308,24 +317,26 @@ def _extract_plain_text(tokens: Sequence[Token]) -> str:
     """Extract collapsed plain text for search, dropping code fences and HTML."""
     chunks: list[str] = []
     for token in tokens:
-        if token.type in ("fence", "code_block", "html_block", "front_matter", "hr"):
+        if token.type != "inline":
             continue
-        if token.type == "inline":
-            if token.children:
-                inline_parts: list[str] = []
-                for child in token.children:
-                    if child.type in ("text", "code_inline"):
-                        inline_parts.append(child.content)
-                    elif child.type in ("softbreak", "hardbreak"):
-                        inline_parts.append(" ")
-                    elif child.type == "image" and child.content:
-                        inline_parts.append(child.content)
-                text = "".join(inline_parts).strip()
-                if text:
-                    chunks.append(text)
-            elif token.content.strip():
-                chunks.append(token.content.strip())
-    return " ".join(" ".join(chunks).split())
+        if token.children:
+            inline_parts: list[str] = []
+            for child in token.children:
+                ctype = child.type
+                if ctype in ("text", "code_inline"):
+                    inline_parts.append(child.content)
+                elif ctype in ("softbreak", "hardbreak"):
+                    inline_parts.append(" ")
+                elif ctype == "image" and child.content:
+                    inline_parts.append(child.content)
+            text = " ".join("".join(inline_parts).split())
+            if text:
+                chunks.append(text)
+        else:
+            text = " ".join(token.content.split())
+            if text:
+                chunks.append(text)
+    return " ".join(chunks)
 
 
 def parse(
