@@ -881,3 +881,77 @@ def test_query_parameters_broken_link_and_bad_anchor_diagnostics(tmp_path: Path)
     assert MD2S005 in by_code
     assert MD2S001 in by_code
     assert by_code[MD2S001].suggestion == "./setup.md"
+
+
+def test_exact_inline_diagnostic_line_numbers(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    (repo / "src").mkdir(parents=True)
+    docs.mkdir(parents=True)
+    (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (docs / "ok.md").write_text("# Ok\n\n## Known\n", encoding="utf-8")
+
+    # Multi-line paragraph, list, table, callout, plus 5-line YAML front matter
+    (docs / "multi.md").write_text(
+        "---\n"  # 1
+        "title: Multi\n"  # 2
+        "order: 1\n"  # 3
+        "tags: [a]\n"  # 4
+        "---\n"  # 5
+        "\n"  # 6
+        "Intro line\n"  # 7
+        "with [bad md](./nope.md)\n"  # 8 -> MD2S001
+        "and [bad asset](./missing.png)\n"  # 9 -> MD2S002
+        "and [[MissingWiki]]\n"  # 10 -> MD2S004
+        "and [bad anchor](./ok.md#nope).\n\n"  # 11 -> MD2S005
+        "- list item one\n"  # 13
+        "  [bad list](./nope2.md)\n"  # 14 -> MD2S001
+        "- list item two\n"  # 15
+        "  `src/app.py` and [esc](../../../secret.txt)\n\n"  # 16 -> MD2S007
+        "> [!WARNING]\n"  # 18
+        "> Callout line 19\n"  # 19
+        "> [bad callout](./nope3.md)\n\n"  # 20 -> MD2S001
+        "| Col |\n"  # 22
+        "| --- |\n"  # 23
+        "| [ok](./ok.md) |\n"  # 24
+        "| [bad table](./nope4.md) |\n",  # 25 -> MD2S001
+        encoding="utf-8",
+    )
+
+    cfg = Config(
+        docs_dir=docs,
+        output_dir=docs / "_site",
+        repo_root=repo,
+        autolink_code_paths=True,
+    )
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site = Site(cfg, pages, build_nav(pages), {}, [], diags)
+    resolve_site(site)
+
+    by_target = {d.target: d for d in site.diagnostics}
+    assert by_target["./nope.md"].line == 8
+    assert by_target["./missing.png"].line == 9
+    assert by_target["MissingWiki"].line == 10
+    assert by_target["ok.md#nope"].line == 11
+    assert by_target["./nope2.md"].line == 14
+    assert by_target["../../../secret.txt"].line == 16
+    assert by_target["./nope3.md"].line == 20
+    assert by_target["./nope4.md"].line == 25
+
+    # CRLF front matter + multiline paragraph must produce identical line numbers
+    (docs / "crlf.md").write_bytes(
+        b"---\r\ntitle: CRLF\r\n---\r\nLine 4\r\n[bad crlf](./nope5.md)\r\n"
+    )
+    pages2, diags2 = scan(cfg)
+    eng2 = make_engine(cfg)
+    for p in pages2:
+        parse(p, p.src.read_bytes().decode("utf-8-sig"), eng2)
+    site2 = Site(cfg, pages2, build_nav(pages2), {}, [], diags2)
+    resolve_site(site2)
+    crlf_diag = next(
+        d for d in site2.diagnostics if d.file == "crlf.md" and d.target == "./nope5.md"
+    )
+    assert crlf_diag.line == 5

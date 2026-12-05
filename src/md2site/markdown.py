@@ -129,6 +129,8 @@ def _alerts_core_rule(state: StateCore) -> None:
                     elif has_line_break_next:
                         # Remove "[!KIND]" and the immediately following break.
                         del children[0:2]
+                        if inline_tok.map is not None:
+                            inline_tok.map = [inline_tok.map[0] + 1, inline_tok.map[1]]
                     else:
                         del children[0]
 

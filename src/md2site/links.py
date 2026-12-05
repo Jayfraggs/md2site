@@ -776,6 +776,14 @@ def _autolink_code_span(
     return None
 
 
+def _token_line_advance(token: Token) -> int:
+    """Return the number of source line breaks spanned by an inline child token."""
+    advance = 1 if token.type in ("softbreak", "hardbreak") else token.content.count("\n")
+    if token.children:
+        advance += sum(_token_line_advance(child) for child in token.children)
+    return advance
+
+
 def resolve_site(site: Site) -> None:
     """Resolve and rewrite all page links, wikilinks, and assets on ``site``."""
     index = build_index(site)
@@ -866,8 +874,7 @@ def resolve_site(site: Site) -> None:
             if token.type != "inline" or not token.children:
                 continue
 
-            # Inline token line numbers use the enclosing block token's start line (approximate).
-            line = (token.map[0] + 1) if token.map is not None else fallback_line
+            current_line = (token.map[0] + 1) if token.map is not None else fallback_line
 
             children = token.children
             check_code = config.autolink_code_paths
@@ -885,6 +892,8 @@ def resolve_site(site: Site) -> None:
 
             while idx < len(children):
                 child = children[idx]
+                line = current_line
+                current_line += _token_line_advance(child)
 
                 if child.type == "link_open":
                     link_depth += 1
