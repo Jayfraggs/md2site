@@ -7,3 +7,6 @@ Format: `YYYY-MM-DD · decision · why`
 - 2026-12-04 · Store unknown config key warnings on `Config.warnings` · Keeps `load_config(path_or_dir) -> Config` simple while returning warnings without module-level state or printing.
 - 2026-12-04 · Emit `MD2S009` warning when invalid UTF-8 bytes are replaced during scan · Keeps diagnostics within PRD §6.4 code set while surfacing encoding issues alongside malformed front matter.
 - 2026-12-04 · Place non-hidden root `index.md`/`README.md` first in `build_nav()` · Ensures sidebar navigation and `flatten()` prev/next ordering start from the site home page.
+- 2026-12-04 · Resolve bare `[[Note]]` wikilinks via stem/nearest tie-breaker rather than root-only exact path · Lets `[[Note]]` inside a subfolder resolve to its sibling `sub/Note.md` with `MD2S003` instead of silently jumping to root `Note.md`.
+- 2026-12-04 · Emit unresolved wikilinks and embeds as `<span class="broken-link" title="Unresolved wikilink">` tokens (not `html_inline`) · Keeps unresolved wikilinks visible even when `allow_html=false` and avoids dead `href`/`src` attributes.
+- 2026-12-04 · Normalize repo-file `:42` / `#L42-L50` line specs into `L42`/`L42-L50` and emit `:42` in `editor` mode or `#L42` in `remote`/`relative` modes · Satisfies all four `source_link_mode` formats consistently.

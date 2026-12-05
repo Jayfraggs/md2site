@@ -1,0 +1,736 @@
+"""Comprehensive tests for link classification, resolution, wikilinks, and diagnostics."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path, PurePosixPath
+
+import pytest
+
+from md2site.config import Config, load_config
+from md2site.diagnostics import (
+    MD2S001,
+    MD2S002,
+    MD2S003,
+    MD2S004,
+    MD2S005,
+    MD2S006,
+    MD2S007,
+    MD2S008,
+    MD2S010,
+    Collector,
+    format_diagnostic,
+    to_json,
+)
+from md2site.links import classify, format_editor_url, resolve_relative, resolve_site
+from md2site.markdown import make_engine, parse, render
+from md2site.model import Diagnostic, Page, Site
+from md2site.nav import build_nav
+from md2site.paths import out_rel_for
+from md2site.scanner import scan
+
+
+def _make_page(
+    rel: str,
+    *,
+    docs_dir: Path = Path("/repo/docs"),
+    title: str = "",
+    aliases: tuple[str, ...] = (),
+) -> Page:
+    rel_p = PurePosixPath(rel)
+    return Page(
+        src=docs_dir / rel_p,
+        rel=rel_p,
+        out_rel=out_rel_for(rel_p),
+        title=title or rel_p.stem.title(),
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=aliases,
+        tags=(),
+        meta={},
+    )
+
+
+@pytest.mark.parametrize(
+    ("href", "expected"),
+    [
+        ("https://example.com/a", "external"),
+        ("HTTP://example.com", "external"),
+        ("mailto:docs@example.com", "mailto_tel"),
+        ("tel:+1-555-0100", "mailto_tel"),
+        ("#section-1", "anchor"),
+        ("/guide/setup.md", "absolute"),
+        ("./a.md", "relative"),
+        ("../src/server.py#L42", "relative"),
+        ("   ", "empty"),
+    ],
+)
+def test_classify(href: str, expected: str) -> None:
+    assert classify(href) == expected
+
+
+@pytest.mark.parametrize(
+    (
+        "source_rel",
+        "href",
+        "expected_kind",
+        "expected_target",
+        "expected_frag",
+        "expected_line",
+        "expected_code",
+        "expected_mismatch",
+    ),
+    [
+        # 1-4: Sibling / parent / child / root-relative .md
+        (
+            "guide/intro.md",
+            "./setup.md",
+            "page",
+            "/repo/docs/guide/setup.md",
+            None,
+            None,
+            None,
+            None,
+        ),
+        ("guide/intro.md", "../index.md", "page", "/repo/docs/index.md", None, None, None, None),
+        ("index.md", "guide/setup.md", "page", "/repo/docs/guide/setup.md", None, None, None, None),
+        (
+            "guide/intro.md",
+            "/api/tools.md",
+            "page",
+            "/repo/docs/api/tools.md",
+            None,
+            None,
+            None,
+            None,
+        ),
+        # 5-7: With fragment, .markdown extension, root ./
+        (
+            "index.md",
+            "./guide/setup.md#install",
+            "page",
+            "/repo/docs/guide/setup.md",
+            "install",
+            None,
+            None,
+            None,
+        ),
+        (
+            "index.md",
+            "./notes.markdown",
+            "page",
+            "/repo/docs/notes.markdown",
+            None,
+            None,
+            None,
+            None,
+        ),
+        ("guide/intro.md", "/", "page", "/repo/docs/index.md", None, None, None, None),
+        # 8-11: Directories (index.md, README.md, empty dir, bare dir without slash)
+        ("index.md", "guide/", "page", "/repo/docs/guide/index.md", None, None, None, None),
+        ("index.md", "legacy/", "page", "/repo/docs/legacy/README.md", None, None, None, None),
+        ("index.md", "empty_dir/", "broken", "/repo/docs/empty_dir", None, None, MD2S001, None),
+        ("index.md", "guide", "page", "/repo/docs/guide/index.md", None, None, None, None),
+        # 12-14: Doc assets (images, json, with fragment)
+        (
+            "guide/intro.md",
+            "../assets/diagram.png",
+            "doc_asset",
+            "/repo/docs/assets/diagram.png",
+            None,
+            None,
+            None,
+            None,
+        ),
+        (
+            "index.md",
+            "./data/schema.json#def",
+            "doc_asset",
+            "/repo/docs/data/schema.json",
+            "def",
+            None,
+            None,
+            None,
+        ),
+        (
+            "index.md",
+            "/assets/diagram.png",
+            "doc_asset",
+            "/repo/docs/assets/diagram.png",
+            None,
+            None,
+            None,
+            None,
+        ),
+        # 15-20: Repo files outside docs + line specs
+        (
+            "guide/intro.md",
+            "../../src/server.py",
+            "repo_file",
+            "/repo/src/server.py",
+            None,
+            None,
+            None,
+            None,
+        ),
+        (
+            "guide/intro.md",
+            "../../src/server.py#L42",
+            "repo_file",
+            "/repo/src/server.py",
+            None,
+            "L42",
+            None,
+            None,
+        ),
+        (
+            "guide/intro.md",
+            "../../src/server.py#L42-L50",
+            "repo_file",
+            "/repo/src/server.py",
+            None,
+            "L42-L50",
+            None,
+            None,
+        ),
+        (
+            "guide/intro.md",
+            "../../src/server.py:42",
+            "repo_file",
+            "/repo/src/server.py",
+            None,
+            "L42",
+            None,
+            None,
+        ),
+        (
+            "guide/intro.md",
+            "../../src/server.py:42-50",
+            "repo_file",
+            "/repo/src/server.py",
+            None,
+            "L42-L50",
+            None,
+            None,
+        ),
+        (
+            "index.md",
+            "../assets/logo.png",
+            "repo_file",
+            "/repo/assets/logo.png",
+            None,
+            None,
+            None,
+            None,
+        ),
+        # 21-22: Escaping repo_root (MD2S007)
+        ("index.md", "../../etc/passwd", "broken", "/etc/passwd", None, None, MD2S007, None),
+        (
+            "guide/intro.md",
+            "../../../outside/secret.txt",
+            "broken",
+            "/outside/secret.txt",
+            None,
+            None,
+            MD2S007,
+            None,
+        ),
+        # 23-26: Percent encoding, spaces, unicode, Windows backslashes
+        ("index.md", "./my%20file.md", "page", "/repo/docs/my file.md", None, None, None, None),
+        ("index.md", "./caf%C3%A9.md", "page", "/repo/docs/café.md", None, None, None, None),
+        ("index.md", "./my file.md", "page", "/repo/docs/my file.md", None, None, None, None),
+        (
+            "index.md",
+            "guide\\setup.md",
+            "page",
+            "/repo/docs/guide/setup.md",
+            None,
+            None,
+            None,
+            None,
+        ),
+        # 27-30: Case mismatches (MD2S006)
+        (
+            "index.md",
+            "./Guide/Setup.md",
+            "page",
+            "/repo/docs/guide/setup.md",
+            None,
+            None,
+            None,
+            "guide/setup.md",
+        ),
+        (
+            "index.md",
+            "./assets/Diagram.PNG",
+            "doc_asset",
+            "/repo/docs/assets/diagram.png",
+            None,
+            None,
+            None,
+            "assets/diagram.png",
+        ),
+        (
+            "index.md",
+            "../SRC/server.py",
+            "repo_file",
+            "/repo/src/server.py",
+            None,
+            None,
+            None,
+            "src/server.py",
+        ),
+        (
+            "index.md",
+            "LEGACY/",
+            "page",
+            "/repo/docs/legacy/README.md",
+            None,
+            None,
+            None,
+            "legacy/README.md",
+        ),
+        # 31-33: Broken targets (MD2S001 vs MD2S002)
+        ("index.md", "./missing.md", "broken", "/repo/docs/missing.md", None, None, MD2S001, None),
+        (
+            "index.md",
+            "./missing.png",
+            "broken",
+            "/repo/docs/missing.png",
+            None,
+            None,
+            MD2S002,
+            None,
+        ),
+        (
+            "index.md",
+            "../src/missing.py",
+            "broken",
+            "/repo/src/missing.py",
+            None,
+            None,
+            MD2S002,
+            None,
+        ),
+    ],
+)
+def test_resolve_relative_table(
+    source_rel: str,
+    href: str,
+    expected_kind: str,
+    expected_target: str,
+    expected_frag: str | None,
+    expected_line: str | None,
+    expected_code: str | None,
+    expected_mismatch: str | None,
+) -> None:
+    docs_dir = Path("/repo/docs")
+    repo_root = Path("/repo")
+    page_rels = [
+        "index.md",
+        "notes.markdown",
+        "my file.md",
+        "café.md",
+        "guide/index.md",
+        "guide/intro.md",
+        "guide/setup.md",
+        "legacy/README.md",
+        "api/tools.md",
+    ]
+    pages_by_rel = {PurePosixPath(r): _make_page(r, docs_dir=docs_dir) for r in page_rels}
+
+    existing_files = {
+        Path("/repo/docs/assets/diagram.png"),
+        Path("/repo/docs/data/schema.json"),
+        Path("/repo/src/server.py"),
+        Path("/repo/assets/logo.png"),
+    } | {p.src for p in pages_by_rel.values()}
+    existing_dirs = {
+        Path("/repo"),
+        Path("/repo/docs"),
+        Path("/repo/docs/guide"),
+        Path("/repo/docs/legacy"),
+        Path("/repo/docs/empty_dir"),
+        Path("/repo/docs/api"),
+        Path("/repo/docs/assets"),
+        Path("/repo/docs/data"),
+        Path("/repo/src"),
+        Path("/repo/assets"),
+    }
+    lower_files = {str(p).lower(): p for p in existing_files}
+    lower_dirs = {str(p).lower(): p for p in existing_dirs}
+
+    def fake_exists(p: Path) -> bool:
+        return p in existing_files
+
+    def fake_is_dir(p: Path) -> bool:
+        return p in existing_dirs
+
+    def fake_case_lookup(p: Path) -> Path | None:
+        key = str(p).lower()
+        return lower_files.get(key) or lower_dirs.get(key)
+
+    source_page = pages_by_rel[PurePosixPath(source_rel)]
+    res = resolve_relative(
+        source_page,
+        href,
+        docs_dir=docs_dir,
+        repo_root=repo_root,
+        pages_by_rel=pages_by_rel,
+        exists=fake_exists,
+        is_dir=fake_is_dir,
+        case_lookup=fake_case_lookup,
+    )
+    assert res.kind == expected_kind
+    assert res.target == Path(expected_target)
+    assert res.fragment == expected_frag
+    assert res.line_spec == expected_line
+    assert res.broken_code == expected_code
+    assert res.case_mismatch_of == expected_mismatch
+
+
+def test_editor_url_windows_and_posix() -> None:
+    assert (
+        format_editor_url("vscode", "C:\\Users\\me\\my file.py", "L42-L50")
+        == "vscode://file/C:/Users/me/my%20file.py:42"
+    )
+    assert (
+        format_editor_url("cursor", Path("/home/dev/app/server.py"), "L10")
+        == "cursor://file/home/dev/app/server.py:10"
+    )
+
+
+def test_source_link_modes_and_md2s010_emitted_once(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    src = repo / "src"
+    docs.mkdir(parents=True)
+    src.mkdir(parents=True)
+    (src / "server.py").write_text("print('ok')\n", encoding="utf-8")
+    (src / "other.py").write_text("print('2')\n", encoding="utf-8")
+    (docs / "index.md").write_text(
+        "# Home\n\n[Server](../src/server.py#L42-L50) and [Other](../src/other.py:7).\n",
+        encoding="utf-8",
+    )
+
+    def _run_mode(mode: str, remote_url: str = "") -> tuple[str, list[Diagnostic]]:
+        cfg = Config(
+            docs_dir=docs,
+            output_dir=docs / "_site",
+            repo_root=repo,
+            source_link_mode=mode,
+            remote_repo_url=remote_url,
+            remote_branch="main",
+            editor_scheme="vscode",
+        )
+        pages, diags = scan(cfg)
+        eng = make_engine(cfg)
+        for p in pages:
+            parse(p, p.src.read_text(encoding="utf-8"), eng)
+        site = Site(
+            config=cfg, pages=pages, nav=build_nav(pages), by_rel={}, assets=[], diagnostics=diags
+        )
+        resolve_site(site)
+        return render(pages[0], eng), site.diagnostics
+
+    html_rel, diags_rel = _run_mode("relative")
+    assert 'href="../../src/server.py#L42-L50"' in html_rel
+    assert 'href="../../src/other.py#L7"' in html_rel
+    assert diags_rel == []
+
+    html_ed, diags_ed = _run_mode("editor")
+    expected_server = format_editor_url("vscode", (src / "server.py").resolve(), "L42-L50")
+    assert f'href="{expected_server}"' in html_ed
+    assert diags_ed == []
+
+    html_rem, diags_rem = _run_mode("remote", "https://github.com/Jayfraggs/md2site")
+    assert 'href="https://github.com/Jayfraggs/md2site/blob/main/src/server.py#L42-L50"' in html_rem
+    assert 'href="https://github.com/Jayfraggs/md2site/blob/main/src/other.py#L7"' in html_rem
+    assert diags_rem == []
+
+    html_auto, diags_auto = _run_mode("auto", "https://github.com/Jayfraggs/md2site")
+    assert 'href="../../src/server.py#L42-L50"' in html_auto
+    assert (
+        'data-remote="https://github.com/Jayfraggs/md2site/blob/main/src/server.py#L42-L50"'
+        in html_auto
+    )
+    assert diags_auto == []
+
+    # Empty remote_repo_url falls back to relative and emits MD2S010 once for both links
+    html_fallback, diags_fallback = _run_mode("remote", "")
+    assert 'href="../../src/server.py#L42-L50"' in html_fallback
+    assert sum(1 for d in diags_fallback if d.code == MD2S010) == 1
+
+    html_auto_fb, diags_auto_fb = _run_mode("auto", "")
+    assert 'href="../../src/server.py#L42-L50"' in html_auto_fb
+    assert "data-remote=" not in html_auto_fb
+    assert sum(1 for d in diags_auto_fb if d.code == MD2S010) == 1
+
+
+def test_wikilinks_all_variants_ambiguity_and_embeds(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    (docs / "guide").mkdir(parents=True)
+    (docs / "deep" / "sub").mkdir(parents=True)
+    (docs / "assets").mkdir(parents=True)
+
+    (docs / "assets" / "pic.png").write_bytes(b"PNG")
+    (docs / "guide" / "pic.png").write_bytes(b"PNG2")
+    (docs / "Shared.md").write_text("# Shared Root\n", encoding="utf-8")
+    (docs / "guide" / "Shared.md").write_text("# Shared Guide\n", encoding="utf-8")
+    (docs / "guide" / "Setup.md").write_text(
+        "---\n"
+        "title: Installation Guide\n"
+        "aliases: [Install Alias]\n"
+        "---\n"
+        "# Installation Guide\n\n"
+        "## Section Two\n",
+        encoding="utf-8",
+    )
+    (docs / "guide" / "index.md").write_text(
+        "# Guide Home\n\n"
+        "## Local Heading\n\n"
+        "- Path: [[guide/Setup]]\n"
+        "- Stem: [[setup]]\n"
+        "- Title: [[Installation Guide]]\n"
+        "- Alias: [[Install Alias]]\n"
+        "- Heading: [[Setup#Section Two]]\n"
+        "- Label: [[Setup#Section Two|Jump Here]]\n"
+        "- Same page: [[#Local Heading]]\n"
+        "- Ambiguous nearest: [[Shared]]\n"
+        "- Missing: [[DoesNotExist]]\n"
+        "- Embed nearest: ![[pic.png]]\n"
+        "- Embed missing: ![[ghost.png]]\n"
+        "- Code span untouched: `[[DoesNotExist]]`\n\n"
+        "```\n[[DoesNotExist]]\n```\n",
+        encoding="utf-8",
+    )
+
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path, allow_html=False)
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site = Site(
+        config=cfg, pages=pages, nav=build_nav(pages), by_rel={}, assets=[], diagnostics=diags
+    )
+    resolve_site(site)
+
+    guide_index = next(p for p in pages if p.rel == PurePosixPath("guide/index.md"))
+    html_out = render(guide_index, eng)
+
+    assert '<a href="./Setup.html">guide/Setup</a>' in html_out
+    assert '<a href="./Setup.html">setup</a>' in html_out
+    assert '<a href="./Setup.html">Installation Guide</a>' in html_out
+    assert '<a href="./Setup.html">Install Alias</a>' in html_out
+    assert '<a href="./Setup.html#section-two">Setup#Section Two</a>' in html_out
+    assert '<a href="./Setup.html#section-two">Jump Here</a>' in html_out
+    assert '<a href="#local-heading">#Local Heading</a>' in html_out
+    # Ambiguous [[Shared]] resolves to nearest guide/Shared.md (shared prefix 1 > 0)
+    assert '<a href="./Shared.html">Shared</a>' in html_out
+    # Unresolved wikilink and embed render as spans even with allow_html=False
+    assert '<span class="broken-link" title="Unresolved wikilink">DoesNotExist</span>' in html_out
+    assert '<span class="broken-link" title="Unresolved wikilink">ghost.png</span>' in html_out
+    # Embed ![[pic.png]] resolves to nearest guide/pic.png
+    assert '<img src="./pic.png"' in html_out
+    # Code span and fence untouched
+    assert "<code>[[DoesNotExist]]</code>" in html_out
+
+    codes = [d.code for d in site.diagnostics]
+    assert codes.count(MD2S003) == 2  # Shared + pic.png
+    assert codes.count(MD2S004) == 2  # DoesNotExist + ghost.png
+    assert MD2S005 not in codes
+
+
+def test_external_mailto_anchors_code_untouched_angle_dest_and_idempotency(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "my file.md").write_text("# My File\n\n## Valid Section\n", encoding="utf-8")
+    (docs / "index.md").write_text(
+        "# Index\n\n"
+        "## Intro\n\n"
+        "- [Ext](https://example.org)\n"
+        "- [Mail](mailto:hi@example.org)\n"
+        "- [Tel](tel:+12345)\n"
+        "- [Angle](<./my file.md#valid-section>)\n"
+        "- [Good anchor](#intro)\n"
+        "- [Bad anchor](#nope)\n"
+        "- [Bad cross anchor](./my%20file.md#missing-sec)\n"
+        "- Code untouched: `[broken](nope.md)`\n\n"
+        "```markdown\n[broken](nope.md)\n```\n",
+        encoding="utf-8",
+    )
+
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site = Site(
+        config=cfg, pages=pages, nav=build_nav(pages), by_rel={}, assets=[], diagnostics=diags
+    )
+    resolve_site(site)
+
+    index_page = next(p for p in pages if p.rel == PurePosixPath("index.md"))
+    html1 = render(index_page, eng)
+    diags1 = list(site.diagnostics)
+    assets1 = list(site.assets)
+
+    # Idempotency check: second resolve_site adds nothing and changes nothing
+    resolve_site(site)
+    html2 = render(index_page, eng)
+    assert html1 == html2
+    assert site.diagnostics == diags1
+    assert site.assets == assets1
+
+    assert '<a href="https://example.org" class="external" rel="noopener">Ext</a>' in html1
+    assert '<a href="mailto:hi@example.org">Mail</a>' in html1
+    assert '<a href="tel:+12345">Tel</a>' in html1
+    assert '<a href="./my%20file.html#valid-section">Angle</a>' in html1
+    assert '<a href="#intro">Good anchor</a>' in html1
+    assert 'href="#nope" class="broken-link" data-broken="true"' in html1
+    assert "<code>[broken](nope.md)</code>" in html1
+    assert sum(1 for d in site.diagnostics if d.code == MD2S005) == 2
+
+
+def test_autolink_code_paths_opt_in(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    src = repo / "src"
+    docs.mkdir(parents=True)
+    src.mkdir(parents=True)
+    (src / "server.py").write_text("x = 1\n", encoding="utf-8")
+    (docs / "index.md").write_text(
+        "# Home\n\n"
+        "Use `src/server.py` and `src/server.py:42` and `missing/file.py`.\n"
+        "Already linked: [`src/server.py`](../src/server.py).\n\n"
+        "```\n`src/server.py`\n```\n",
+        encoding="utf-8",
+    )
+
+    # Default off
+    cfg_off = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=repo)
+    pages_off, _ = scan(cfg_off)
+    eng_off = make_engine(cfg_off)
+    parse(pages_off[0], pages_off[0].src.read_text(encoding="utf-8"), eng_off)
+    site_off = Site(cfg_off, pages_off, [], {}, [], [])
+    resolve_site(site_off)
+    html_off = render(pages_off[0], eng_off)
+    assert "Use <code>src/server.py</code>" in html_off
+    assert (
+        'Already linked: <a href="../../src/server.py"><code>src/server.py</code></a>' in html_off
+    )
+
+    # Opt-in on
+    cfg_on = Config(
+        docs_dir=docs, output_dir=docs / "_site", repo_root=repo, autolink_code_paths=True
+    )
+    pages_on, _ = scan(cfg_on)
+    eng_on = make_engine(cfg_on)
+    parse(pages_on[0], pages_on[0].src.read_text(encoding="utf-8"), eng_on)
+    site_on = Site(cfg_on, pages_on, [], {}, [], [])
+    resolve_site(site_on)
+    html_on = render(pages_on[0], eng_on)
+    assert html_on.count('<a href="../../src/server.py"><code>src/server.py</code></a>') == 2
+    assert '<a href="../../src/server.py#L42"><code>src/server.py:42</code></a>' in html_on
+    assert "<code>missing/file.py</code>" in html_on
+    # Fence stays untouched
+    assert "<pre><code>`src/server.py`\n</code></pre>" in html_on
+
+
+def test_asset_collision_diagnostic_md2s008(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    docs.mkdir(parents=True)
+    # Colliding destination: docs/_external/logo.png vs repo/logo.png (mapped to _external/logo.png)
+    (docs / "_external").mkdir()
+    (docs / "_external" / "logo.png").write_bytes(b"INSIDE")
+    (repo / "logo.png").write_bytes(b"OUTSIDE")
+    (docs / "index.md").write_text(
+        "# Home\n\n![in](./_external/logo.png)\n![out](../logo.png)\n",
+        encoding="utf-8",
+    )
+
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=repo)
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    parse(pages[0], pages[0].src.read_text(encoding="utf-8"), eng)
+    site = Site(cfg, pages, [], {}, [], diags)
+    resolve_site(site)
+    assert any(d.code == MD2S008 for d in site.diagnostics)
+
+
+def test_real_fs_case_mismatch_md2s006(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "setup.md").write_text("# Setup\n", encoding="utf-8")
+    (docs / "index.md").write_text("# Home\n\nSee [Setup](./Setup.md).\n", encoding="utf-8")
+
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site = Site(cfg, pages, [], {}, [], diags)
+    resolve_site(site)
+
+    index_page = next(p for p in pages if p.rel == PurePosixPath("index.md"))
+    html_out = render(index_page, eng)
+    assert '<a href="./setup.html">Setup</a>' in html_out
+    assert any(d.code == MD2S006 and d.suggestion == "setup.md" for d in site.diagnostics)
+
+
+def test_diagnostics_json_schema_sorting_and_suggestions(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    (docs / "api").mkdir(parents=True)
+    (docs / "api" / "tools.md").write_text("# Tools\n", encoding="utf-8")
+    (docs / "a.md").write_text(
+        "# A\n\nSee [broken](./api/tool.md).\n",
+        encoding="utf-8",
+    )
+    cfg = load_config(docs)
+    pages, diags = scan(cfg)
+    eng = make_engine(cfg)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site = Site(cfg, pages, build_nav(pages), {}, [], diags)
+    resolve_site(site)
+
+    assert len(site.diagnostics) == 1
+    d = site.diagnostics[0]
+    assert d.code == MD2S001
+    assert d.file == "a.md"
+    assert d.line == 3
+    assert d.target == "./api/tool.md"
+    assert d.suggestion == "api/tools.md"
+
+    formatted = format_diagnostic(d)
+    assert "a.md:3  MD2S001" in formatted
+    assert "→ did you mean api/tools.md" in formatted
+
+    parsed_json = json.loads(to_json(site.diagnostics, pages=len(pages), duration_ms=12))
+    assert parsed_json == {
+        "version": 1,
+        "summary": {"pages": 2, "errors": 0, "warnings": 1, "duration_ms": 12},
+        "diagnostics": [
+            {
+                "level": "warning",
+                "code": "MD2S001",
+                "file": "a.md",
+                "line": 3,
+                "message": "Link target not found: ./api/tool.md",
+                "target": "./api/tool.md",
+                "suggestion": "api/tools.md",
+            }
+        ],
+    }
+
+
+def test_collector_sorting_and_counts() -> None:
+    c = Collector()
+    c.add(level="warning", code=MD2S002, file="b.md", line=5, message="m2")
+    c.add(level="error", code=MD2S001, file="a.md", line=2, message="m1")
+    assert c.error_count == 1
+    assert c.warning_count == 1
+    assert [d.file for d in c.sorted_items()] == ["a.md", "b.md"]

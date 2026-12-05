@@ -1,3 +1,1266 @@
 """Link resolution and token rewriting across docs and repository sources."""
 
 from __future__ import annotations
+
+import os
+import posixpath
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Literal
+from urllib.parse import quote, unquote
+
+from markdown_it.token import Token
+
+from md2site.config import Config
+from md2site.diagnostics import (
+    MD2S001,
+    MD2S002,
+    MD2S003,
+    MD2S004,
+    MD2S005,
+    MD2S006,
+    MD2S007,
+    MD2S008,
+    MD2S010,
+    Collector,
+    suggest_match,
+)
+from md2site.model import AssetCopy, Page, Site
+from md2site.paths import quote_posix_path, rel_url
+from md2site.slug import _base_slug
+from md2site.wikilinks import (
+    WikilinkIndex,
+    build_wikilink_index,
+    resolve_wikilink_embed,
+    resolve_wikilink_page,
+)
+
+Kind = Literal["external", "mailto_tel", "anchor", "absolute", "relative", "empty"]
+
+_FRAG_LINE_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
+_COLON_LINE_RE = re.compile(r":(\d+)(?:-(\d+))?$")
+_WINDOWS_DRIVE_RE = re.compile(r"^([A-Za-z]:)/(.*)$")
+_INDEX_CANDIDATES = ("index.md", "index.markdown", "README.md", "README.markdown")
+_MD_EXTENSIONS = frozenset({".md", ".markdown"})
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """Result of resolving a relative or root-relative link target."""
+
+    kind: Literal["page", "doc_asset", "repo_file", "broken"]
+    target: Path | None
+    fragment: str | None
+    line_spec: str | None
+    page: Page | None = None
+    case_mismatch_of: str | None = None
+    escapes_repo: bool = False
+    broken_code: str | None = None
+
+
+def classify(href: str) -> Kind:
+    """Classify an ``href``/``src`` string into its link category."""
+    stripped = href.strip()
+    if not stripped:
+        return "empty"
+    if stripped.startswith("#"):
+        return "anchor"
+    lower = stripped.lower()
+    if lower.startswith(("http://", "https://")):
+        return "external"
+    if lower.startswith(("mailto:", "tel:")):
+        return "mailto_tel"
+    if stripped.startswith("/"):
+        return "absolute"
+    return "relative"
+
+
+def _normalize_line_spec(start: str, end: str | None) -> str:
+    if end is not None:
+        return f"L{start}-L{end}"
+    return f"L{start}"
+
+
+def _extract_path_fragment_and_lines(href: str) -> tuple[str, str | None, str | None, str | None]:
+    """Split ``href`` into ``(raw_path, raw_fragment, frag_line_spec, colon_line_spec)``."""
+    if "#" in href:
+        path_part, raw_frag = href.split("#", 1)
+    else:
+        path_part, raw_frag = href, None
+
+    frag_line_spec: str | None = None
+    if raw_frag is not None:
+        frag_match = _FRAG_LINE_RE.match(raw_frag)
+        if frag_match:
+            frag_line_spec = _normalize_line_spec(frag_match.group(1), frag_match.group(2))
+
+    colon_line_spec: str | None = None
+    # Avoid stripping `:80` or Windows `C:` when there is no path before colon.
+    colon_match = _COLON_LINE_RE.search(path_part)
+    if colon_match and colon_match.start() > 1:
+        colon_line_spec = _normalize_line_spec(colon_match.group(1), colon_match.group(2))
+        path_part = path_part[: colon_match.start()]
+
+    return path_part, raw_frag, frag_line_spec, colon_line_spec
+
+
+def _norm_path(path: Path) -> Path:
+    return Path(os.path.normpath(str(path)))
+
+
+def _lexical_join(base: Path, rel_posix: str) -> Path:
+    """Join ``base`` with a relative POSIX path lexically without touching disk."""
+    combined = posixpath.normpath(posixpath.join(base.as_posix(), rel_posix))
+    return Path(combined)
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def _rel_posix(path: Path, root: Path) -> PurePosixPath:
+    rel = path.relative_to(root).as_posix()
+    return PurePosixPath(".") if rel == "." else PurePosixPath(rel)
+
+
+def resolve_relative(
+    page: Page,
+    href: str,
+    *,
+    docs_dir: Path,
+    repo_root: Path,
+    pages_by_rel: Mapping[PurePosixPath, Page],
+    exists: Callable[[Path], bool],
+    is_dir: Callable[[Path], bool] | None = None,
+    case_lookup: Callable[[Path], Path | None] | None = None,
+) -> Resolution:
+    """Resolve a relative or docs-root-absolute target purely via injected predicates."""
+    stripped = href.strip()
+    path_part, raw_frag, frag_line_spec, colon_line_spec = _extract_path_fragment_and_lines(
+        stripped
+    )
+
+    is_root_abs = path_part.startswith("/")
+    clean_raw = path_part.replace("\\", "/")
+    ends_with_slash = clean_raw.endswith("/")
+    decoded = unquote(clean_raw)
+    if is_root_abs:
+        decoded = decoded.lstrip("/")
+
+    docs_norm = _norm_path(docs_dir)
+    repo_norm = _norm_path(repo_root)
+
+    if is_root_abs:
+        base_dir = docs_norm
+    else:
+        page_dir = page.rel.parent
+        base_dir = docs_norm if page_dir == PurePosixPath(".") else docs_norm / page_dir
+
+    rel_norm = decoded.lstrip("/") if is_root_abs else decoded
+    target_abs = (
+        docs_norm
+        if (is_root_abs and not rel_norm) or rel_norm in ("", ".")
+        else _lexical_join(base_dir, rel_norm)
+    )
+
+    if not _is_within(target_abs, repo_norm):
+        return Resolution(
+            kind="broken",
+            target=target_abs,
+            fragment=raw_frag,
+            line_spec=colon_line_spec or frag_line_spec,
+            escapes_repo=True,
+            broken_code=MD2S007,
+        )
+
+    pages_lower: dict[str, Page] = {k.as_posix().lower(): v for k, v in pages_by_rel.items()}
+
+    if _is_within(target_abs, docs_norm):
+        doc_rel = _rel_posix(target_abs, docs_norm)
+
+        # 1. Exact page match
+        if doc_rel != PurePosixPath(".") and doc_rel in pages_by_rel:
+            matched_page = pages_by_rel[doc_rel]
+            return Resolution(
+                kind="page",
+                target=matched_page.src,
+                fragment=raw_frag,
+                line_spec=None,
+                page=matched_page,
+            )
+
+        # 2. Directory index match (e.g. "dir/", "dir", "./", "/")
+        dir_prefix = "" if doc_rel == PurePosixPath(".") else doc_rel.as_posix()
+        check_as_dir = (
+            ends_with_slash
+            or doc_rel == PurePosixPath(".")
+            or doc_rel.suffix == ""
+            or (is_dir is not None and is_dir(target_abs))
+        )
+        if check_as_dir:
+            for idx_name in _INDEX_CANDIDATES:
+                cand_str = idx_name if not dir_prefix else f"{dir_prefix}/{idx_name}"
+                cand_rel = PurePosixPath(cand_str)
+                if cand_rel in pages_by_rel:
+                    matched_page = pages_by_rel[cand_rel]
+                    return Resolution(
+                        kind="page",
+                        target=matched_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=matched_page,
+                    )
+                ci_page = pages_lower.get(cand_str.lower())
+                if ci_page is not None:
+                    return Resolution(
+                        kind="page",
+                        target=ci_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=ci_page,
+                        case_mismatch_of=ci_page.rel.as_posix(),
+                    )
+            if ends_with_slash or (is_dir is not None and is_dir(target_abs)):
+                return Resolution(
+                    kind="broken",
+                    target=target_abs,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    broken_code=MD2S001,
+                )
+
+        # 3. Non-Markdown doc asset (exact case check first)
+        target_is_dir = is_dir is not None and is_dir(target_abs)
+        if doc_rel != PurePosixPath(".") and not target_is_dir and exists(target_abs):
+            mismatch_rel: str | None = None
+            if case_lookup is not None:
+                actual = case_lookup(target_abs)
+                if actual is not None and _rel_posix(actual, docs_norm) != doc_rel:
+                    mismatch_rel = _rel_posix(actual, docs_norm).as_posix()
+                    target_abs = actual
+            return Resolution(
+                kind="doc_asset",
+                target=target_abs,
+                fragment=raw_frag,
+                line_spec=colon_line_spec or frag_line_spec,
+                case_mismatch_of=mismatch_rel,
+            )
+
+        # 4. Case-insensitive fallback for pages or doc assets
+        if doc_rel != PurePosixPath("."):
+            ci_page = pages_lower.get(doc_rel.as_posix().lower())
+            if ci_page is not None:
+                return Resolution(
+                    kind="page",
+                    target=ci_page.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=ci_page,
+                    case_mismatch_of=ci_page.rel.as_posix(),
+                )
+            if case_lookup is not None:
+                actual = case_lookup(target_abs)
+                if actual is not None and (is_dir is None or not is_dir(actual)):
+                    actual_rel = _rel_posix(actual, docs_norm).as_posix()
+                    return Resolution(
+                        kind="doc_asset",
+                        target=actual,
+                        fragment=raw_frag,
+                        line_spec=colon_line_spec or frag_line_spec,
+                        case_mismatch_of=actual_rel,
+                    )
+
+        is_md_like = (
+            doc_rel.suffix.lower() in _MD_EXTENSIONS or ends_with_slash or doc_rel.suffix == ""
+        )
+        return Resolution(
+            kind="broken",
+            target=target_abs,
+            fragment=raw_frag,
+            line_spec=colon_line_spec or frag_line_spec,
+            broken_code=MD2S001 if is_md_like else MD2S002,
+        )
+
+    # Outside docs_dir, inside repo_root -> repo_file
+    line_spec = colon_line_spec or frag_line_spec
+    repo_frag = None if frag_line_spec else raw_frag
+    target_is_dir = is_dir is not None and is_dir(target_abs)
+    if not target_is_dir and exists(target_abs):
+        mismatch_repo: str | None = None
+        if case_lookup is not None:
+            actual = case_lookup(target_abs)
+            if actual is not None and _rel_posix(actual, repo_norm) != _rel_posix(
+                target_abs, repo_norm
+            ):
+                mismatch_repo = _rel_posix(actual, repo_norm).as_posix()
+                target_abs = actual
+        return Resolution(
+            kind="repo_file",
+            target=target_abs,
+            fragment=repo_frag,
+            line_spec=line_spec,
+            case_mismatch_of=mismatch_repo,
+        )
+
+    if case_lookup is not None:
+        actual = case_lookup(target_abs)
+        if actual is not None and (is_dir is None or not is_dir(actual)):
+            return Resolution(
+                kind="repo_file",
+                target=actual,
+                fragment=repo_frag,
+                line_spec=line_spec,
+                case_mismatch_of=_rel_posix(actual, repo_norm).as_posix(),
+            )
+
+    return Resolution(
+        kind="broken",
+        target=target_abs,
+        fragment=repo_frag,
+        line_spec=line_spec,
+        broken_code=MD2S002,
+    )
+
+
+def format_editor_url(
+    scheme: str,
+    target_abs: Path | str,
+    line_spec: str | None = None,
+) -> str:
+    """Format an editor deep-link URI such as ``vscode://file/...[:line]``."""
+    raw = str(target_abs).replace("\\", "/")
+    win_match = _WINDOWS_DRIVE_RE.match(raw)
+    if win_match:
+        drive = win_match.group(1)
+        rest = win_match.group(2).lstrip("/")
+        encoded_rest = "/".join(quote(seg, safe="") for seg in rest.split("/") if seg)
+        uri = f"{scheme}://file/{drive}/{encoded_rest}"
+    else:
+        trimmed = raw.lstrip("/")
+        encoded = "/".join(quote(seg, safe="") for seg in trimmed.split("/") if seg)
+        uri = f"{scheme}://file/{encoded}"
+
+    if line_spec:
+        start_line = line_spec.lstrip("L").split("-", 1)[0]
+        if start_line.isdigit():
+            uri += f":{start_line}"
+    return uri
+
+
+def format_remote_url(
+    remote_repo_url: str,
+    remote_branch: str,
+    repo_rel: PurePosixPath,
+    line_spec: str | None = None,
+) -> str:
+    """Format a remote repository blob URL with optional ``#L..`` line anchor."""
+    base = remote_repo_url.rstrip("/")
+    branch = quote(remote_branch, safe="/")
+    encoded_rel = quote_posix_path(repo_rel)
+    url = f"{base}/blob/{branch}/{encoded_rel}"
+    if line_spec:
+        url += f"#{line_spec}"
+    return url
+
+
+def _format_relative_fs_url(
+    from_dir: Path,
+    target_abs: Path,
+    *,
+    line_spec: str | None = None,
+    fragment: str | None = None,
+) -> str:
+    # Note: relative repo-file links assume output_dir (_site/) stays inside the repo checkout.
+    rel_raw = os.path.relpath(str(target_abs), start=str(from_dir)).replace(os.sep, "/")
+    encoded_parts = [
+        part if part in (".", "..") else quote(part, safe="") for part in rel_raw.split("/")
+    ]
+    url = "/".join(encoded_parts)
+    if not url.startswith(("./", "../")):
+        url = f"./{url}"
+    if line_spec:
+        url += f"#{line_spec}"
+    elif fragment:
+        url += f"#{quote(fragment, safe='')}"
+    return url
+
+
+@dataclass
+class SiteIndex:
+    """Precomputed index of pages, heading IDs, wikilink tables, and cached dir scans."""
+
+    docs_dir: Path
+    repo_root: Path
+    pages_by_rel: dict[PurePosixPath, Page]
+    heading_ids: dict[PurePosixPath, set[str]]
+    heading_text_map: dict[PurePosixPath, dict[str, str]]
+    wikilinks: WikilinkIndex
+    docs_non_md_files: list[PurePosixPath]
+    dir_cache: dict[Path, dict[str, tuple[str, bool]]]
+
+    def list_dir(self, directory: Path) -> dict[str, tuple[str, bool]]:
+        """Return cached ``{name_lower: (actual_name, is_dir)}`` for ``directory``."""
+        norm_dir = _norm_path(directory)
+        if norm_dir not in self.dir_cache:
+            entries: dict[str, tuple[str, bool]] = {}
+            if norm_dir.is_dir():
+                try:
+                    with os.scandir(norm_dir) as it:
+                        for entry in sorted(it, key=lambda e: e.name):
+                            entries.setdefault(
+                                entry.name.lower(),
+                                (entry.name, entry.is_dir(follow_symlinks=False)),
+                            )
+                except OSError:
+                    pass
+            self.dir_cache[norm_dir] = entries
+        return self.dir_cache[norm_dir]
+
+    def exists(self, path: Path) -> bool:
+        norm = _norm_path(path)
+        entries = self.list_dir(norm.parent)
+        exact = entries.get(norm.name.lower())
+        if exact is not None and exact[0] == norm.name:
+            return True
+        return norm.exists()
+
+    def is_dir(self, path: Path) -> bool:
+        norm = _norm_path(path)
+        entries = self.list_dir(norm.parent)
+        exact = entries.get(norm.name.lower())
+        if exact is not None and exact[0] == norm.name:
+            return exact[1]
+        return norm.is_dir()
+
+    def case_lookup(self, path: Path) -> Path | None:
+        """Walk from ``repo_root`` using exact directory entries to match case-insensitively."""
+        norm = _norm_path(path)
+        repo_norm = _norm_path(self.repo_root)
+        if not _is_within(norm, repo_norm):
+            return None
+        rel = norm.relative_to(repo_norm)
+        curr = repo_norm
+        for idx, part in enumerate(rel.parts):
+            entries = self.list_dir(curr)
+            found = entries.get(part.lower())
+            if found is None:
+                return None
+            actual_name, entry_is_dir = found
+            is_last = idx == len(rel.parts) - 1
+            if not is_last and not entry_is_dir:
+                return None
+            curr = curr / actual_name
+        return curr
+
+
+def _scan_docs_non_md_files(docs_dir: Path, output_dir: Path) -> list[PurePosixPath]:
+    """List non-Markdown files under ``docs_dir`` (skipping output_dir and dot-dirs)."""
+    result: list[PurePosixPath] = []
+    docs_norm = docs_dir.resolve()
+    out_norm = output_dir.resolve()
+
+    def _walk(curr: Path, rel: PurePosixPath | None) -> None:
+        curr_res = curr.resolve()
+        if curr_res == out_norm or out_norm in curr_res.parents:
+            return
+        try:
+            with os.scandir(curr) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            return
+        for entry in entries:
+            name = entry.name
+            entry_rel = PurePosixPath(name) if rel is None else rel / name
+            entry_path = Path(entry.path)
+            if entry.is_dir(follow_symlinks=False):
+                if name in (".git", "node_modules", ".venv", "__pycache__") or name.startswith("."):
+                    continue
+                _walk(entry_path, entry_rel)
+            elif entry.is_file(follow_symlinks=True):
+                if Path(name).suffix.lower() in _MD_EXTENSIONS:
+                    continue
+                result.append(entry_rel)
+
+    if docs_norm.is_dir():
+        _walk(docs_norm, None)
+    return sorted(result, key=lambda p: p.as_posix())
+
+
+def build_index(site: Site) -> SiteIndex:
+    """Build lookup tables for pages, headings, wikilinks, and doc assets."""
+    docs_dir = site.config.docs_dir.resolve()
+    repo_root = site.config.repo_root.resolve()
+    pages_by_rel: dict[PurePosixPath, Page] = {}
+    heading_ids: dict[PurePosixPath, set[str]] = {}
+    heading_text_map: dict[PurePosixPath, dict[str, str]] = {}
+
+    for page in sorted(site.pages, key=lambda p: p.rel.as_posix()):
+        pages_by_rel[page.rel] = page
+        heading_ids[page.rel] = {h.id for h in page.headings}
+        text_map: dict[str, str] = {}
+        for h in page.headings:
+            text_map.setdefault(h.text.strip().lower(), h.id)
+        heading_text_map[page.rel] = text_map
+
+    site.by_rel = pages_by_rel
+    docs_non_md = _scan_docs_non_md_files(docs_dir, site.config.output_dir)
+
+    return SiteIndex(
+        docs_dir=docs_dir,
+        repo_root=repo_root,
+        pages_by_rel=pages_by_rel,
+        heading_ids=heading_ids,
+        heading_text_map=heading_text_map,
+        wikilinks=build_wikilink_index(site.pages),
+        docs_non_md_files=docs_non_md,
+        dir_cache={},
+    )
+
+
+def _add_token_attr_word(token: Token, attr_name: str, word: str) -> None:
+    existing = token.attrGet(attr_name)
+    words = str(existing).split() if existing else []
+    if word not in words:
+        words.append(word)
+    token.attrSet(attr_name, " ".join(words))
+
+
+def _page_suggestion_candidates(source_page: Page, index: SiteIndex) -> list[str]:
+    source_dir = (
+        "." if source_page.rel.parent == PurePosixPath(".") else source_page.rel.parent.as_posix()
+    )
+    cands: set[str] = set()
+    for p_rel in index.pages_by_rel:
+        cands.add(p_rel.as_posix())
+        rel_str = posixpath.relpath(p_rel.as_posix(), start=source_dir)
+        cands.add(rel_str)
+        if "/" not in rel_str:
+            cands.add(f"./{rel_str}")
+    return sorted(cands)
+
+
+def _asset_suggestion_candidates(
+    source_page: Page,
+    target_abs: Path | None,
+    index: SiteIndex,
+) -> list[str]:
+    source_dir = (
+        "." if source_page.rel.parent == PurePosixPath(".") else source_page.rel.parent.as_posix()
+    )
+    cands: set[str] = set()
+    for f_rel in index.docs_non_md_files:
+        cands.add(f_rel.as_posix())
+        rel_str = posixpath.relpath(f_rel.as_posix(), start=source_dir)
+        cands.add(rel_str)
+        if "/" not in rel_str:
+            cands.add(f"./{rel_str}")
+
+    if target_abs is not None:
+        parent = _norm_path(target_abs).parent
+        entries = index.list_dir(parent)
+        page_fs_dir = (
+            index.docs_dir
+            if source_page.rel.parent == PurePosixPath(".")
+            else index.docs_dir / source_page.rel.parent
+        )
+        for actual_name, entry_is_dir in entries.values():
+            if entry_is_dir:
+                continue
+            cand_path = parent / actual_name
+            rel_str = os.path.relpath(str(cand_path), start=str(page_fs_dir)).replace(os.sep, "/")
+            cands.add(rel_str)
+    return sorted(cands)
+
+
+def _wikilink_suggestion_candidates(index: SiteIndex) -> list[str]:
+    cands: set[str] = set()
+    for page in index.pages_by_rel.values():
+        cands.add(page.rel.stem)
+        cands.add(page.rel.with_suffix("").as_posix())
+        if page.title:
+            cands.add(page.title)
+        cands.update(a for a in page.aliases if a)
+    return sorted(cands)
+
+
+def _resolve_heading_fragment(
+    target_page: Page,
+    raw_fragment: str,
+    index: SiteIndex,
+    *,
+    is_wikilink: bool,
+) -> tuple[str | None, bool]:
+    """Return ``(resolved_id, is_valid)`` for a heading fragment on ``target_page``."""
+    decoded = unquote(raw_fragment).strip()
+    ids = index.heading_ids.get(target_page.rel, set())
+    if decoded in ids:
+        return decoded, True
+
+    if is_wikilink:
+        by_text = index.heading_text_map.get(target_page.rel, {})
+        if decoded.lower() in by_text:
+            return by_text[decoded.lower()], True
+        slugged = _base_slug(decoded)
+        if slugged in ids:
+            return slugged, True
+
+    return None, False
+
+
+def _register_asset(
+    src: Path,
+    dest_rel: PurePosixPath,
+    asset_map: dict[PurePosixPath, Path],
+    collector: Collector,
+    source_file: str,
+    line: int | None,
+) -> None:
+    resolved_src = src.resolve() if src.exists() else src
+    existing = asset_map.get(dest_rel)
+    if existing is None:
+        asset_map[dest_rel] = resolved_src
+    elif existing != resolved_src:
+        collector.add(
+            code=MD2S008,
+            file=source_file,
+            line=line,
+            message=(
+                f"Asset output collision at {dest_rel.as_posix()} (already claimed by {existing})"
+            ),
+            target=dest_rel.as_posix(),
+        )
+
+
+def _find_matching_link_close(children: Sequence[Token], open_idx: int) -> int | None:
+    depth = 0
+    for idx in range(open_idx, len(children)):
+        if children[idx].type == "link_open":
+            depth += 1
+        elif children[idx].type == "link_close":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return None
+
+
+def _autolink_code_span(
+    code_text: str,
+    source_page: Page,
+    index: SiteIndex,
+) -> Resolution | None:
+    """Resolve an inline code path (e.g. ``src/server.py:42``) if it exists on disk."""
+    stripped = code_text.strip()
+    if not stripped or any(ch.isspace() for ch in stripped) or "://" in stripped:
+        return None
+    if stripped.startswith(("-", "<", ">", "#")):
+        return None
+
+    path_part, _raw_frag, _frag_line, colon_line = _extract_path_fragment_and_lines(stripped)
+    if "/" not in path_part and "." not in path_part:
+        return None
+
+    clean_path = path_part.replace("\\", "/").lstrip("./")
+    if not clean_path:
+        return None
+
+    # 1. Check relative to repo_root (e.g. `src/server.py`)
+    cand_repo = _lexical_join(index.repo_root, clean_path)
+    if (
+        _is_within(cand_repo, index.repo_root)
+        and index.exists(cand_repo)
+        and not index.is_dir(cand_repo)
+    ):
+        if _is_within(cand_repo, index.docs_dir):
+            doc_rel = _rel_posix(cand_repo, index.docs_dir)
+            if doc_rel in index.pages_by_rel:
+                return Resolution(
+                    kind="page",
+                    target=cand_repo,
+                    fragment=None,
+                    line_spec=None,
+                    page=index.pages_by_rel[doc_rel],
+                )
+            return Resolution(
+                kind="doc_asset",
+                target=cand_repo,
+                fragment=None,
+                line_spec=colon_line,
+            )
+        return Resolution(
+            kind="repo_file",
+            target=cand_repo,
+            fragment=None,
+            line_spec=colon_line,
+        )
+
+    # 2. Check relative to page dir, then docs_dir
+    page_fs_dir = (
+        index.docs_dir
+        if source_page.rel.parent == PurePosixPath(".")
+        else index.docs_dir / source_page.rel.parent
+    )
+    for base in (page_fs_dir, index.docs_dir):
+        cand = _lexical_join(base, clean_path)
+        if _is_within(cand, index.repo_root) and index.exists(cand) and not index.is_dir(cand):
+            if _is_within(cand, index.docs_dir):
+                doc_rel = _rel_posix(cand, index.docs_dir)
+                if doc_rel in index.pages_by_rel:
+                    return Resolution(
+                        kind="page",
+                        target=cand,
+                        fragment=None,
+                        line_spec=None,
+                        page=index.pages_by_rel[doc_rel],
+                    )
+                return Resolution(
+                    kind="doc_asset",
+                    target=cand,
+                    fragment=None,
+                    line_spec=colon_line,
+                )
+            return Resolution(
+                kind="repo_file",
+                target=cand,
+                fragment=None,
+                line_spec=colon_line,
+            )
+
+    return None
+
+
+def resolve_site(site: Site) -> None:
+    """Resolve and rewrite all page links, wikilinks, and assets on ``site``."""
+    index = build_index(site)
+    collector = Collector(site.diagnostics)
+    asset_map: dict[PurePosixPath, Path] = {a.dest_rel: a.src for a in site.assets}
+    emitted_md2s010 = any(d.code == MD2S010 for d in site.diagnostics)
+    config: Config = site.config
+
+    def _emit_md2s010_once(file_rel: str, line: int | None) -> None:
+        nonlocal emitted_md2s010
+        if not emitted_md2s010:
+            collector.add(
+                code=MD2S010,
+                file=file_rel,
+                line=line,
+                message=(
+                    f"source_link_mode '{config.source_link_mode}' requires remote_repo_url; "
+                    "falling back to 'relative'"
+                ),
+            )
+            emitted_md2s010 = True
+
+    def _apply_repo_file_href(
+        token: Token,
+        source_page: Page,
+        target_abs: Path,
+        line_spec: str | None,
+        fragment: str | None,
+        line: int | None,
+    ) -> None:
+        html_dir = (config.output_dir / source_page.out_rel).parent
+        rel_href = _format_relative_fs_url(
+            html_dir,
+            target_abs,
+            line_spec=line_spec,
+            fragment=fragment,
+        )
+        mode = config.source_link_mode
+        if mode == "relative":
+            token.attrSet("href", rel_href)
+        elif mode == "editor":
+            token.attrSet(
+                "href",
+                format_editor_url(config.editor_scheme, target_abs, line_spec),
+            )
+        elif mode == "remote":
+            if not config.remote_repo_url.strip():
+                _emit_md2s010_once(source_page.rel.as_posix(), line)
+                token.attrSet("href", rel_href)
+            else:
+                repo_rel = _rel_posix(target_abs, index.repo_root)
+                token.attrSet(
+                    "href",
+                    format_remote_url(
+                        config.remote_repo_url,
+                        config.remote_branch,
+                        repo_rel,
+                        line_spec,
+                    ),
+                )
+        elif mode == "auto":
+            token.attrSet("href", rel_href)
+            if not config.remote_repo_url.strip():
+                _emit_md2s010_once(source_page.rel.as_posix(), line)
+            else:
+                repo_rel = _rel_posix(target_abs, index.repo_root)
+                token.attrSet(
+                    "data-remote",
+                    format_remote_url(
+                        config.remote_repo_url,
+                        config.remote_branch,
+                        repo_rel,
+                        line_spec,
+                    ),
+                )
+
+    for page in sorted(site.pages, key=lambda p: p.rel.as_posix()):
+        page_file = page.rel.as_posix()
+        fallback_line = 1
+
+        for token in page.tokens:
+            if token.map is not None:
+                fallback_line = token.map[0] + 1
+            if token.type != "inline" or not token.children:
+                continue
+
+            # Inline token line numbers use the enclosing block token's start line (approximate).
+            line = (token.map[0] + 1) if token.map is not None else fallback_line
+
+            children = token.children
+            new_children: list[Token] = []
+            link_depth = 0
+            idx = 0
+
+            while idx < len(children):
+                child = children[idx]
+
+                if child.type == "link_open":
+                    link_depth += 1
+                    if child.meta.get("_resolved"):
+                        new_children.append(child)
+                        idx += 1
+                        continue
+
+                    child.meta["_resolved"] = True
+                    wl_meta = child.meta.get("wikilink")
+
+                    if wl_meta is not None:
+                        raw_target = str(wl_meta["target"])
+                        raw_frag = wl_meta["fragment"]
+                        if not raw_target and raw_frag:
+                            # Same-page wikilink [[#Heading]]
+                            resolved_id, valid = _resolve_heading_fragment(
+                                page, raw_frag, index, is_wikilink=True
+                            )
+                            if valid and resolved_id is not None:
+                                child.attrSet("href", f"#{quote(resolved_id, safe='')}")
+                            else:
+                                child.attrSet("href", f"#{quote(raw_frag, safe='')}")
+                                _add_token_attr_word(child, "class", "broken-link")
+                                child.attrSet("data-broken", "true")
+                                collector.add(
+                                    code=MD2S005,
+                                    file=page_file,
+                                    line=line,
+                                    message=f"Heading anchor not found: #{raw_frag}",
+                                    target=f"#{raw_frag}",
+                                    suggestion=suggest_match(
+                                        _base_slug(raw_frag),
+                                        sorted(index.heading_ids.get(page.rel, set())),
+                                    ),
+                                )
+                            new_children.append(child)
+                            idx += 1
+                            continue
+
+                        target_page, others, case_rel = resolve_wikilink_page(
+                            page, raw_target, index.wikilinks
+                        )
+                        if target_page is None:
+                            close_idx = _find_matching_link_close(children, idx)
+                            child.tag = "span"
+                            child.attrs = {
+                                "class": "broken-link",
+                                "title": "Unresolved wikilink",
+                            }
+                            if close_idx is not None:
+                                children[close_idx].tag = "span"
+                            collector.add(
+                                code=MD2S004,
+                                file=page_file,
+                                line=line,
+                                message=f"Unresolved wikilink: [[{wl_meta['raw']}]]",
+                                target=raw_target,
+                                suggestion=suggest_match(
+                                    raw_target, _wikilink_suggestion_candidates(index)
+                                ),
+                            )
+                            new_children.append(child)
+                            idx += 1
+                            continue
+
+                        if case_rel is not None:
+                            collector.add(
+                                code=MD2S006,
+                                file=page_file,
+                                line=line,
+                                message=(
+                                    f"Case mismatch in wikilink '{raw_target}' "
+                                    f"(matches '{case_rel}')"
+                                ),
+                                target=raw_target,
+                                suggestion=case_rel,
+                            )
+                        if others:
+                            collector.add(
+                                code=MD2S003,
+                                file=page_file,
+                                line=line,
+                                message=(
+                                    f"Ambiguous wikilink '[[{raw_target}]]'; "
+                                    f"resolved to {target_page.rel.as_posix()} "
+                                    f"(other candidates: {', '.join(others)})"
+                                ),
+                                target=raw_target,
+                                suggestion=target_page.rel.as_posix(),
+                            )
+
+                        url = rel_url(page.out_rel, target_page.out_rel)
+                        if raw_frag:
+                            resolved_id, valid = _resolve_heading_fragment(
+                                target_page, raw_frag, index, is_wikilink=True
+                            )
+                            if valid and resolved_id is not None:
+                                url += f"#{quote(resolved_id, safe='')}"
+                            else:
+                                url += f"#{quote(raw_frag, safe='')}"
+                                collector.add(
+                                    code=MD2S005,
+                                    file=page_file,
+                                    line=line,
+                                    message=(
+                                        f"Heading anchor '#{raw_frag}' not found in "
+                                        f"{target_page.rel.as_posix()}"
+                                    ),
+                                    target=f"{target_page.rel.as_posix()}#{raw_frag}",
+                                    suggestion=suggest_match(
+                                        _base_slug(raw_frag),
+                                        sorted(index.heading_ids.get(target_page.rel, set())),
+                                    ),
+                                )
+                        child.attrSet("href", url)
+                        new_children.append(child)
+                        idx += 1
+                        continue
+
+                    # Standard Markdown link_open
+                    href = str(child.attrGet("href") or "")
+                    kind = classify(href)
+
+                    if kind == "external":
+                        _add_token_attr_word(child, "class", "external")
+                        _add_token_attr_word(child, "rel", "noopener")
+                    elif kind in ("mailto_tel", "empty") or href.strip().lower().startswith(
+                        "data:"
+                    ):
+                        pass
+                    elif kind == "anchor":
+                        raw_frag = href.strip()[1:]
+                        resolved_id, valid = _resolve_heading_fragment(
+                            page, raw_frag, index, is_wikilink=False
+                        )
+                        if valid and resolved_id is not None:
+                            child.attrSet("href", f"#{quote(resolved_id, safe='')}")
+                        else:
+                            _add_token_attr_word(child, "class", "broken-link")
+                            child.attrSet("data-broken", "true")
+                            collector.add(
+                                code=MD2S005,
+                                file=page_file,
+                                line=line,
+                                message=f"Heading anchor not found: #{raw_frag}",
+                                target=f"#{raw_frag}",
+                                suggestion=suggest_match(
+                                    unquote(raw_frag),
+                                    sorted(index.heading_ids.get(page.rel, set())),
+                                ),
+                            )
+                    else:
+                        res = resolve_relative(
+                            page,
+                            href,
+                            docs_dir=index.docs_dir,
+                            repo_root=index.repo_root,
+                            pages_by_rel=index.pages_by_rel,
+                            exists=index.exists,
+                            is_dir=index.is_dir,
+                            case_lookup=index.case_lookup,
+                        )
+                        if res.case_mismatch_of is not None:
+                            collector.add(
+                                code=MD2S006,
+                                file=page_file,
+                                line=line,
+                                message=(
+                                    f"Case mismatch for '{href}' (matches '{res.case_mismatch_of}')"
+                                ),
+                                target=href,
+                                suggestion=res.case_mismatch_of,
+                            )
+                        if res.kind == "page" and res.page is not None:
+                            url = rel_url(page.out_rel, res.page.out_rel)
+                            if res.fragment:
+                                resolved_id, valid = _resolve_heading_fragment(
+                                    res.page, res.fragment, index, is_wikilink=False
+                                )
+                                if valid and resolved_id is not None:
+                                    url += f"#{quote(resolved_id, safe='')}"
+                                else:
+                                    url += f"#{quote(unquote(res.fragment), safe='')}"
+                                    collector.add(
+                                        code=MD2S005,
+                                        file=page_file,
+                                        line=line,
+                                        message=(
+                                            f"Heading anchor '#{res.fragment}' not found in "
+                                            f"{res.page.rel.as_posix()}"
+                                        ),
+                                        target=f"{res.page.rel.as_posix()}#{res.fragment}",
+                                        suggestion=suggest_match(
+                                            unquote(res.fragment),
+                                            sorted(index.heading_ids.get(res.page.rel, set())),
+                                        ),
+                                    )
+                            child.attrSet("href", url)
+                        elif res.kind == "doc_asset" and res.target is not None:
+                            dest_rel = _rel_posix(res.target, index.docs_dir)
+                            _register_asset(
+                                res.target, dest_rel, asset_map, collector, page_file, line
+                            )
+                            url = rel_url(page.out_rel, dest_rel)
+                            if res.fragment:
+                                url += f"#{quote(unquote(res.fragment), safe='')}"
+                            child.attrSet("href", url)
+                        elif res.kind == "repo_file" and res.target is not None:
+                            _apply_repo_file_href(
+                                child,
+                                page,
+                                res.target,
+                                res.line_spec,
+                                res.fragment,
+                                line,
+                            )
+                        else:
+                            code = res.broken_code or MD2S002
+                            if code == MD2S007:
+                                msg = f"Link target escapes repo_root: {href}"
+                                sug = None
+                            elif code == MD2S001:
+                                msg = f"Link target not found: {href}"
+                                sug = suggest_match(href, _page_suggestion_candidates(page, index))
+                            else:
+                                msg = f"File or asset not found: {href}"
+                                sug = suggest_match(
+                                    href,
+                                    _asset_suggestion_candidates(page, res.target, index),
+                                )
+                            if code != MD2S007:
+                                _add_token_attr_word(child, "class", "broken-link")
+                                child.attrSet("data-broken", "true")
+                            collector.add(
+                                code=code,
+                                file=page_file,
+                                line=line,
+                                message=msg,
+                                target=href,
+                                suggestion=sug,
+                            )
+
+                    new_children.append(child)
+                    idx += 1
+                    continue
+
+                if child.type == "link_close":
+                    if link_depth > 0:
+                        link_depth -= 1
+                    new_children.append(child)
+                    idx += 1
+                    continue
+
+                if child.type == "image":
+                    if child.meta.get("_resolved"):
+                        new_children.append(child)
+                        idx += 1
+                        continue
+                    child.meta["_resolved"] = True
+                    wl_meta = child.meta.get("wikilink")
+
+                    if wl_meta is not None:
+                        raw_target = str(wl_meta["target"])
+                        asset_rel, others, case_rel = resolve_wikilink_embed(
+                            page, raw_target, index.docs_non_md_files
+                        )
+                        if asset_rel is None:
+                            label = str(wl_meta["label"])
+                            span_open = Token("link_open", "span", 1)
+                            span_open.attrs = {
+                                "class": "broken-link",
+                                "title": "Unresolved wikilink",
+                            }
+                            span_open.meta["_resolved"] = True
+                            span_text = Token("text", "", 0)
+                            span_text.content = label
+                            span_close = Token("link_close", "span", -1)
+                            collector.add(
+                                code=MD2S004,
+                                file=page_file,
+                                line=line,
+                                message=f"Unresolved wikilink embed: ![[{wl_meta['raw']}]]",
+                                target=raw_target,
+                                suggestion=suggest_match(
+                                    raw_target,
+                                    sorted(p.as_posix() for p in index.docs_non_md_files),
+                                ),
+                            )
+                            new_children.extend([span_open, span_text, span_close])
+                            idx += 1
+                            continue
+                        if case_rel is not None:
+                            collector.add(
+                                code=MD2S006,
+                                file=page_file,
+                                line=line,
+                                message=(
+                                    f"Case mismatch in wikilink embed '{raw_target}' "
+                                    f"(matches '{case_rel}')"
+                                ),
+                                target=raw_target,
+                                suggestion=case_rel,
+                            )
+                        if others:
+                            collector.add(
+                                code=MD2S003,
+                                file=page_file,
+                                line=line,
+                                message=(
+                                    f"Ambiguous wikilink embed '![[{raw_target}]]'; "
+                                    f"resolved to {asset_rel.as_posix()} "
+                                    f"(other candidates: {', '.join(others)})"
+                                ),
+                                target=raw_target,
+                                suggestion=asset_rel.as_posix(),
+                            )
+                        _register_asset(
+                            index.docs_dir / asset_rel,
+                            asset_rel,
+                            asset_map,
+                            collector,
+                            page_file,
+                            line,
+                        )
+                        child.attrSet("src", rel_url(page.out_rel, asset_rel))
+                        new_children.append(child)
+                        idx += 1
+                        continue
+
+                    src_val = str(child.attrGet("src") or "")
+                    kind = classify(src_val)
+                    if kind == "external":
+                        _add_token_attr_word(child, "class", "external")
+                    elif kind in (
+                        "mailto_tel",
+                        "empty",
+                        "anchor",
+                    ) or src_val.strip().lower().startswith("data:"):
+                        pass
+                    else:
+                        res = resolve_relative(
+                            page,
+                            src_val,
+                            docs_dir=index.docs_dir,
+                            repo_root=index.repo_root,
+                            pages_by_rel=index.pages_by_rel,
+                            exists=index.exists,
+                            is_dir=index.is_dir,
+                            case_lookup=index.case_lookup,
+                        )
+                        if res.case_mismatch_of is not None:
+                            collector.add(
+                                code=MD2S006,
+                                file=page_file,
+                                line=line,
+                                message=(
+                                    f"Case mismatch for image '{src_val}' "
+                                    f"(matches '{res.case_mismatch_of}')"
+                                ),
+                                target=src_val,
+                                suggestion=res.case_mismatch_of,
+                            )
+                        if res.kind == "doc_asset" and res.target is not None:
+                            dest_rel = _rel_posix(res.target, index.docs_dir)
+                            _register_asset(
+                                res.target, dest_rel, asset_map, collector, page_file, line
+                            )
+                            child.attrSet("src", rel_url(page.out_rel, dest_rel))
+                        elif res.kind == "repo_file" and res.target is not None:
+                            repo_rel = _rel_posix(res.target, index.repo_root)
+                            dest_rel = PurePosixPath("_external") / repo_rel
+                            _register_asset(
+                                res.target, dest_rel, asset_map, collector, page_file, line
+                            )
+                            child.attrSet("src", rel_url(page.out_rel, dest_rel))
+                        else:
+                            code = res.broken_code or MD2S002
+                            if code == MD2S007:
+                                msg = f"Image target escapes repo_root: {src_val}"
+                                sug = None
+                            else:
+                                msg = f"Image or asset not found: {src_val}"
+                                sug = suggest_match(
+                                    src_val,
+                                    _asset_suggestion_candidates(page, res.target, index),
+                                )
+                                _add_token_attr_word(child, "class", "broken-link")
+                                child.attrSet("data-broken", "true")
+                            collector.add(
+                                code=code,
+                                file=page_file,
+                                line=line,
+                                message=msg,
+                                target=src_val,
+                                suggestion=sug,
+                            )
+
+                    new_children.append(child)
+                    idx += 1
+                    continue
+
+                if child.type == "code_inline" and config.autolink_code_paths and link_depth == 0:
+                    res = _autolink_code_span(child.content, page, index)
+                    if res is not None:
+                        open_tok = Token("link_open", "a", 1)
+                        open_tok.meta["_resolved"] = True
+                        if res.kind == "page" and res.page is not None:
+                            open_tok.attrSet("href", rel_url(page.out_rel, res.page.out_rel))
+                        elif res.kind == "doc_asset" and res.target is not None:
+                            dest_rel = _rel_posix(res.target, index.docs_dir)
+                            _register_asset(
+                                res.target, dest_rel, asset_map, collector, page_file, line
+                            )
+                            open_tok.attrSet("href", rel_url(page.out_rel, dest_rel))
+                        elif res.kind == "repo_file" and res.target is not None:
+                            _apply_repo_file_href(
+                                open_tok, page, res.target, res.line_spec, None, line
+                            )
+                        close_tok = Token("link_close", "a", -1)
+                        new_children.extend([open_tok, child, close_tok])
+                        idx += 1
+                        continue
+
+                new_children.append(child)
+                idx += 1
+
+            token.children = new_children
+
+    site.assets = [
+        AssetCopy(src=asset_map[dest], dest_rel=dest)
+        for dest in sorted(asset_map, key=lambda p: p.as_posix())
+    ]
+    site.diagnostics = collector.sorted_items()

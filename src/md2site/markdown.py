@@ -24,6 +24,7 @@ from md2site.config import Config, ConfigError
 from md2site.frontmatter import split_front_matter
 from md2site.model import Heading, Page
 from md2site.slug import Slugger
+from md2site.wikilinks import wikilinks_plugin
 
 _ALERT_RE = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+(.*)|$)", re.IGNORECASE)
 _ALERT_TITLES = {
@@ -191,6 +192,8 @@ def make_engine(config: Config) -> MarkdownIt:
     md.use(front_matter_plugin)
     md.use(footnote_plugin)
     md.use(tasklists_plugin)
+    if config.wikilinks:
+        md.use(wikilinks_plugin)
 
     md.core.ruler.push("md2site_alerts", _alerts_core_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
