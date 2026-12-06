@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Sequence
+from types import SimpleNamespace
 from typing import Any
 
 from markdown_it import MarkdownIt
@@ -12,7 +13,6 @@ from markdown_it.rules_core import StateCore
 from markdown_it.token import Token
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.front_matter import front_matter_plugin
-from mdit_py_plugins.tasklists import tasklists_plugin
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexer import Lexer
@@ -34,6 +34,104 @@ _ALERT_TITLES = {
     "warning": "Warning",
     "caution": "Caution",
 }
+_TASKLIST_PREFIX_RE = re.compile(r"\[[ xX]\][ \t\n\v\f\r]+")
+
+
+def _fast_tasklists_core_rule(state: StateCore) -> None:
+    """O(N) replacement for mdit_py_plugins.tasklists without backward parent scans."""
+    tokens = state.tokens
+    n = len(tokens)
+    last_by_level: dict[int, int] = {}
+    for i in range(n):
+        tok = tokens[i]
+        last_by_level[tok.level] = i
+        if i >= 2 and tok.type == "inline" and _TASKLIST_PREFIX_RE.match(tok.content):
+            p_tok = tokens[i - 1]
+            li_tok = tokens[i - 2]
+            if p_tok.type == "paragraph_open" and li_tok.type == "list_item_open":
+                children = tok.children
+                if children is None:
+                    continue
+                checkbox = Token("html_inline", "", 0)
+                if tok.content.startswith("[ ] "):
+                    checkbox.content = (
+                        '<input class="task-list-item-checkbox" '
+                        'disabled="disabled" type="checkbox">'
+                    )
+                else:
+                    checkbox.content = (
+                        '<input class="task-list-item-checkbox" checked="checked" '
+                        'disabled="disabled" type="checkbox">'
+                    )
+                children.insert(0, checkbox)
+                children[1].content = children[1].content[3:]
+                tok.content = tok.content[3:]
+                li_tok.attrSet("class", "task-list-item")
+                parent_idx = last_by_level.get(li_tok.level - 1, -1)
+                if parent_idx >= 0:
+                    tokens[parent_idx].attrSet("class", "contains-task-list")
+
+
+def _wrap_fast_helpers(md: MarkdownIt) -> None:
+    """Wrap md.helpers.parseLinkLabel so unclosed '[' spans memoize in O(N)."""
+    orig_helpers = md.helpers
+
+    def _fast_parse_link_label(state: Any, start: int, disableNested: bool = False) -> int:
+        src: str = state.src
+        max_pos: int = state.posMax
+        env: dict[str, Any] = state.env
+        if env.get("_md2s_lbl_src") is not src or env.get("_md2s_lbl_max") != max_pos:
+            env["_md2s_lbl_src"] = src
+            env["_md2s_lbl_max"] = max_pos
+            env["_md2s_lbl_last_r"] = src.rfind("]", 0, max_pos)
+            env["_md2s_lbl_unclosed_all"] = set()
+            env["_md2s_lbl_unclosed_nested"] = set()
+
+        last_r: int = env["_md2s_lbl_last_r"]
+        if last_r == -1 or start >= last_r:
+            return -1
+
+        unclosed_all: set[int] = env["_md2s_lbl_unclosed_all"]
+        if start in unclosed_all:
+            return -1
+        if disableNested and start in env["_md2s_lbl_unclosed_nested"]:
+            return -1
+
+        old_pos: int = state.pos
+        state.pos = start + 1
+        open_stack: list[int] = [start]
+        aborted_nested = False
+
+        while state.pos < max_pos:
+            cur_pos = state.pos
+            marker = src[cur_pos]
+            if marker == "]":
+                open_stack.pop()
+                if not open_stack:
+                    state.pos = old_pos
+                    return cur_pos
+
+            prev_pos = cur_pos
+            state.md.inline.skipToken(state)
+            if marker == "[":
+                if prev_pos == state.pos - 1:
+                    open_stack.append(prev_pos)
+                elif disableNested:
+                    aborted_nested = True
+                    break
+
+        if aborted_nested and state.pos <= last_r:
+            env["_md2s_lbl_unclosed_nested"].update(open_stack)
+        else:
+            unclosed_all.update(open_stack)
+        state.pos = old_pos
+        return -1
+
+    md.helpers = SimpleNamespace(
+        parseLinkDestination=orig_helpers.parseLinkDestination,
+        parseLinkTitle=orig_helpers.parseLinkTitle,
+        parseLinkLabel=_fast_parse_link_label,
+    )
 
 
 def _extract_heading_text(inline_token: Token) -> str:
@@ -207,7 +305,8 @@ def make_engine(config: Config) -> MarkdownIt:
     ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
     md.use(footnote_plugin)
-    md.use(tasklists_plugin)
+    md.core.ruler.after("inline", "github-tasklists", _fast_tasklists_core_rule)
+    _wrap_fast_helpers(md)
     if config.wikilinks:
         md.use(wikilinks_plugin)
 

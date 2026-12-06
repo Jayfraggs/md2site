@@ -372,12 +372,35 @@ def _wikilink_inline_rule(state: StateInline, silent: bool) -> bool:
     if start < max_pos and src[start] == "[":
         return False
 
-    close_pos = src.find("]]", start, max_pos)
+    env = state.env
+    if env.get("_md2s_wl_src") is not src:
+        env["_md2s_wl_src"] = src
+        env["_md2s_wl_last_close"] = src.rfind("]]")
+        env["_md2s_wl_fail_lo"] = -1
+        env["_md2s_wl_fail_hi"] = -1
+
+    last_close: int = env["_md2s_wl_last_close"]
+    if last_close == -1 or start > last_close:
+        return False
+    if env["_md2s_wl_fail_lo"] <= start < env["_md2s_wl_fail_hi"]:
+        return False
+
+    scan_limit = min(max_pos, last_close + 2)
+    nl_pos = src.find("\n", start, scan_limit)
+    end_pos = nl_pos if nl_pos != -1 else scan_limit
+    close_pos = src.find("]]", start, end_pos)
     if close_pos == -1:
+        env["_md2s_wl_fail_lo"] = start
+        env["_md2s_wl_fail_hi"] = end_pos
         return False
 
     raw_inner = src[start:close_pos]
-    if not raw_inner or "\n" in raw_inner or "[[" in raw_inner:
+    if not raw_inner:
+        return False
+    if "[[" in raw_inner:
+        inner_last = raw_inner.rfind("[[")
+        env["_md2s_wl_fail_lo"] = start
+        env["_md2s_wl_fail_hi"] = start + inner_last
         return False
 
     if "|" in raw_inner:

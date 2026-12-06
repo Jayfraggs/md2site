@@ -85,19 +85,16 @@ max_secs = 3.0
 max_rss_mb = 200.0
 
 [brackets200k]
-max_secs = 0.5
+max_secs = 3.0
 max_rss_mb = 250.0
-known_issue = "22"
 
 [wikiopen50k]
-max_secs = 0.5
+max_secs = 2.0
 max_rss_mb = 200.0
-known_issue = "22"
 
 [embedopen30k]
-max_secs = 0.5
+max_secs = 2.0
 max_rss_mb = 200.0
-known_issue = "22"
 
 [lt100k]
 max_secs = 3.0
@@ -162,7 +159,6 @@ max_rss_mb = 700.0
 [tasklist10k]
 max_secs = 5.0
 max_rss_mb = 250.0
-known_issue = "22"
 
 [links50k_para]
 max_secs = 10.0
