@@ -67,9 +67,21 @@ def test_site_url_normalization_and_validation(tmp_path: Path) -> None:
     cfg = load_config(docs, config_file=cfg_path)
     assert cfg.site_url == "https://docs.example.com/proj/"
 
-    _write_cfg(tmp_path, docs, site_url="docs.example.com")
-    with pytest.raises(ConfigError, match="http://"):
-        load_config(docs, config_file=cfg_path)
+    cfg_port = load_config(
+        docs,
+        config_file=_write_cfg(tmp_path, docs, site_url="  https://docs.example.com:8443/proj  "),
+    )
+    assert cfg_port.site_url == "https://docs.example.com:8443/proj/"
+
+    for bad_url in (
+        "docs.example.com",
+        "https://docs.example.com/docs?v=1",
+        "https://docs.example.com/docs#section",
+        "https://user:pass@docs.example.com/docs",
+    ):
+        _write_cfg(tmp_path, docs, site_url=bad_url)
+        with pytest.raises(ConfigError):
+            load_config(docs, config_file=cfg_path)
 
     exit_code = main(["build", str(docs), "--config", str(cfg_path)])
     assert exit_code == 2

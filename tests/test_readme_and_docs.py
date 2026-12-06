@@ -82,3 +82,32 @@ def test_dogfood_docs_check_and_strict_build(
     assert (out_dir / "assets" / "vendor" / "mermaid.min.js").is_file()
     assert (out_dir / "architecture.html").is_file()
     shutil.rmtree(out_dir, ignore_errors=True)
+
+
+def test_configuration_md_covers_all_default_keys() -> None:
+    import re
+
+    from md2site.config import default_config_dict
+
+    repo_root = Path(__file__).resolve().parent.parent
+    cfg_doc = (repo_root / "docs" / "configuration.md").read_text(encoding="utf-8")
+    m = re.search(r"## Full Default Schema\s+```json\n(.*?)\n```", cfg_doc, re.S)
+    assert m is not None, "Full Default Schema JSON block missing from docs/configuration.md"
+    doc_schema = json.loads(m.group(1))
+    actual_schema = default_config_dict()
+
+    def _flatten(d: dict, prefix: str = "") -> dict[str, object]:
+        out: dict[str, object] = {}
+        for k, v in d.items():
+            key = f"{prefix}.{k}" if prefix else k
+            if isinstance(v, dict) and v:
+                out.update(_flatten(v, key))
+            else:
+                out[key] = v
+        return out
+
+    assert _flatten(doc_schema) == _flatten(actual_schema)
+    assert "## Key Reference" in cfg_doc
+    key_ref = cfg_doc.split("## Key Reference", 1)[1]
+    for top_key in actual_schema:
+        assert f"`{top_key}`" in key_ref or f"`{top_key}." in key_ref or top_key in m.group(1)

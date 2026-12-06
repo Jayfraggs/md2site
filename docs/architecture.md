@@ -29,11 +29,14 @@ flowchart LR
 | [`frontmatter.py`](../src/md2site/frontmatter.py) | Built-in YAML-subset front matter parser with bounded `max_front_matter_bytes` line scan |
 | [`scanner.py`](../src/md2site/scanner.py) | Sorted recursive walk, excludes, draft/hidden handling, body reuse, `MD2S008`/`MD2S009` |
 | [`nav.py`](../src/md2site/nav.py) | Folder hierarchy, sorting (`order` → prefix → name), O(N) breadcrumb table, `flatten()` |
-| [`markdown.py`](../src/md2site/markdown.py) | `MarkdownIt` factory, O(N) tasklists/brackets, alerts, Pygments/Mermaid fences, plain text |
-| [`links.py`](../src/md2site/links.py) | Link classification, trigram typo suggestions, relative/repo/external rewriting, asset planning |
-| [`wikilinks.py`](../src/md2site/wikilinks.py) | Inline `[[...]]` / `![[...]]` fast-fail parser and memoized nearest-candidate resolver |
-| [`diagnostics.py`](../src/md2site/diagnostics.py) | `MD2S001`–`MD2S012` collector, length-filtered `difflib` suggestions, streaming JSON/human formatters |
-| [`render.py`](../src/md2site/render.py) | Jinja2 `PackageLoader` templates, windowed nav & synthetic dir indices, `RenderSession` cache |
+| [`markdown.py`](../src/md2site/markdown.py) | `MarkdownIt` factory, O(N) tasklists/brackets, inline extensions, Pygments/Mermaid fences, plain text |
+| [`ext_blocks.py`](../src/md2site/ext_blocks.py) & [`ext_math.py`](../src/md2site/ext_math.py) | Admonitions, VitePress containers, tabs, and Pandoc TeX math scanner (`MD2S014`, `MD2S015`) |
+| [`links.py`](../src/md2site/links.py) & [`graph.py`](../src/md2site/graph.py) | Clean/relative/repo/external rewriting, trigram suggestions, and internal page `LinkGraph` |
+| [`wikilinks.py`](../src/md2site/wikilinks.py) & [`tags.py`](../src/md2site/tags.py) | Inline `[[...]]` / `![[...]]` resolver and tag index / synthetic `tags/<slug>.html` generator |
+| [`diagnostics_catalog.py`](../src/md2site/diagnostics_catalog.py) & [`diagnostics.py`](../src/md2site/diagnostics.py) | Single-source `MD2S001`–`MD2S015` catalog, `explain.py`, grouped reports, and JSON schema |
+| [`patches.py`](../src/md2site/patches.py) & [`llms.py`](../src/md2site/llms.py) | Unified diff patch suggestions (`fix --write`) and `llms.txt` / `llms-full.txt` / `.md` generation |
+| [`site_files.py`](../src/md2site/site_files.py) & [`gitdates.py`](../src/md2site/gitdates.py) | Head/OG/favicon metadata, `404.html`, `sitemap.xml`, `robots.txt`, image dims, and `git log` dates |
+| [`render.py`](../src/md2site/render.py) | Jinja2 `PackageLoader` templates, windowed nav & synthetic dir indices, backlinks, `RenderSession` |
 | [`search.py`](../src/md2site/search.py) | Offline `assets/search-index.js` or sharded `search-index-meta.js` + `search-body-N.js` generator |
 | [`assets.py`](../src/md2site/assets.py) | Static/copy emission with atomic write-if-changed skipping and stale cleanup |
 | [`server.py`](../src/md2site/server.py) & [`watcher.py`](../src/md2site/watcher.py) | `ThreadingHTTPServer`, `/__md2site/events` SSE live reload, 150 ms debouncer, single-page incremental fast path |

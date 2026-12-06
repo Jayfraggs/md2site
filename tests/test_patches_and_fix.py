@@ -271,3 +271,35 @@ def test_patch_generation_capped_under_diagnostic_flood(tmp_path: Path) -> None:
     proposals = generate_patches(res.site)
     assert len(proposals) == MAX_SUGGESTED_PATCHES
     assert format_unified_diffs(cfg, proposals)
+
+
+def test_fix_preserves_crlf_no_eof_newline_and_refuses_readonly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import os
+
+    if os.name != "posix" or os.geteuid() == 0:
+        pytest.skip("POSIX non-root chmod read-only check")
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "good.md").write_text("# Good\n", encoding="utf-8")
+    crlf_noeol = docs / "crlf_noeol.md"
+    crlf_noeol.write_bytes(b"# CRLF\r\n\r\nSee [Good](goood.md)")
+
+    rc_crlf = main(["fix", str(docs), "--write", "--force"])
+    assert rc_crlf == 0
+    capsys.readouterr()
+    after_bytes = crlf_noeol.read_bytes()
+    assert after_bytes == b"# CRLF\r\n\r\nSee [Good](good.md)"
+
+    ro_file = docs / "readonly.md"
+    ro_file.write_text("# RO\n\nSee [Good](goood.md)\n", encoding="utf-8")
+    ro_file.chmod(0o444)
+    try:
+        rc_ro = main(["fix", str(docs), "--write", "--force"])
+        assert rc_ro == 2
+        assert "read-only" in capsys.readouterr().err
+        assert "goood.md" in ro_file.read_text(encoding="utf-8")
+    finally:
+        ro_file.chmod(0o644)

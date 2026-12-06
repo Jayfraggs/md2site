@@ -564,7 +564,11 @@ def _handle_fix(args: argparse.Namespace) -> int:
                 print("No high-confidence fixes proposed.", file=sys.stderr)
         return 0
 
-    report = apply_patches(cfg, proposals, force=args.force)
+    try:
+        report = apply_patches(cfg, proposals, force=args.force)
+    except OSError as exc:
+        print(f"md2site fix: {exc}", file=sys.stderr)
+        return 2
     if report.dirty_files:
         dirty_list = ", ".join(report.dirty_files)
         print(

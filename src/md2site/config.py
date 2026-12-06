@@ -444,6 +444,16 @@ def load_config(
                 f"Invalid value for 'site_url': {raw_site_url!r} "
                 "(expected absolute http:// or https:// URL)"
             )
+        if parsed_site.query or parsed_site.fragment:
+            raise ConfigError(
+                f"Invalid value for 'site_url': {raw_site_url!r} "
+                "(must not contain '?' query or '#' fragment)"
+            )
+        if parsed_site.username or parsed_site.password:
+            raise ConfigError(
+                f"Invalid value for 'site_url': {raw_site_url!r} "
+                "(credentials/userinfo are not allowed)"
+            )
         site_url = raw_site_url.rstrip("/") + "/"
     else:
         site_url = ""

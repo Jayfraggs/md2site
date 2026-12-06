@@ -40,12 +40,12 @@ Read the sketch left to right:
 
 ## Features
 
-- **Navigation:** Recursive sorted scan, front matter `order`/`hidden`/`draft` support, numeric-prefix stripping, acronym-aware title humanization, collapsible `<details>/<summary>` sidebar (works without JS), breadcrumbs, and document-order Previous/Next links.
-- **Links & references:** Relative/root-relative `.md` links, directory `index.md`/`README.md` resolution, `[[Wikilinks]]` and `![[embeds]]` with nearest-match tie-breaking, heading `#anchor` validation, case-mismatch detection (`MD2S006`), repo source-file modes (`relative`, `editor`, `remote`, `auto`), and opt-in inline-code path autolinking.
-- **Reading experience:** Flicker-free light/dark toggle (`localStorage` + `prefers-color-scheme`), configurable CSS tokens, build-time Pygments syntax highlighting with one-click Copy buttons, GitHub alerts (`> [!NOTE]`–`[!CAUTION]`), task lists, footnotes, scrollable tables, responsive mobile drawer, and print stylesheet.
-- **Search & diagrams:** Offline `assets/search-index.js` loaded lazily on `Ctrl/Cmd+K` with Unicode prefix matching and `<mark>` highlights; vendored `mermaid@12.3.0` and `katex@0.19.1` loaded conditionally only on pages containing diagrams or TeX math and re-rendered on theme switch.
-- **SEO & publishing:** Optional `site_url` canonical/Open Graph/Twitter tags, site/page descriptions, `<html lang>` + automatic RTL `dir="rtl"`, emoji/image favicons, local image `width`/`height` + lazy loading, `sitemap.xml`, `robots.txt`, `404.html`, `.nojekyll`, and root passthrough files (`CNAME`, `.well-known/**`).
-- **Agent integration:** Bundled `SKILL.md` (`md2site init --with-skill`), `md2site hook` post-edit stdin validator, `md2site check --json`, and `md2site watch` with Server-Sent Events live reload.
+- **Navigation & scale:** Recursive sorted scan, front matter `order`/`hidden`/`draft` support, explicit `nav` overrides, auto-windowed sidebar navigation (`nav_mode`) above 150 pages (`assets/nav-tree.js` + `nav-data.js`), breadcrumbs, Prev/Next links, `tags/index.html`, and backlinks panels.
+- **Links & graph:** Clean extensionless/`.html`/dotted/trailing-slash links (`link_style: "auto"`), `[[Wikilinks]]` and `![[embeds]]`, `#anchor` validation, case-mismatch detection (`MD2S006`), repo source-file modes (`relative`, `editor`, `remote`, `auto`), internal link graph (`md2site graph`), and `sitemap.xml` / `git_dates`.
+- **Markdown & diagrams:** Build-time Pygments highlighting (`title`, `{lines}`, line numbers, Copy button), GitHub alerts, MkDocs `!!!`/`???` admonitions, VitePress `:::` containers, `=== "Tab"` content tabs, `==mark==`, `~sub~`, `^sup^`, `:emoji:`, definition lists, `{#custom-id}`, `[TOC]`, vendored `mermaid@12.3.0`, and vendored `katex@0.19.1` MathML (`$...$` / `$$...$$` / ```` ```math ````).
+- **Reading & search UX:** Flicker-free light/dark toggle, WCAG AA–audited CSS tokens, offline `assets/search-index.js` (auto-sharded above 400 KB) opened via `Ctrl/Cmd+K` or `/`, heading `#` URL copy, native `<dialog>` image lightbox, responsive mobile drawer, and print stylesheet.
+- **SEO & publishing:** `site_url` canonical/Open Graph/Twitter metadata, per-page `<html lang>` + automatic RTL `dir="rtl"`, emoji/file favicons, `404.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`, and root passthroughs (`CNAME`, `.well-known/**`).
+- **Agent integration:** Single-source `MD2S001`–`MD2S015` catalog (`md2site explain`), `check --json --suggest-patch`, atomic `md2site fix --write`, `llms.txt` / `llms-full.txt` / stripped `<page>.md` emissions, bundled `SKILL.md`, `md2site hook`, and `md2site watch` live reload.
 
 ## Install
 
@@ -115,55 +115,24 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 | Key | Default | Purpose |
 |---|---|---|
 | `site_title` | `"Project Documentation"` | Site title shown in header, browser title, and landing page |
+| `site_url` | `""` | Base URL enabling canonical, OG/Twitter tags, `sitemap.xml`, `robots.txt`, and full-chrome `404.html` |
 | `docs_dir` | `"."` | Source Markdown root relative to the config file |
 | `output_dir` | `"_site"` | Generated HTML output directory |
 | `repo_root` | `"auto"` | Ancestor `.git` root (or config dir) used to resolve source links |
 | `exclude` | `[]` | POSIX glob patterns excluded from scanning |
 | `link_style` | `"auto"` | `"auto"` resolves clean extensionless/`.html`/dotted links; `"strict"` uses v0.2 explicit `.md` rules |
+| `nav_mode` | `"auto"` | `"auto"` switches to bounded windowed nav above `nav_window_threshold` (`150` pages) |
 | `source_link_mode` | `"relative"` | One of `relative`, `editor`, `remote`, or `auto` |
 | `wikilinks` | `true` | Enable `[[Wikilinks]]` and `![[embeds]]` |
+| `math` | `{"enabled": true, ...}` | Render TeX math via vendored KaTeX MathML (only on pages containing math) |
+| `llms` | `{"enabled": true, ...}` | Emit `llms.txt`, optional `llms-full.txt`, and stripped `<page>.md` copies |
+| `backlinks` / `tags` / `lightbox` | `true` | Inbound backlinks panel, `tags/<slug>.html` pages, and `<dialog>` image zoom |
+| `edit_url` / `git_dates` | `""` / `false` | "Edit this page" link template and single-pass `git log` updated timestamps |
 | `max_highlight_bytes` | `262144` | Max fence bytes for Pygments highlighting (`0` = unlimited) |
 | `nav` | `null` | Optional explicit sidebar ordering override (`null` = auto tree) |
-| `search.enabled` | `true` | Emit offline `assets/search-index.js` and enable `Ctrl/Cmd+K` modal |
-| `search.max_index_bytes` | `0` | Optional byte budget for `assets/search-index.js` (`0` = unlimited) |
+| `search` | `{"enabled": true, ...}` | Offline search modal (`Ctrl/Cmd+K` or `/`) with automatic sharding above `400000` bytes |
 
-<details>
-<summary>Full default md2site.config.json</summary>
-
-```json
-{
-  "site_title": "Project Documentation",
-  "docs_dir": ".",
-  "output_dir": "_site",
-  "repo_root": "auto",
-  "exclude": [],
-  "link_style": "auto",
-  "source_link_mode": "relative",
-  "remote_repo_url": "",
-  "remote_branch": "main",
-  "editor_scheme": "vscode",
-  "autolink_code_paths": false,
-  "wikilinks": true,
-  "allow_html": true,
-  "mermaid": true,
-  "max_highlight_bytes": 262144,
-  "nav": null,
-  "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0 },
-  "theme": {
-    "default_mode": "system",
-    "accent_color": "#7c3aed",
-    "accent_color_dark": "#a78bfa",
-    "code_theme_light": "default",
-    "code_theme_dark": "github-dark",
-    "light": { "bg_primary": "#ffffff", "bg_sidebar": "#f8fafc", "text_primary": "#0f172a" },
-    "dark":  { "bg_primary": "#0b0f19", "bg_sidebar": "#111827", "text_primary": "#f1f5f9" },
-    "font_sans": "system-ui, -apple-system, sans-serif",
-    "font_mono": "'JetBrains Mono', 'Fira Code', monospace"
-  }
-}
-```
-
-</details>
+See [docs/configuration.md](docs/configuration.md) for the complete default JSON schema and every option.
 
 ## How links are resolved
 
@@ -217,14 +186,15 @@ Browsers enforce strict restrictions when opening HTML files straight from disk:
 
 ## For AI agents
 
-- Install the skill with `md2site init docs --with-skill` (copies [SKILL.md](src/md2site/skill/SKILL.md) to `.claude/skills/md2site/SKILL.md`).
-- Or add a post-edit hook (`md2site hook`) and `AGENTS.md` snippet — see [docs/agents.md](docs/agents.md).
-- Typical agent loop: edit Markdown → `md2site check --json` → fix diagnostics via `suggestion` → `md2site build`.
+- Install the skill with `md2site init docs --with-skill` (copies [SKILL.md](src/md2site/skill/SKILL.md) to `.claude/skills/md2site/SKILL.md`) or wire `md2site hook` as a `PostToolUse` hook — see [docs/agents.md](docs/agents.md).
+- Typical repair loop: edit Markdown → `md2site check --json --suggest-patch` → `md2site fix --write` (or look up codes with `md2site explain MD2S012`) → `md2site build`.
+- Every build emits `llms.txt` (`llmstxt.org`), optional `llms-full.txt`, and front-matter-stripped `<page>.md` copies.
 
-## Performance
+## Performance & Stress Testing
 
-- Cold build of **100 pages** (~2 KB each with Python code blocks, cross-links, and GFM tables): **~468 ms** (0.47 s) on a Linux x86_64 VM (Python 3.12).
-- Incremental `watch` re-renders only the edited page and `search-index.js` when headings, metadata, and outgoing link targets are unchanged; unchanged outputs are skipped by content comparison.
+- Scaling is linear (`O(n log n)` / sub-linear per-page HTML via windowed nav): 1,000 pages build in **~2.3 s** and 4,000 pages build in **~8.5 s** with ~19 KB avg HTML per page (down from 67 s / 465 KB in `0.2.0`).
+- Incremental `watch` re-renders only the edited page cleanly in < 150 ms; unchanged outputs are skipped by content comparison.
+- Install stress & fuzz tooling with `pip install -e ".[dev,stress]"` and run `pytest -m "stress and not browser" --stress-profile quick` or `pytest -m realworld -v` — see [docs/stress-testing.md](docs/stress-testing.md).
 
 ## Non-goals
 

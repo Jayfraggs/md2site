@@ -523,6 +523,10 @@ def apply_patches(
                 dirty_files=tuple(sorted(dirty)),
             )
 
+    for target_path in target_paths:
+        if target_path.exists() and not os.access(target_path, os.W_OK):
+            raise PermissionError(f"Target file is read-only: {target_path}")
+
     applied: list[Path] = []
     for rel_file in sorted(by_file):
         target_path = (docs_dir / rel_file).resolve()

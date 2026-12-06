@@ -48,7 +48,7 @@ order: 3
   "max_diagnostics_shown": 200,
   "nav_mode": "auto",
   "nav_window_threshold": 150,
-  "nav_sibling_limit": 40,
+  "nav_sibling_limit": 50,
   "nav": null,
   "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000 },
   "theme": {
@@ -92,7 +92,7 @@ order: 3
 - `max_front_matter_bytes`: Maximum UTF-8 byte size scanned line-by-line for opening YAML front matter before emitting `MD2S009` and stopping (`262144` default; `0` disables the cap).
 - `max_diagnostics_shown`: Maximum distinct diagnostic groups printed per diagnostic code in terminal output (`200` default; `0` shows all). `--json` output is always complete and untruncated.
 - `nav_mode`: Sidebar navigation mode: `"auto"` (windowed above `nav_window_threshold`), `"full"`, or `"windowed"`. When windowed, each page renders only root/ancestor/current/sibling entries, emits synthetic directory index pages where missing, and hydrates deeper subtrees lazily via `assets/nav-tree.js` + `assets/nav-data.js`.
-- `nav_window_threshold` / `nav_sibling_limit`: Page count threshold before `"auto"` switches to windowed nav (`150` default) and max siblings rendered inline per directory before truncating with a synthetic `"N more pages..."` directory link (`40` default).
+- `nav_window_threshold` / `nav_sibling_limit`: Page count threshold before `"auto"` switches to windowed nav (`150` default) and max siblings rendered inline per directory before truncating with a synthetic `"N more pages..."` directory link (`50` default).
 - `search.max_index_bytes`: Optional UTF-8 byte budget for the search index (`0` = unlimited). When exceeded, bodies trim fairly across pages while preserving titles, URLs, and headings first.
 - `search.shard_threshold_bytes`: Search payload threshold (`400000` bytes default; `0` disables sharding). Above this size, builds emit lightweight `assets/search-index-meta.js` (titles, URLs, headings) plus ~200 KB `assets/search-body-N.js` shards loaded lazily via `<script>` tags cleanly from `file://`.
 - `nav`: Optional sidebar ordering override (`null` by default for automatic directory order). Entries can be page paths (`"index.md"`), trailing-slash folder names (`"guide/"`) for automatic subfolder expansion, or section objects (`{"label": "Reference", "page": "cli.md", "children": [...]}`). Pages omitted from explicit `nav` are still built and searchable. Missing nav targets emit an `MD2S001` warning.

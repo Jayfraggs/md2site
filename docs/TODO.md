@@ -35,4 +35,13 @@ Items parked from prompts or deferred for later prompts.
 - [x] Hypothesis property tests, server/watch storm stress, real-world OSS corpora ratchet, optional browser smoke, and `.github/workflows/stress.yml` (Prompt 21).
 - [ ] Harden `_glob_to_regex` in `src/md2site/scanner.py` against superlinear backtracking on patterns containing multiple `**/` segments (P22).
 - [x] Fix v0.3 scalability & O(N^2) bottlenecks: windowed navigation, trigram typo index, wikilink resolution cache, O(N) tasklists & bracket memoization, bounded front matter scan, grouped/capped terminal diagnostics, and search index sharding (Prompt 22).
+- [x] Inline Markdown extensions (`linkify`, `==mark==`, `~sub~`, `^sup^`, `:emoji:`, `<dl>`, `{#id}`, `[TOC]`, code-fence meta) (Prompt 23).
+- [x] Admonitions (`!!!`/`???`), VitePress containers (`:::`), and accessible content tabs (`===`) (Prompt 24).
+- [x] Pandoc TeX math scanner and conditional vendored KaTeX MathML output (`MD2S014`) (Prompt 25).
+- [x] Site/page metadata, SEO tags, RTL `lang` support, `404.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`, and root passthroughs (Prompt 26).
+- [x] Diagnostics catalog, `explain`, `check --suggest-patch`, `fix --write`, `llms.txt`, and refreshed `SKILL.md` / `hook` (Prompt 27).
+- [x] Link graph (`md2site graph`), backlinks panel, `edit_url`, `git_dates`, tags index, `<dialog>` lightbox, and WCAG AA contrast suite (Prompt 28).
 - [ ] Optional `--jobs N` multiprocessing worker pool for >2,000-page sites (`build.py`) when single-process linear scaling meets budgets cleanly (parked from Prompt 22 Task 10).
+- [ ] Paginate/cap `render_dir_children_fallback` on giant flat directories with root `index.md` (10k flat pages produced 437 KB `index.html`, while inner pages stayed 8.9 KB; P2 from Prompt 29 adversarial pass).
+- [ ] Support KaTeX `htmlAndMathml`, `// [!code]` line markers, versioned docs, and i18n/RTL layout polish (v0.4 backlog).
+
