@@ -115,6 +115,7 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 | `output_dir` | `"_site"` | Generated HTML output directory |
 | `repo_root` | `"auto"` | Ancestor `.git` root (or config dir) used to resolve source links |
 | `exclude` | `[]` | POSIX glob patterns excluded from scanning |
+| `link_style` | `"auto"` | `"auto"` resolves clean extensionless/`.html`/dotted links; `"strict"` uses v0.2 explicit `.md` rules |
 | `source_link_mode` | `"relative"` | One of `relative`, `editor`, `remote`, or `auto` |
 | `wikilinks` | `true` | Enable `[[Wikilinks]]` and `![[embeds]]` |
 | `max_highlight_bytes` | `262144` | Max fence bytes for Pygments highlighting (`0` = unlimited) |
@@ -132,6 +133,7 @@ Run `md2site --version` or `md2site <command> --help` for full details.
   "output_dir": "_site",
   "repo_root": "auto",
   "exclude": [],
+  "link_style": "auto",
   "source_link_mode": "relative",
   "remote_repo_url": "",
   "remote_branch": "main",
@@ -163,13 +165,13 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 
 | Source syntax | Target | Output |
 |---|---|---|
-| `[x](./a.md#h)` | `.md` in docs | Relative `.html#h`; anchor validated |
+| `[x](./a.md#h)`, `[x](./a)`, `[x](a.html#h)`, `[x](/api/v1.2)` | Page in docs (`link_style: "auto"`) | Relative `.html#h`; anchor validated |
 | `[x](dir/)` | Directory with `index.md` / `README.md` | `dir/index.html` |
 | `[[Note]]`, `[[Note#H]]`, `[[Note\|Label]]`, `[[folder/Note]]` | Page | Relative HTML link (path → stem → title → alias) |
 | `![[img.png]]`, `![](./img.png)` | Asset in docs | Copied to mirrored path, relative URL |
 | `[x](../src/server.py#L42)` | File outside docs, inside `repo_root` | Rewritten per `source_link_mode` |
 | `![](../assets/logo.png)` | Image outside docs | Copied to `_site/_external/<repo-relative path>` |
-| `http(s)://`, `mailto:`, `tel:` | External | Untouched; `http(s)://` gets `class="external"` and `rel="noopener"` |
+| `http(s)://`, `//cdn/x`, `mailto:`, `tel:`, `javascript:`, `data:` | External / ignored scheme | Untouched; `http(s)://` and `//` get `class="external"` and `rel="noopener"` |
 | `#anchor` | Same page | Validated against heading IDs |
 | `/abs/path` | Root-relative | Treated as relative to `docs_dir` |
 
@@ -184,7 +186,7 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 
 | Code | Meaning |
 |---|---|
-| `MD2S001` | Broken Markdown link (target `.md` not found) or missing explicit `nav` target |
+| `MD2S001` | Broken Markdown link (target page not found or missing explicit `nav` target) |
 | `MD2S002` | Broken file/asset link |
 | `MD2S003` | Ambiguous wikilink (resolved to nearest) |
 | `MD2S004` | Unresolved wikilink |
@@ -195,6 +197,7 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 | `MD2S009` | Bad front matter or invalid UTF-8 bytes |
 | `MD2S010` | `remote`/`auto` mode without `remote_repo_url` |
 | `MD2S011` | Cross-filesystem `relative` repo-file fallback when `--out` cannot reach `repo_root` |
+| `MD2S012` | Ambiguous clean link (both `file.md` and `file/index.md` exist) |
 
 ## Works offline, from `file://`
 

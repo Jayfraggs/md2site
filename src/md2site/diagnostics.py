@@ -19,6 +19,7 @@ MD2S008 = "MD2S008"  # output path / slug collision
 MD2S009 = "MD2S009"  # bad front matter
 MD2S010 = "MD2S010"  # remote/auto mode without remote_repo_url
 MD2S011 = "MD2S011"  # cross-filesystem relative repo_file fallback
+MD2S012 = "MD2S012"  # ambiguous clean link (both P.md and P/index.md exist)
 
 CODE_DESCRIPTIONS: dict[str, str] = {
     MD2S001: "broken Markdown link (target .md not found)",
@@ -32,6 +33,7 @@ CODE_DESCRIPTIONS: dict[str, str] = {
     MD2S009: "bad front matter",
     MD2S010: "remote/auto mode without remote_repo_url",
     MD2S011: "relative source_link_mode fell back across filesystems",
+    MD2S012: "ambiguous clean link (both file and directory index exist)",
 }
 
 

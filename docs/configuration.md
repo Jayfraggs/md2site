@@ -16,6 +16,7 @@ order: 3
   "output_dir": "_site",
   "repo_root": "auto",
   "exclude": [],
+  "link_style": "auto",
   "source_link_mode": "relative",
   "remote_repo_url": "",
   "remote_branch": "main",
@@ -45,6 +46,7 @@ order: 3
 
 - `repo_root`: `"auto"` walks upward from the config directory to the nearest ancestor containing `.git` (falling back to the config directory).
 - `exclude`: Glob patterns matched against POSIX paths relative to `docs_dir` (e.g. `["prompts/**", "*.tmp.md"]`). Dot-directories, `.git`, `node_modules`, `.venv`, `__pycache__`, and `output_dir` are always excluded.
+- `link_style`: `"auto"` (default) resolves extensionless links (`/guide/quick-start`), `.html`/`.htm` links (`/guide/tooling.html`), dotted filenames (`/api/v1.2`), and trailing-`/` directory links (`/guide/`) in addition to explicit `.md` files. Set to `"strict"` to enforce v0.2 explicit `.md` and directory-`/` resolution only.
 - `source_link_mode`: One of `relative`, `editor`, `remote`, or `auto`. See [Link Resolution](./link-resolution.md#source-file-link-modes).
 - `autolink_code_paths`: When `true`, inline code spans like `` `src/server.py:42` `` automatically link if the file exists under `repo_root`.
 - `max_highlight_bytes`: Maximum UTF-8 byte size for an individual fenced code block to receive Pygments highlighting (default `262144`, i.e. 256 KiB; `0` disables the limit). Oversized fences fall back to escaped `<pre><code>` blocks.

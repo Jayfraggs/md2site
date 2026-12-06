@@ -25,6 +25,7 @@ from md2site.diagnostics import (
     MD2S008,
     MD2S010,
     MD2S011,
+    MD2S012,
     Collector,
     suggest_match,
 )
@@ -38,12 +39,21 @@ from md2site.wikilinks import (
     resolve_wikilink_page,
 )
 
-Kind = Literal["external", "mailto_tel", "anchor", "absolute", "relative", "empty"]
+Kind = Literal[
+    "external",
+    "mailto_tel",
+    "anchor",
+    "absolute",
+    "relative",
+    "empty",
+    "scheme_ignored",
+]
 
 _FRAG_LINE_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
 _COLON_LINE_RE = re.compile(r":(\d+)(?:-(\d+))?$")
 _WINDOWS_DRIVE_RE = re.compile(r"^([A-Za-z]:)/(.*)$")
 _INDEX_CANDIDATES = ("index.md", "index.markdown", "README.md", "README.markdown")
+_INDEX_PRECEDENCE = {name: idx for idx, name in enumerate(_INDEX_CANDIDATES)}
 _MD_EXTENSIONS = frozenset({".md", ".markdown"})
 
 
@@ -60,6 +70,8 @@ class Resolution:
     escapes_repo: bool = False
     broken_code: str | None = None
     query: str | None = None
+    ambiguous_dir_page: Page | None = None
+    broken_message: str | None = None
 
 
 def classify(href: str) -> Kind:
@@ -69,11 +81,15 @@ def classify(href: str) -> Kind:
         return "empty"
     if stripped.startswith("#"):
         return "anchor"
+    if stripped.startswith("//"):
+        return "external"
     lower = stripped.lower()
     if lower.startswith(("http://", "https://")):
         return "external"
     if lower.startswith(("mailto:", "tel:")):
         return "mailto_tel"
+    if lower.startswith(("javascript:", "data:")):
+        return "scheme_ignored"
     if stripped.startswith("/"):
         return "absolute"
     return "relative"
@@ -140,6 +156,128 @@ def _rel_posix(path: Path, root: Path) -> PurePosixPath:
     return PurePosixPath(".") if rel == "." else PurePosixPath(rel)
 
 
+@dataclass(frozen=True)
+class CleanLinkTables:
+    """Precomputed O(1) string-keyed lookup tables for strict and clean link resolution."""
+
+    pages_by_str: dict[str, Page]
+    pages_lower: dict[str, Page]
+    by_out_path: dict[str, Page]
+    by_out_path_lower: dict[str, Page]
+    dir_index_map: dict[str, Page]
+    dir_index_lower: dict[str, Page]
+    by_clean_file: dict[str, Page]
+    by_clean_file_lower: dict[str, Page]
+    docs_non_md_set: frozenset[str]
+    docs_non_md_lower: dict[str, str]
+    docs_dirs: frozenset[str]
+    docs_dirs_lower: dict[str, str]
+    has_scan_sets: bool = False
+
+
+def build_clean_tables(
+    pages_by_rel: Mapping[PurePosixPath, Page],
+    docs_non_md_files: Sequence[PurePosixPath] = (),
+    docs_dirs: frozenset[PurePosixPath] | set[PurePosixPath] = frozenset(),
+    *,
+    has_scan_sets: bool = False,
+) -> CleanLinkTables:
+    """Build deterministic precomputed lookup tables once per build/index."""
+    pages_by_str: dict[str, Page] = {}
+    pages_lower: dict[str, Page] = {}
+    by_out_path: dict[str, Page] = {}
+    by_out_path_lower: dict[str, Page] = {}
+    dir_index_map: dict[str, Page] = {}
+    dir_index_rank: dict[str, int] = {}
+    dir_index_lower: dict[str, Page] = {}
+    by_clean_file: dict[str, Page] = {}
+    clean_file_rank: dict[str, int] = {}
+    by_clean_file_lower: dict[str, Page] = {}
+    known_dirs: set[str] = {d.as_posix() for d in docs_dirs}
+
+    for rel, page in sorted(pages_by_rel.items(), key=lambda kv: kv[0].as_posix()):
+        rel_str = rel.as_posix()
+        pages_by_str[rel_str] = page
+        pages_lower.setdefault(rel_str.lower(), page)
+
+        out_str = page.out_rel.as_posix()
+        by_out_path.setdefault(out_str, page)
+        by_out_path_lower.setdefault(out_str.lower(), page)
+
+        clean_str = rel.with_suffix("").as_posix()
+        ext_rank = 0 if rel.suffix.lower() == ".md" else 1
+        prev_rank = clean_file_rank.get(clean_str)
+        if prev_rank is None or ext_rank < prev_rank:
+            clean_file_rank[clean_str] = ext_rank
+            by_clean_file[clean_str] = page
+        by_clean_file_lower.setdefault(clean_str.lower(), page)
+
+        idx_rank = _INDEX_PRECEDENCE.get(rel.name)
+        if idx_rank is not None:
+            parent_str = rel.parent.as_posix()
+            prev_dir_rank = dir_index_rank.get(parent_str)
+            if prev_dir_rank is None or idx_rank < prev_dir_rank:
+                dir_index_rank[parent_str] = idx_rank
+                dir_index_map[parent_str] = page
+
+        curr_dir = rel.parent
+        while curr_dir != PurePosixPath("."):
+            known_dirs.add(curr_dir.as_posix())
+            curr_dir = curr_dir.parent
+
+    for dir_str, idx_page in sorted(dir_index_map.items()):
+        dir_index_lower.setdefault(dir_str.lower(), idx_page)
+
+    non_md_list = sorted(p.as_posix() for p in docs_non_md_files)
+    non_md_set = frozenset(non_md_list)
+    non_md_lower: dict[str, str] = {}
+    for asset_rel in docs_non_md_files:
+        asset_str = asset_rel.as_posix()
+        non_md_lower.setdefault(asset_str.lower(), asset_str)
+        curr_dir = asset_rel.parent
+        while curr_dir != PurePosixPath("."):
+            known_dirs.add(curr_dir.as_posix())
+            curr_dir = curr_dir.parent
+    # Ensure deterministic lexicographical first-wins on case collisions
+    non_md_lower_sorted: dict[str, str] = {}
+    for asset_str in non_md_list:
+        non_md_lower_sorted.setdefault(asset_str.lower(), asset_str)
+
+    frozen_dirs = frozenset(known_dirs)
+    dirs_lower: dict[str, str] = {}
+    for d in sorted(frozen_dirs):
+        dirs_lower.setdefault(d.lower(), d)
+
+    return CleanLinkTables(
+        pages_by_str=pages_by_str,
+        pages_lower=pages_lower,
+        by_out_path=by_out_path,
+        by_out_path_lower=by_out_path_lower,
+        dir_index_map=dir_index_map,
+        dir_index_lower=dir_index_lower,
+        by_clean_file=by_clean_file,
+        by_clean_file_lower=by_clean_file_lower,
+        docs_non_md_set=non_md_set,
+        docs_non_md_lower=non_md_lower_sorted,
+        docs_dirs=frozen_dirs,
+        docs_dirs_lower=dirs_lower,
+        has_scan_sets=has_scan_sets,
+    )
+
+
+def _is_broken_page_like_str(doc_rel_str: str, ends_with_slash: bool, *, link_style: str) -> bool:
+    _, suffix = posixpath.splitext(doc_rel_str)
+    suffix_lower = suffix.lower()
+    if suffix_lower in _MD_EXTENSIONS or ends_with_slash or suffix_lower == "":
+        return True
+    if link_style == "auto":
+        if suffix_lower in (".html", ".htm"):
+            return True
+        if len(suffix_lower) > 1 and suffix_lower[1:].isdigit():
+            return True
+    return False
+
+
 def resolve_relative(
     page: Page,
     href: str,
@@ -150,8 +288,10 @@ def resolve_relative(
     exists: Callable[[Path], bool],
     is_dir: Callable[[Path], bool] | None = None,
     case_lookup: Callable[[Path], Path | None] | None = None,
+    link_style: str = "auto",
+    tables: CleanLinkTables | None = None,
 ) -> Resolution:
-    """Resolve a relative or docs-root-absolute target purely via injected predicates."""
+    """Resolve a relative or docs-root-absolute target via precomputed tables / predicates."""
     stripped = href.strip()
     path_part, raw_query, raw_frag, frag_line_spec, colon_line_spec = (
         _extract_path_fragment_and_lines(stripped)
@@ -164,9 +304,425 @@ def resolve_relative(
     if is_root_abs:
         decoded = decoded.lstrip("/")
 
+    if tables is None:
+        tables = build_clean_tables(pages_by_rel)
+
+    if is_root_abs:
+        doc_rel_str = "." if not decoded else posixpath.normpath(decoded)
+    else:
+        page_dir = page.rel.parent
+        if page_dir == PurePosixPath("."):
+            doc_rel_str = "." if decoded in ("", ".") else posixpath.normpath(decoded)
+        else:
+            joined = (
+                f"{page_dir.as_posix()}/{decoded}"
+                if decoded not in ("", ".")
+                else page_dir.as_posix()
+            )
+            doc_rel_str = posixpath.normpath(joined)
+
+    escapes_docs = (
+        doc_rel_str == ".."
+        or doc_rel_str.startswith(("../", "/"))
+        or bool(_WINDOWS_DRIVE_RE.match(doc_rel_str))
+    )
+
+    if not escapes_docs:
+        _docs_norm_cache: Path | None = None
+
+        def _docs_norm() -> Path:
+            nonlocal _docs_norm_cache
+            if _docs_norm_cache is None:
+                _docs_norm_cache = _norm_path(docs_dir)
+            return _docs_norm_cache
+
+        def _target_abs() -> Path:
+            dn = _docs_norm()
+            return dn if doc_rel_str == "." else dn / doc_rel_str
+
+        def _exact_doc_asset() -> bool:
+            if ends_with_slash:
+                return False
+            if tables.has_scan_sets:
+                return doc_rel_str in tables.docs_non_md_set
+            t_abs = _target_abs()
+            target_is_dir = is_dir is not None and is_dir(t_abs)
+            return not target_is_dir and exists(t_abs)
+
+        def _is_known_doc_dir() -> bool:
+            if doc_rel_str in tables.dir_index_map or doc_rel_str in tables.docs_dirs:
+                return True
+            if tables.has_scan_sets:
+                return False
+            return is_dir is not None and is_dir(_target_abs())
+
+        if link_style == "strict":
+            # 1. Exact page match
+            if doc_rel_str != "." and doc_rel_str in tables.pages_by_str:
+                matched_page = tables.pages_by_str[doc_rel_str]
+                return Resolution(
+                    kind="page",
+                    target=matched_page.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=matched_page,
+                    query=raw_query,
+                )
+
+            # 2. Directory index match (e.g. "dir/", "dir", "./", "/")
+            _, suffix = posixpath.splitext(doc_rel_str)
+            check_as_dir = (
+                ends_with_slash or doc_rel_str == "." or suffix == "" or _is_known_doc_dir()
+            )
+            if check_as_dir:
+                matched_dir = tables.dir_index_map.get(doc_rel_str)
+                if matched_dir is not None:
+                    return Resolution(
+                        kind="page",
+                        target=matched_dir.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=matched_dir,
+                        query=raw_query,
+                    )
+                ci_dir = tables.dir_index_lower.get(doc_rel_str.lower())
+                if ci_dir is not None:
+                    return Resolution(
+                        kind="page",
+                        target=ci_dir.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=ci_dir,
+                        case_mismatch_of=ci_dir.rel.as_posix(),
+                        query=raw_query,
+                    )
+                if ends_with_slash or _is_known_doc_dir():
+                    return Resolution(
+                        kind="broken",
+                        target=_target_abs(),
+                        fragment=raw_frag,
+                        line_spec=None,
+                        broken_code=MD2S001,
+                        query=raw_query,
+                    )
+
+            # 3. Case-insensitive fallback for pages
+            if doc_rel_str != ".":
+                ci_page = tables.pages_lower.get(doc_rel_str.lower())
+                if ci_page is not None:
+                    return Resolution(
+                        kind="page",
+                        target=ci_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=ci_page,
+                        case_mismatch_of=ci_page.rel.as_posix(),
+                        query=raw_query,
+                    )
+
+            # 4. Non-Markdown doc asset (exact first, then case-insensitive fallback)
+            if doc_rel_str != "." and _exact_doc_asset():
+                t_abs = _target_abs()
+                mismatch_rel: str | None = None
+                if not tables.has_scan_sets and case_lookup is not None:
+                    actual = case_lookup(t_abs)
+                    if (
+                        actual is not None
+                        and _rel_posix(actual, _docs_norm()).as_posix() != doc_rel_str
+                    ):
+                        mismatch_rel = _rel_posix(actual, _docs_norm()).as_posix()
+                        t_abs = actual
+                return Resolution(
+                    kind="doc_asset",
+                    target=t_abs,
+                    fragment=raw_frag,
+                    line_spec=colon_line_spec or frag_line_spec,
+                    case_mismatch_of=mismatch_rel,
+                    query=raw_query,
+                )
+
+            if doc_rel_str != ".":
+                if tables.has_scan_sets:
+                    actual_asset = tables.docs_non_md_lower.get(doc_rel_str.lower())
+                    if actual_asset is not None:
+                        return Resolution(
+                            kind="doc_asset",
+                            target=_docs_norm() / actual_asset,
+                            fragment=raw_frag,
+                            line_spec=colon_line_spec or frag_line_spec,
+                            case_mismatch_of=actual_asset,
+                            query=raw_query,
+                        )
+                elif case_lookup is not None:
+                    actual = case_lookup(_target_abs())
+                    if actual is not None and (is_dir is None or not is_dir(actual)):
+                        actual_rel = _rel_posix(actual, _docs_norm()).as_posix()
+                        return Resolution(
+                            kind="doc_asset",
+                            target=actual,
+                            fragment=raw_frag,
+                            line_spec=colon_line_spec or frag_line_spec,
+                            case_mismatch_of=actual_rel,
+                            query=raw_query,
+                        )
+
+            is_md_like = _is_broken_page_like_str(doc_rel_str, ends_with_slash, link_style="strict")
+            return Resolution(
+                kind="broken",
+                target=_target_abs(),
+                fragment=raw_frag,
+                line_spec=colon_line_spec or frag_line_spec,
+                broken_code=MD2S001 if is_md_like else MD2S002,
+                query=raw_query,
+            )
+
+        # link_style == "auto"
+        if doc_rel_str == ".":
+            root_idx = tables.dir_index_map.get(".")
+            if root_idx is not None:
+                return Resolution(
+                    kind="page",
+                    target=root_idx.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=root_idx,
+                    query=raw_query,
+                )
+            ci_root_idx = tables.dir_index_lower.get(".")
+            if ci_root_idx is not None:
+                return Resolution(
+                    kind="page",
+                    target=ci_root_idx.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=ci_root_idx,
+                    case_mismatch_of=ci_root_idx.rel.as_posix(),
+                    query=raw_query,
+                )
+            return Resolution(
+                kind="broken",
+                target=_docs_norm(),
+                fragment=raw_frag,
+                line_spec=None,
+                broken_code=MD2S001,
+                query=raw_query,
+                broken_message=f"directory has no index page: {href}",
+            )
+
+        # Step 1: Exact file exists (page or non-Markdown asset such as LICENSE)
+        _, suffix = posixpath.splitext(doc_rel_str)
+        suffix_lower = suffix.lower()
+        if not ends_with_slash:
+            matched_page = tables.pages_by_str.get(doc_rel_str)
+            if matched_page is not None:
+                return Resolution(
+                    kind="page",
+                    target=matched_page.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=matched_page,
+                    query=raw_query,
+                )
+            if suffix_lower in _MD_EXTENSIONS:
+                ci_page = tables.pages_lower.get(doc_rel_str.lower())
+                if ci_page is not None:
+                    return Resolution(
+                        kind="page",
+                        target=ci_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=ci_page,
+                        case_mismatch_of=ci_page.rel.as_posix(),
+                        query=raw_query,
+                    )
+            if _exact_doc_asset():
+                t_abs = _target_abs()
+                mismatch_rel = None
+                if not tables.has_scan_sets and case_lookup is not None:
+                    actual = case_lookup(t_abs)
+                    if (
+                        actual is not None
+                        and _rel_posix(actual, _docs_norm()).as_posix() != doc_rel_str
+                    ):
+                        mismatch_rel = _rel_posix(actual, _docs_norm()).as_posix()
+                        t_abs = actual
+                return Resolution(
+                    kind="doc_asset",
+                    target=t_abs,
+                    fragment=raw_frag,
+                    line_spec=colon_line_spec or frag_line_spec,
+                    case_mismatch_of=mismatch_rel,
+                    query=raw_query,
+                )
+
+        # Step 2: Ends with .html / .htm -> lookup by output path
+        if not ends_with_slash and suffix_lower in (".html", ".htm"):
+            out_lookup = f"{doc_rel_str[:-4]}.html" if suffix_lower == ".htm" else doc_rel_str
+            matched_out = tables.by_out_path.get(out_lookup)
+            if matched_out is not None:
+                return Resolution(
+                    kind="page",
+                    target=matched_out.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=matched_out,
+                    query=raw_query,
+                )
+            ci_out = tables.by_out_path_lower.get(out_lookup.lower())
+            if ci_out is not None:
+                return Resolution(
+                    kind="page",
+                    target=ci_out.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=ci_out,
+                    case_mismatch_of=ci_out.rel.as_posix(),
+                    query=raw_query,
+                )
+            return Resolution(
+                kind="broken",
+                target=_target_abs(),
+                fragment=raw_frag,
+                line_spec=None,
+                broken_code=MD2S001,
+                query=raw_query,
+            )
+
+        # Step 3: Explicit trailing slash -> directory index only
+        if ends_with_slash:
+            matched_dir = tables.dir_index_map.get(doc_rel_str)
+            if matched_dir is not None:
+                return Resolution(
+                    kind="page",
+                    target=matched_dir.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=matched_dir,
+                    query=raw_query,
+                )
+            ci_dir = tables.dir_index_lower.get(doc_rel_str.lower())
+            if ci_dir is not None:
+                return Resolution(
+                    kind="page",
+                    target=ci_dir.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=ci_dir,
+                    case_mismatch_of=ci_dir.rel.as_posix(),
+                    query=raw_query,
+                )
+            return Resolution(
+                kind="broken",
+                target=_target_abs(),
+                fragment=raw_frag,
+                line_spec=None,
+                broken_code=MD2S001,
+                query=raw_query,
+                broken_message=f"directory has no index page: {href}",
+            )
+
+        # Step 4: Extensionless probe (including dotted segments like v1.2)
+        clean_match = tables.by_clean_file.get(doc_rel_str)
+        if clean_match is not None:
+            ambig_dir = tables.dir_index_map.get(doc_rel_str)
+            return Resolution(
+                kind="page",
+                target=clean_match.src,
+                fragment=raw_frag,
+                line_spec=None,
+                page=clean_match,
+                query=raw_query,
+                ambiguous_dir_page=ambig_dir,
+            )
+        doc_rel_lower = doc_rel_str.lower()
+        ci_clean = tables.by_clean_file_lower.get(doc_rel_lower)
+        if ci_clean is not None:
+            ambig_dir = tables.dir_index_map.get(ci_clean.rel.with_suffix("").as_posix())
+            if ambig_dir is None:
+                ambig_dir = tables.dir_index_lower.get(doc_rel_lower)
+            return Resolution(
+                kind="page",
+                target=ci_clean.src,
+                fragment=raw_frag,
+                line_spec=None,
+                page=ci_clean,
+                case_mismatch_of=ci_clean.rel.as_posix(),
+                query=raw_query,
+                ambiguous_dir_page=ambig_dir,
+            )
+
+        matched_dir = tables.dir_index_map.get(doc_rel_str)
+        if matched_dir is not None:
+            return Resolution(
+                kind="page",
+                target=matched_dir.src,
+                fragment=raw_frag,
+                line_spec=None,
+                page=matched_dir,
+                query=raw_query,
+            )
+        ci_dir = tables.dir_index_lower.get(doc_rel_lower)
+        if ci_dir is not None:
+            return Resolution(
+                kind="page",
+                target=ci_dir.src,
+                fragment=raw_frag,
+                line_spec=None,
+                page=ci_dir,
+                case_mismatch_of=ci_dir.rel.as_posix(),
+                query=raw_query,
+            )
+
+        if _is_known_doc_dir() or doc_rel_lower in tables.docs_dirs_lower:
+            return Resolution(
+                kind="broken",
+                target=_target_abs(),
+                fragment=raw_frag,
+                line_spec=None,
+                broken_code=MD2S001,
+                query=raw_query,
+                broken_message=f"directory has no index page: {href}",
+            )
+
+        # Case-insensitive doc asset fallback
+        if tables.has_scan_sets:
+            actual_asset = tables.docs_non_md_lower.get(doc_rel_lower)
+            if actual_asset is not None:
+                return Resolution(
+                    kind="doc_asset",
+                    target=_docs_norm() / actual_asset,
+                    fragment=raw_frag,
+                    line_spec=colon_line_spec or frag_line_spec,
+                    case_mismatch_of=actual_asset,
+                    query=raw_query,
+                )
+        elif case_lookup is not None:
+            actual = case_lookup(_target_abs())
+            if actual is not None and (is_dir is None or not is_dir(actual)):
+                actual_rel = _rel_posix(actual, _docs_norm()).as_posix()
+                return Resolution(
+                    kind="doc_asset",
+                    target=actual,
+                    fragment=raw_frag,
+                    line_spec=colon_line_spec or frag_line_spec,
+                    case_mismatch_of=actual_rel,
+                    query=raw_query,
+                )
+
+        # Step 5: Otherwise broken
+        is_md_like = _is_broken_page_like_str(doc_rel_str, ends_with_slash, link_style="auto")
+        return Resolution(
+            kind="broken",
+            target=_target_abs(),
+            fragment=raw_frag,
+            line_spec=colon_line_spec or frag_line_spec,
+            broken_code=MD2S001 if is_md_like else MD2S002,
+            query=raw_query,
+        )
+
+    # Target escapes docs_dir (or uses absolute path / Windows drive): resolve against repo_root
     docs_norm = _norm_path(docs_dir)
     repo_norm = _norm_path(repo_root)
-
     if is_root_abs:
         base_dir = docs_norm
     else:
@@ -188,124 +744,6 @@ def resolve_relative(
             line_spec=colon_line_spec or frag_line_spec,
             escapes_repo=True,
             broken_code=MD2S007,
-            query=raw_query,
-        )
-
-    pages_lower: dict[str, Page] = {k.as_posix().lower(): v for k, v in pages_by_rel.items()}
-
-    if _is_within(target_abs, docs_norm):
-        doc_rel = _rel_posix(target_abs, docs_norm)
-
-        # 1. Exact page match
-        if doc_rel != PurePosixPath(".") and doc_rel in pages_by_rel:
-            matched_page = pages_by_rel[doc_rel]
-            return Resolution(
-                kind="page",
-                target=matched_page.src,
-                fragment=raw_frag,
-                line_spec=None,
-                page=matched_page,
-                query=raw_query,
-            )
-
-        # 2. Directory index match (e.g. "dir/", "dir", "./", "/")
-        dir_prefix = "" if doc_rel == PurePosixPath(".") else doc_rel.as_posix()
-        check_as_dir = (
-            ends_with_slash
-            or doc_rel == PurePosixPath(".")
-            or doc_rel.suffix == ""
-            or (is_dir is not None and is_dir(target_abs))
-        )
-        if check_as_dir:
-            for idx_name in _INDEX_CANDIDATES:
-                cand_str = idx_name if not dir_prefix else f"{dir_prefix}/{idx_name}"
-                cand_rel = PurePosixPath(cand_str)
-                if cand_rel in pages_by_rel:
-                    matched_page = pages_by_rel[cand_rel]
-                    return Resolution(
-                        kind="page",
-                        target=matched_page.src,
-                        fragment=raw_frag,
-                        line_spec=None,
-                        page=matched_page,
-                        query=raw_query,
-                    )
-                ci_page = pages_lower.get(cand_str.lower())
-                if ci_page is not None:
-                    return Resolution(
-                        kind="page",
-                        target=ci_page.src,
-                        fragment=raw_frag,
-                        line_spec=None,
-                        page=ci_page,
-                        case_mismatch_of=ci_page.rel.as_posix(),
-                        query=raw_query,
-                    )
-            if ends_with_slash or (is_dir is not None and is_dir(target_abs)):
-                return Resolution(
-                    kind="broken",
-                    target=target_abs,
-                    fragment=raw_frag,
-                    line_spec=None,
-                    broken_code=MD2S001,
-                    query=raw_query,
-                )
-
-        # 3. Case-insensitive fallback for pages (runs before filesystem asset check
-        # so case-insensitive macOS/Windows filesystems don't treat Setup.md as doc_asset)
-        if doc_rel != PurePosixPath("."):
-            ci_page = pages_lower.get(doc_rel.as_posix().lower())
-            if ci_page is not None:
-                return Resolution(
-                    kind="page",
-                    target=ci_page.src,
-                    fragment=raw_frag,
-                    line_spec=None,
-                    page=ci_page,
-                    case_mismatch_of=ci_page.rel.as_posix(),
-                    query=raw_query,
-                )
-
-        # 4. Non-Markdown doc asset (exact case check first, then case-insensitive fallback)
-        target_is_dir = is_dir is not None and is_dir(target_abs)
-        if doc_rel != PurePosixPath(".") and not target_is_dir and exists(target_abs):
-            mismatch_rel: str | None = None
-            if case_lookup is not None:
-                actual = case_lookup(target_abs)
-                if actual is not None and _rel_posix(actual, docs_norm) != doc_rel:
-                    mismatch_rel = _rel_posix(actual, docs_norm).as_posix()
-                    target_abs = actual
-            return Resolution(
-                kind="doc_asset",
-                target=target_abs,
-                fragment=raw_frag,
-                line_spec=colon_line_spec or frag_line_spec,
-                case_mismatch_of=mismatch_rel,
-                query=raw_query,
-            )
-
-        if doc_rel != PurePosixPath(".") and case_lookup is not None:
-            actual = case_lookup(target_abs)
-            if actual is not None and (is_dir is None or not is_dir(actual)):
-                actual_rel = _rel_posix(actual, docs_norm).as_posix()
-                return Resolution(
-                    kind="doc_asset",
-                    target=actual,
-                    fragment=raw_frag,
-                    line_spec=colon_line_spec or frag_line_spec,
-                    case_mismatch_of=actual_rel,
-                    query=raw_query,
-                )
-
-        is_md_like = (
-            doc_rel.suffix.lower() in _MD_EXTENSIONS or ends_with_slash or doc_rel.suffix == ""
-        )
-        return Resolution(
-            kind="broken",
-            target=target_abs,
-            fragment=raw_frag,
-            line_spec=colon_line_spec or frag_line_spec,
-            broken_code=MD2S001 if is_md_like else MD2S002,
             query=raw_query,
         )
 
@@ -481,6 +919,7 @@ class SiteIndex:
     wikilinks: WikilinkIndex
     docs_non_md_files: list[PurePosixPath]
     dir_cache: dict[Path, dict[str, tuple[str, bool]]]
+    clean_tables: CleanLinkTables
 
     def list_dir(self, directory: Path) -> dict[str, tuple[str, bool]]:
         """Return cached ``{name_lower: (actual_name, is_dir)}`` for ``directory``."""
@@ -537,9 +976,13 @@ class SiteIndex:
         return curr
 
 
-def _scan_docs_non_md_files(docs_dir: Path, output_dir: Path) -> list[PurePosixPath]:
-    """List non-Markdown files under ``docs_dir`` (skipping output_dir and dot-dirs)."""
-    result: list[PurePosixPath] = []
+def _scan_docs_non_md_and_dirs(
+    docs_dir: Path,
+    output_dir: Path,
+) -> tuple[list[PurePosixPath], set[PurePosixPath]]:
+    """List non-Markdown files and subdirectories under ``docs_dir`` in one pass."""
+    files_result: list[PurePosixPath] = []
+    dirs_result: set[PurePosixPath] = set()
     docs_norm = docs_dir.resolve()
     out_norm = output_dir.resolve()
 
@@ -559,15 +1002,24 @@ def _scan_docs_non_md_files(docs_dir: Path, output_dir: Path) -> list[PurePosixP
             if entry.is_dir(follow_symlinks=False):
                 if name in (".git", "node_modules", ".venv", "__pycache__") or name.startswith("."):
                     continue
+                if entry_path.resolve() == out_norm:
+                    continue
+                dirs_result.add(entry_rel)
                 _walk(entry_path, entry_rel)
             elif entry.is_file(follow_symlinks=True):
                 if Path(name).suffix.lower() in _MD_EXTENSIONS:
                     continue
-                result.append(entry_rel)
+                files_result.append(entry_rel)
 
     if docs_norm.is_dir():
         _walk(docs_norm, None)
-    return sorted(result, key=lambda p: p.as_posix())
+    return sorted(files_result, key=lambda p: p.as_posix()), dirs_result
+
+
+def _scan_docs_non_md_files(docs_dir: Path, output_dir: Path) -> list[PurePosixPath]:
+    """List non-Markdown files under ``docs_dir`` (skipping output_dir and dot-dirs)."""
+    files, _dirs = _scan_docs_non_md_and_dirs(docs_dir, output_dir)
+    return files
 
 
 def build_index(site: Site) -> SiteIndex:
@@ -587,7 +1039,13 @@ def build_index(site: Site) -> SiteIndex:
         heading_text_map[page.rel] = text_map
 
     site.by_rel = pages_by_rel
-    docs_non_md = _scan_docs_non_md_files(docs_dir, site.config.output_dir)
+    docs_non_md, docs_dirs = _scan_docs_non_md_and_dirs(docs_dir, site.config.output_dir)
+    clean_tables = build_clean_tables(
+        pages_by_rel,
+        docs_non_md,
+        docs_dirs,
+        has_scan_sets=True,
+    )
 
     return SiteIndex(
         docs_dir=docs_dir,
@@ -598,6 +1056,7 @@ def build_index(site: Site) -> SiteIndex:
         wikilinks=build_wikilink_index(site.pages),
         docs_non_md_files=docs_non_md,
         dir_cache={},
+        clean_tables=clean_tables,
     )
 
 
@@ -829,6 +1288,7 @@ def resolve_site(site: Site) -> None:
     asset_map: dict[PurePosixPath, Path] = {a.dest_rel: a.src for a in site.assets}
     emitted_md2s010 = any(d.code == MD2S010 for d in site.diagnostics)
     emitted_md2s011 = any(d.code == MD2S011 for d in site.diagnostics)
+    seen_md2s012: set[tuple[str, str]] = set()
     config: Config = site.config
 
     def _emit_md2s010_once(file_rel: str, line: int | None) -> None:
@@ -1075,31 +1535,32 @@ def resolve_site(site: Site) -> None:
                     if kind == "external":
                         _add_token_attr_word(child, "class", "external")
                         _add_token_attr_word(child, "rel", "noopener")
-                    elif kind in ("mailto_tel", "empty") or href.strip().lower().startswith(
-                        "data:"
-                    ):
+                    elif kind in ("mailto_tel", "empty", "scheme_ignored"):
                         pass
                     elif kind == "anchor":
                         raw_frag = href.strip()[1:]
-                        resolved_id, valid = _resolve_heading_fragment(
-                            page, raw_frag, index, is_wikilink=False
-                        )
-                        if valid and resolved_id is not None:
-                            child.attrSet("href", f"#{quote(resolved_id, safe='')}")
+                        if not raw_frag:
+                            child.attrSet("href", "#")
                         else:
-                            _add_token_attr_word(child, "class", "broken-link")
-                            child.attrSet("data-broken", "true")
-                            collector.add(
-                                code=MD2S005,
-                                file=page_file,
-                                line=line,
-                                message=f"Heading anchor not found: #{raw_frag}",
-                                target=f"#{raw_frag}",
-                                suggestion=suggest_match(
-                                    unquote(raw_frag),
-                                    sorted(index.heading_ids.get(page.rel, set())),
-                                ),
+                            resolved_id, valid = _resolve_heading_fragment(
+                                page, raw_frag, index, is_wikilink=False
                             )
+                            if valid and resolved_id is not None:
+                                child.attrSet("href", f"#{quote(resolved_id, safe='')}")
+                            else:
+                                _add_token_attr_word(child, "class", "broken-link")
+                                child.attrSet("data-broken", "true")
+                                collector.add(
+                                    code=MD2S005,
+                                    file=page_file,
+                                    line=line,
+                                    message=f"Heading anchor not found: #{raw_frag}",
+                                    target=f"#{raw_frag}",
+                                    suggestion=suggest_match(
+                                        unquote(raw_frag),
+                                        sorted(index.heading_ids.get(page.rel, set())),
+                                    ),
+                                )
                     else:
                         res = resolve_relative(
                             page,
@@ -1110,6 +1571,8 @@ def resolve_site(site: Site) -> None:
                             exists=index.exists,
                             is_dir=index.is_dir,
                             case_lookup=index.case_lookup,
+                            link_style=config.link_style,
+                            tables=index.clean_tables,
                         )
                         if res.case_mismatch_of is not None:
                             collector.add(
@@ -1122,6 +1585,23 @@ def resolve_site(site: Site) -> None:
                                 target=href,
                                 suggestion=res.case_mismatch_of,
                             )
+                        if res.ambiguous_dir_page is not None and res.page is not None:
+                            ambig_key = (page_file, res.page.rel.as_posix())
+                            if ambig_key not in seen_md2s012:
+                                seen_md2s012.add(ambig_key)
+                                collector.add(
+                                    code=MD2S012,
+                                    file=page_file,
+                                    line=line,
+                                    message=(
+                                        f"Ambiguous clean link '{href}'; "
+                                        f"resolved to {res.page.rel.as_posix()} "
+                                        "(directory index "
+                                        f"'{res.ambiguous_dir_page.rel.as_posix()}' also exists)"
+                                    ),
+                                    target=href,
+                                    suggestion=res.page.rel.as_posix(),
+                                )
                         if res.kind == "page" and res.page is not None:
                             url = rel_url(page.out_rel, res.page.out_rel)
                             if res.query:
@@ -1173,18 +1653,23 @@ def resolve_site(site: Site) -> None:
                         else:
                             code = res.broken_code or MD2S002
                             raw_sug_target = href.split("#", 1)[0].split("?", 1)[0]
+                            sug_query = (
+                                raw_sug_target.lstrip("/")
+                                if raw_sug_target.startswith("/")
+                                else raw_sug_target
+                            )
                             if code == MD2S007:
                                 msg = f"Link target escapes repo_root: {href}"
                                 sug = None
                             elif code == MD2S001:
-                                msg = f"Link target not found: {href}"
+                                msg = res.broken_message or f"Link target not found: {href}"
                                 sug = suggest_match(
-                                    raw_sug_target, _page_suggestion_candidates(page, index)
+                                    sug_query, _page_suggestion_candidates(page, index)
                                 )
                             else:
                                 msg = f"File or asset not found: {href}"
                                 sug = suggest_match(
-                                    raw_sug_target,
+                                    sug_query,
                                     _asset_suggestion_candidates(page, res.target, index),
                                 )
                             if code != MD2S007:
@@ -1290,11 +1775,7 @@ def resolve_site(site: Site) -> None:
                     kind = classify(src_val)
                     if kind == "external":
                         _add_token_attr_word(child, "class", "external")
-                    elif kind in (
-                        "mailto_tel",
-                        "empty",
-                        "anchor",
-                    ) or src_val.strip().lower().startswith("data:"):
+                    elif kind in ("mailto_tel", "empty", "anchor", "scheme_ignored"):
                         pass
                     else:
                         res = resolve_relative(
@@ -1306,6 +1787,8 @@ def resolve_site(site: Site) -> None:
                             exists=index.exists,
                             is_dir=index.is_dir,
                             case_lookup=index.case_lookup,
+                            link_style="strict",
+                            tables=index.clean_tables,
                         )
                         if res.case_mismatch_of is not None:
                             collector.add(

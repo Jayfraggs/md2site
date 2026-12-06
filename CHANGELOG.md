@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Clean, extensionless, `.html`/`.htm`, dotted-name (e.g. `/api/v1.2`), and trailing-slash directory link resolution controlled by `"link_style": "auto"` (default) vs `"strict"` (v0.2 behavior) in `md2site.config.json`.
+- Diagnostic `MD2S012` warning (emitted once per source page + target) when an extensionless link resolves ambiguously because both `P.md` and `P/index.md` exist (`P.md` takes precedence).
+- Classification of protocol-relative (`//cdn/x`) URLs as external links and `javascript:` / `data:` URIs as ignored non-local schemes, plus top-of-page `#` anchors without false `MD2S005` warnings.
+- Verbatim regression corpora (`vitepress_links`, `mkdocs_syntax`), `tests/implemented_features.txt` feature gate, and pytest manifest runner (`tests/test_fixture_manifests.py`).
+
+### Performance
+
+- Precomputed O(1) string-keyed lookup tables (`CleanLinkTables`) built once per site index (`by_out_path`, `by_clean_file`, `dir_index_map`, and scan file/directory sets), eliminating per-link `pathlib.Path.relative_to()` and filesystem probes for intra-docs links.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

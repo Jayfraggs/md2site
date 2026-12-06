@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 SOURCE_LINK_MODES = frozenset({"relative", "editor", "remote", "auto"})
+LINK_STYLES = frozenset({"auto", "strict"})
 THEME_MODES = frozenset({"system", "light", "dark"})
 
 
@@ -83,6 +84,7 @@ class Config:
     output_dir: Path = field(default_factory=lambda: Path("_site"))
     repo_root: Path = field(default_factory=lambda: Path("."))
     exclude: tuple[str, ...] = ()
+    link_style: str = "auto"
     source_link_mode: str = "relative"
     remote_repo_url: str = ""
     remote_branch: str = "main"
@@ -107,6 +109,7 @@ def default_config_dict() -> dict[str, Any]:
         "output_dir": "_site",
         "repo_root": "auto",
         "exclude": [],
+        "link_style": "auto",
         "source_link_mode": "relative",
         "remote_repo_url": "",
         "remote_branch": "main",
@@ -343,6 +346,13 @@ def load_config(
         raise ConfigError("Invalid type for 'exclude': expected list of strings")
     exclude = tuple(exclude_raw)
 
+    link_style = _require_str(merged, "link_style")
+    if link_style not in LINK_STYLES:
+        allowed = ", ".join(sorted(LINK_STYLES))
+        raise ConfigError(
+            f"Invalid value for 'link_style': {link_style!r} (expected one of: {allowed})"
+        )
+
     source_link_mode = _require_str(merged, "source_link_mode")
     if source_link_mode not in SOURCE_LINK_MODES:
         allowed = ", ".join(sorted(SOURCE_LINK_MODES))
@@ -427,6 +437,7 @@ def load_config(
         output_dir=output_dir,
         repo_root=repo_root,
         exclude=exclude,
+        link_style=link_style,
         source_link_mode=source_link_mode,
         remote_repo_url=remote_repo_url,
         remote_branch=remote_branch,
