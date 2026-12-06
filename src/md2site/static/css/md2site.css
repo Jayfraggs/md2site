@@ -50,6 +50,7 @@ html {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
@@ -171,6 +172,12 @@ body.drawer-open {
 .search-trigger kbd {
   font-size: 0.75rem;
   margin-left: 0.35rem;
+}
+
+@media (max-width: 480px) {
+  .search-trigger kbd {
+    display: none;
+  }
 }
 
 /* Shell grid (mobile-first single column) */

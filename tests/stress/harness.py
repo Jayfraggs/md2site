@@ -6,8 +6,12 @@ import hashlib
 import json
 import math
 import os
-import resource
 import shutil
+
+try:
+    import resource
+except ImportError:  # pragma: no cover - Windows lacks POSIX resource module
+    resource = None  # type: ignore[assignment]
 import subprocess
 import sys
 import tempfile
