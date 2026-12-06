@@ -67,7 +67,9 @@ def _get_status_and_body(
         conn.close()
 
 
-def test_server_200_concurrent_gets_p95(built_server_site: tuple[Path, Path]) -> None:
+def test_server_200_concurrent_gets_p95(
+    built_server_site: tuple[Path, Path], stress_time_factor: float
+) -> None:
     _root, out = built_server_site
     html_rel_paths = sorted(
         "/" + p.relative_to(out).as_posix() for p in out.rglob("*.html") if p.is_file()
@@ -95,7 +97,10 @@ def test_server_200_concurrent_gets_p95(built_server_site: tuple[Path, Path]) ->
 
         latencies.sort()
         p95 = latencies[int(0.95 * len(latencies)) - 1]
-        assert p95 < 2.0, f"200 concurrent GETs p95 latency too high: {p95:.3f}s"
+        limit_s = 2.0 * stress_time_factor
+        assert p95 < limit_s, (
+            f"200 concurrent GETs p95 latency too high: {p95:.3f}s >= {limit_s:.1f}s"
+        )
     finally:
         stop_server(srv, thread)
 
