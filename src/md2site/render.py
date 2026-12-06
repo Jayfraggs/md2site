@@ -167,6 +167,10 @@ class RenderSession:
     tag_index: TagIndex | None = None
     pages_by_rel: dict[PurePosixPath, Page] = field(default_factory=dict)
     repo_root_resolved: Path | None = None
+    default_lang: str = "en"
+    default_dir: str | None = None
+    has_edit_config: bool = False
+    base_ctx_template: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def create(
@@ -196,15 +200,39 @@ class RenderSession:
             if site.config.social_image
             else None
         )
+        default_lang, default_dir = page_lang_and_dir(None, site.config.lang)
+        theme_css = build_theme_style_css(site.config.theme)
+        theme_init_js = Markup(_load_theme_init_js())
+        has_custom_css = _has_custom_css(site)
+        raw_edit = site.config.edit_url.strip()
+        has_edit_config = bool(
+            (raw_edit and raw_edit.lower() != "false") or site.config.remote_repo_url.strip()
+        )
+        base_ctx_template: dict[str, Any] = {
+            "site_title": site.config.site_title,
+            "generator_version": __version__,
+            "nav_windowed": windowed,
+            "theme": site.config.theme,
+            "theme_css": theme_css,
+            "theme_init_js": theme_init_js,
+            "has_custom_css": has_custom_css,
+            "search_enabled": site.config.search.enabled,
+            "search_sharded": search_sharded,
+            "lightbox_enabled": site.config.lightbox,
+            "edit_href": None,
+            "last_updated": None,
+            "tag_chips": [],
+            "backlinks": None,
+        }
 
         session = cls(
             site=site,
             flat_nav=flat_nav,
             flat_index=flat_index,
             trails_map=trails_map,
-            theme_css=build_theme_style_css(site.config.theme),
-            theme_init_js=Markup(_load_theme_init_js()),
-            has_custom_css=_has_custom_css(site),
+            theme_css=theme_css,
+            theme_init_js=theme_init_js,
+            has_custom_css=has_custom_css,
             quoted_out_rels=quoted_out_rels,
             nav_hrefs_by_dir={},
             nav_windowed=windowed,
@@ -215,6 +243,10 @@ class RenderSession:
             tag_index=resolved_tags,
             pages_by_rel=pages_by_rel,
             repo_root_resolved=repo_root_resolved,
+            default_lang=default_lang,
+            default_dir=default_dir,
+            has_edit_config=has_edit_config,
+            base_ctx_template=base_ctx_template,
         )
         if windowed:
             session._init_windowed_tables()
@@ -572,7 +604,11 @@ def _base_context(
         nav_html = None
 
     root_str = root_override if root_override is not None else root_prefix(from_out)
-    page_lang, page_dir = page_lang_and_dir(page_meta, site.config.lang)
+    if session is not None and (page_meta is None or "lang" not in page_meta):
+        page_lang = session.default_lang
+        page_dir = session.default_dir
+    else:
+        page_lang, page_dir = page_lang_and_dir(page_meta, site.config.lang)
     fav_spec = session.favicon_spec if session is not None else resolve_favicon(site.config)[0]
     favicon_href: str | None = None
     favicon_type: str | None = None
@@ -623,6 +659,29 @@ def _base_context(
         else (bool(page_meta.get("noindex", False)) if page_meta is not None else False)
     )
 
+    if session is not None:
+        ctx = dict(session.base_ctx_template)
+        ctx["root"] = root_str
+        ctx["page_lang"] = page_lang
+        ctx["page_dir"] = page_dir
+        ctx["meta_description"] = meta_description or None
+        ctx["meta_noindex"] = meta_noindex
+        ctx["canonical_url"] = canonical_url
+        ctx["favicon_href"] = favicon_href
+        ctx["favicon_type"] = favicon_type
+        ctx["og_title"] = og_title or site.config.site_title
+        ctx["og_type"] = og_type
+        ctx["og_url"] = page_abs_url
+        ctx["og_image"] = og_image
+        ctx["nav"] = nav_view
+        ctx["nav_html"] = nav_html
+        ctx["has_mermaid"] = has_mermaid
+        ctx["has_math"] = has_math
+        ctx["math_macros"] = (
+            dict(site.config.math.macros) if (has_math and site.config.math.macros) else None
+        )
+        return ctx
+
     return {
         "site_title": site.config.site_title,
         "root": root_str,
@@ -647,15 +706,11 @@ def _base_context(
         if (has_math and site.config.math.macros)
         else None,
         "theme": site.config.theme,
-        "theme_css": session.theme_css
-        if session is not None
-        else build_theme_style_css(site.config.theme),
-        "theme_init_js": (
-            session.theme_init_js if session is not None else Markup(_load_theme_init_js())
-        ),
-        "has_custom_css": session.has_custom_css if session is not None else _has_custom_css(site),
+        "theme_css": build_theme_style_css(site.config.theme),
+        "theme_init_js": Markup(_load_theme_init_js()),
+        "has_custom_css": _has_custom_css(site),
         "search_enabled": site.config.search.enabled,
-        "search_sharded": session.search_sharded if session is not None else False,
+        "search_sharded": False,
         "lightbox_enabled": site.config.lightbox,
         "edit_href": None,
         "last_updated": None,
@@ -817,19 +872,31 @@ def render_page(
         og_type="website" if is_root_index else "article",
         session=session,
     )
-    edit_href = _resolve_edit_href(
-        site,
-        page,
-        repo_root_resolved=session.repo_root_resolved if session is not None else None,
+    edit_href = (
+        _resolve_edit_href(
+            site,
+            page,
+            repo_root_resolved=session.repo_root_resolved if session is not None else None,
+        )
+        if (session is None or session.has_edit_config)
+        else None
     )
-    upd = extract_page_updated(page.meta)
+    meta = page.meta
+    upd = (
+        extract_page_updated(meta)
+        if ("updated" in meta or "date" in meta or "_git_updated" in meta)
+        else None
+    )
     last_updated = {"iso": upd[0], "display": upd[1]} if upd is not None else None
-    tag_index = (
-        session.tag_index
-        if session is not None and session.tag_index is not None
-        else build_tag_index(site.pages, site.config, site.diagnostics)
-    )
-    tag_chips = page_tag_links(page, tag_index) if site.config.tags else []
+    if site.config.tags and page.tags:
+        tag_index = (
+            session.tag_index
+            if session is not None and session.tag_index is not None
+            else build_tag_index(site.pages, site.config, site.diagnostics)
+        )
+        tag_chips = page_tag_links(page, tag_index)
+    else:
+        tag_chips = []
     backlinks = _build_backlinks_context(
         site,
         page,

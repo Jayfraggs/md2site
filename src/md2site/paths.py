@@ -118,36 +118,81 @@ def assign_out_rels(
 
 def root_prefix(out_rel: PurePosixPath) -> str:
     """Return the relative prefix from an output HTML file back to site root."""
-    depth = len(out_rel.parts) - 1
+    s = out_rel.as_posix()
+    depth = len(out_rel.parts) - 1 if not s or s == "." or s.startswith("/") else s.count("/")
     if depth <= 0:
         return "./"
     return "../" * depth
 
 
+@lru_cache(maxsize=16384)
+def _quote_posix_str(s: str) -> str:
+    if not s or s == ".":
+        return ""
+    if s.startswith("/"):
+        parts = PurePosixPath(s).parts
+        return "/".join(_quote_seg(part) for part in parts)
+    return "/".join(_quote_seg(part) for part in s.split("/"))
+
+
 def quote_posix_path(path: PurePosixPath | str) -> str:
     """Percent-encode each segment of a POSIX path while preserving ``/``."""
-    pure = PurePosixPath(path)
-    return "/".join(_quote_seg(part) for part in pure.parts)
+    s = path if isinstance(path, str) else path.as_posix()
+    return _quote_posix_str(s)
+
+
+@lru_cache(maxsize=8192)
+def _dir_rel_prefix(from_dir: str, to_dir: str) -> str:
+    if from_dir == to_dir:
+        return "./"
+    from_parts = tuple(from_dir.split("/")) if from_dir else ()
+    to_parts = tuple(to_dir.split("/")) if to_dir else ()
+    common = 0
+    for a, b in zip(from_parts, to_parts, strict=False):
+        if a != b:
+            break
+        common += 1
+    ups = len(from_parts) - common
+    rem = to_parts[common:]
+    quoted_rem = "/".join(_quote_seg(part) for part in rem)
+    if ups == 0:
+        return f"{quoted_rem}/" if quoted_rem else "./"
+    prefix = "../" * ups
+    return f"{prefix}{quoted_rem}/" if quoted_rem else prefix
 
 
 def rel_url(from_out: PurePosixPath, to_out: PurePosixPath) -> str:
     """Compute a relative, percent-encoded URL from one output file to another."""
-    from_dir_parts = from_out.parts[:-1]
-    to_dir_parts = to_out.parts[:-1]
+    from_s = from_out.as_posix()
+    to_s = to_out.as_posix()
 
-    common = 0
-    for a, b in zip(from_dir_parts, to_dir_parts, strict=False):
-        if a != b:
-            break
-        common += 1
+    if (
+        not from_s
+        or from_s == "."
+        or from_s.startswith("/")
+        or not to_s
+        or to_s == "."
+        or to_s.startswith("/")
+    ):
+        from_dir_parts = from_out.parts[:-1]
+        to_dir_parts = to_out.parts[:-1]
+        common = 0
+        for a, b in zip(from_dir_parts, to_dir_parts, strict=False):
+            if a != b:
+                break
+            common += 1
+        ups = len(from_dir_parts) - common
+        remainder = to_out.parts[common:]
+        quoted_remainder = "/".join(_quote_seg(part) for part in remainder)
+        if ups == 0:
+            if len(remainder) == 1:
+                return f"./{quoted_remainder}"
+            return quoted_remainder
+        return f"{'../' * ups}{quoted_remainder}"
 
-    ups = len(from_dir_parts) - common
-    remainder = to_out.parts[common:]
-    quoted_remainder = "/".join(_quote_seg(part) for part in remainder)
-
-    if ups == 0:
-        if len(remainder) == 1:
-            return f"./{quoted_remainder}"
-        return quoted_remainder
-
-    return f"{'../' * ups}{quoted_remainder}"
+    f_slash = from_s.rfind("/")
+    from_dir = from_s[:f_slash] if f_slash != -1 else ""
+    t_slash = to_s.rfind("/")
+    to_dir = to_s[:t_slash] if t_slash != -1 else ""
+    to_name = to_s[t_slash + 1 :] if t_slash != -1 else to_s
+    return f"{_dir_rel_prefix(from_dir, to_dir)}{_quote_seg(to_name)}"

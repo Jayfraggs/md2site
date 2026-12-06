@@ -44,7 +44,7 @@ def build_index(site: Site) -> list[dict[str, Any]]:
             entry["k"] = [t.strip() for t in page.tags if t.strip()]
         entries.append(entry)
 
-    if site.config.tags:
+    if site.config.tags and any(p.tags for p in site.pages):
         tag_index = build_tag_index(site.pages, site.config, [])
         if tag_index.tags:
             if tag_index.index_out_rel is not None:

@@ -130,8 +130,9 @@ def run_pipeline(
         diagnostics=[*scan_diags, *nav_diags],
     )
     site_index = resolve_site_with_index(site)
+    prev_diag_len = len(site.diagnostics)
     tag_index = build_tag_index(site.pages, config, site.diagnostics)
-    if site.diagnostics:
+    if len(site.diagnostics) > prev_diag_len:
         site.diagnostics.sort(
             key=lambda d: (
                 d.file,

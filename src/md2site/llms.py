@@ -163,18 +163,20 @@ def _rewrite_line_links(
     config: Config,
     eligible_out_rels: set[PurePosixPath],
     dest_cache: dict[tuple[bool, str], str],
+    copy_dir: str | None = None,
 ) -> str:
     """Single-pass O(N) linear scanner rewriting links and wikilinks outside code spans."""
-    if "[" not in line:
+    if "](" not in line and "[[" not in line:
         return line
 
     n = len(line)
     out: list[str] = []
     i = 0
-    page_copy_rel = _md_copy_rel(source_page)
-    copy_dir = (
-        "." if page_copy_rel.parent == PurePosixPath(".") else page_copy_rel.parent.as_posix()
-    )
+    if copy_dir is None:
+        page_copy_rel = _md_copy_rel(source_page)
+        copy_dir = (
+            "." if page_copy_rel.parent == PurePosixPath(".") else page_copy_rel.parent.as_posix()
+        )
     last_open_br = -1
     no_more_wiki = False
     no_more_paren = False
@@ -299,7 +301,7 @@ def rewrite_markdown_for_llms(
     eligible_out_rels: set[PurePosixPath],
 ) -> str:
     """Rewrite internal links inside stripped Markdown ``body`` to point at ``.md`` copies."""
-    if "[" not in body:
+    if "](" not in body and "[[" not in body:
         return body
 
     lines = body.splitlines(keepends=True)
@@ -307,6 +309,10 @@ def rewrite_markdown_for_llms(
     fence_char: str | None = None
     fence_len = 0
     dest_cache: dict[tuple[bool, str], str] = {}
+    page_copy_rel = _md_copy_rel(page)
+    copy_dir = (
+        "." if page_copy_rel.parent == PurePosixPath(".") else page_copy_rel.parent.as_posix()
+    )
 
     for raw_line in lines:
         stripped = raw_line.lstrip(" ")
@@ -333,6 +339,10 @@ def rewrite_markdown_for_llms(
                     fence_len = 0
             continue
 
+        if "](" not in raw_line and "[[" not in raw_line:
+            out.append(raw_line)
+            continue
+
         out.append(
             _rewrite_line_links(
                 raw_line,
@@ -341,6 +351,7 @@ def rewrite_markdown_for_llms(
                 config=config,
                 eligible_out_rels=eligible_out_rels,
                 dest_cache=dest_cache,
+                copy_dir=copy_dir,
             )
         )
 

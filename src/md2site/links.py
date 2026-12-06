@@ -1730,8 +1730,12 @@ def resolve_site_with_index(
                 img_tok.attrSet("height", str(dims[1]))
 
     existing_diags = set(site.diagnostics)
+    collect_graph = pages is None
     for page in target_pages:
         page_file = page.rel.as_posix()
+        page_targets: set[PurePosixPath] = (
+            set(page.meta.get("_graph_targets", ())) if collect_graph else set()
+        )
         page_img_idx = 0
         parse_diags = page.meta.get("_parse_diagnostics")
         if parse_diags:
@@ -1809,9 +1813,6 @@ def resolve_site_with_index(
                 if child.type == "link_open":
                     link_depth += 1
                     if child.meta.get("_resolved"):
-                        resolved_rel = child.meta.get("_resolved_page_rel")
-                        if resolved_rel is not None:
-                            graph_edges.append((page.rel, resolved_rel))
                         new_children.append(child)
                         idx += 1
                         continue
@@ -1898,8 +1899,8 @@ def resolve_site_with_index(
                             )
 
                         url = rel_url(page.out_rel, target_page.out_rel)
-                        child.meta["_resolved_page_rel"] = target_page.rel
-                        graph_edges.append((page.rel, target_page.rel))
+                        if collect_graph:
+                            page_targets.add(target_page.rel)
                         if raw_frag:
                             resolved_id, valid = _resolve_heading_fragment(
                                 target_page, raw_frag, index, is_wikilink=True
@@ -2000,8 +2001,8 @@ def resolve_site_with_index(
                                 )
                         if res.kind == "page" and res.page is not None:
                             url = rel_url(page.out_rel, res.page.out_rel)
-                            child.meta["_resolved_page_rel"] = res.page.rel
-                            graph_edges.append((page.rel, res.page.rel))
+                            if collect_graph:
+                                page_targets.add(res.page.rel)
                             if res.query:
                                 url += f"?{res.query}"
                             if res.fragment:
@@ -2258,8 +2259,8 @@ def resolve_site_with_index(
                         open_tok.meta["_resolved"] = True
                         if res.kind == "page" and res.page is not None:
                             open_tok.attrSet("href", rel_url(page.out_rel, res.page.out_rel))
-                            open_tok.meta["_resolved_page_rel"] = res.page.rel
-                            graph_edges.append((page.rel, res.page.rel))
+                            if collect_graph:
+                                page_targets.add(res.page.rel)
                         elif res.kind == "doc_asset" and res.target is not None:
                             dest_rel = _rel_posix(res.target, index.docs_dir)
                             _register_asset(
@@ -2279,6 +2280,12 @@ def resolve_site_with_index(
                 idx += 1
 
             token.children = new_children
+
+        if collect_graph and page_targets:
+            sorted_targets = tuple(sorted(page_targets, key=lambda p: p.as_posix()))
+            page.meta["_graph_targets"] = sorted_targets
+            src_rel = page.rel
+            graph_edges.extend((src_rel, dst) for dst in sorted_targets)
 
     meta_extras, meta_warnings = collect_meta_assets(config, target_pages)
     for dest_rel, extra_asset in meta_extras.items():
