@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from markdown_it import MarkdownIt
 from markdown_it.rules_core import StateCore
@@ -520,12 +521,200 @@ def build_inline_toc_html(headings: Sequence[Heading], toc_depth: Sequence[int])
     return "".join(parts)
 
 
+_MAX_FENCE_INFO_CHARS = 4096
+_MAX_FENCE_TOKENS = 128
+_MAX_HL_SEGMENTS = 256
+
+
+@dataclass(frozen=True)
+class FenceMeta:
+    """Parsed fenced code block metadata."""
+
+    lang: str = ""
+    title: str | None = None
+    hl_intervals: tuple[tuple[int, int], ...] = ()
+    line_numbers: bool = False
+    line_start: int | None = None
+
+
+def _tokenize_fence_info(raw: str) -> list[str]:
+    """Split fence info string into tokens respecting single/double quotes."""
+    tokens: list[str] = []
+    n = len(raw)
+    i = 0
+    while i < n and len(tokens) < _MAX_FENCE_TOKENS:
+        while i < n and raw[i].isspace():
+            i += 1
+        if i >= n:
+            break
+        start = i
+        quote: str | None = None
+        while i < n:
+            ch = raw[i]
+            if quote is not None:
+                if ch == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if ch == quote:
+                    quote = None
+            else:
+                if ch in ('"', "'"):
+                    quote = ch
+                elif ch.isspace():
+                    break
+            i += 1
+        tokens.append(raw[start:i])
+    return tokens
+
+
+def _unquote(val: str) -> str:
+    if len(val) >= 2 and val[0] in ('"', "'") and val[-1] == val[0]:
+        inner = val[1:-1]
+        if "\\" in inner:
+            inner = inner.replace('\\"', '"').replace("\\'", "'")
+        return inner
+    return val
+
+
+def _parse_line_intervals(spec: str) -> tuple[tuple[int, int], ...]:
+    """Parse ``1,3-5`` or ``2 4-6`` into sorted non-overlapping 1-based intervals."""
+    raw_items: list[tuple[int, int]] = []
+    # Split on whitespace and commas with a strict segment cap
+    normalized = spec.replace(",", " ")
+    parts = normalized.split()
+    for part in parts[:_MAX_HL_SEGMENTS]:
+        if "-" in part:
+            a_str, _, b_str = part.partition("-")
+            if a_str.isdigit() and b_str.isdigit():
+                a = max(1, int(a_str))
+                b = max(1, int(b_str))
+                raw_items.append((min(a, b), max(a, b)))
+        elif part.isdigit():
+            val = int(part)
+            if val >= 1:
+                raw_items.append((val, val))
+
+    if not raw_items:
+        return ()
+
+    raw_items.sort()
+    merged: list[tuple[int, int]] = [raw_items[0]]
+    for start, end in raw_items[1:]:
+        prev_start, prev_end = merged[-1]
+        if start <= prev_end + 1:
+            merged[-1] = (prev_start, max(prev_end, end))
+        else:
+            merged.append((start, end))
+    return tuple(merged)
+
+
+def parse_fence_info(info: str) -> FenceMeta:
+    """Parse fence info string in bounded O(1) time without regex backtracking."""
+    bounded = info.lstrip()[:_MAX_FENCE_INFO_CHARS].strip()
+    if not bounded:
+        return FenceMeta()
+
+    tokens = _tokenize_fence_info(bounded)
+    if not tokens:
+        return FenceMeta()
+
+    first = tokens[0]
+    lang = first
+    extra_hl: list[tuple[int, int]] = []
+    brace_idx = first.find("{")
+    if brace_idx != -1:
+        lang = first[:brace_idx]
+        suffix = first[brace_idx:]
+        if suffix.startswith("{") and suffix.endswith("}"):
+            extra_hl.extend(_parse_line_intervals(suffix[1:-1]))
+
+    title: str | None = None
+    line_numbers = False
+    line_start: int | None = None
+
+    for tok in tokens[1:]:
+        if tok.startswith("{") and tok.endswith("}"):
+            extra_hl.extend(_parse_line_intervals(tok[1:-1]))
+            continue
+        if tok.lower() == "showlinenumbers":
+            line_numbers = True
+            continue
+        if tok.lower() == "linenums":
+            line_numbers = True
+            continue
+        if "=" in tok:
+            key, _, raw_val = tok.partition("=")
+            key_low = key.lower()
+            val = _unquote(raw_val)
+            if key_low == "title":
+                if val:
+                    title = val
+            elif key_low == "hl_lines":
+                extra_hl.extend(_parse_line_intervals(val))
+            elif key_low == "linenums":
+                line_numbers = True
+                if val.isdigit() and int(val) >= 1:
+                    line_start = int(val)
+            elif key_low == "showlinenumbers":
+                low_val = val.lower()
+                if low_val in ("true", "1", ""):
+                    line_numbers = True
+                elif low_val in ("false", "0"):
+                    line_numbers = False
+                elif val.isdigit() and int(val) >= 1:
+                    line_numbers = True
+                    line_start = int(val)
+
+    # Merge any combined intervals from lang{...} + {...} + hl_lines=...
+    merged_hl: tuple[tuple[int, int], ...] = ()
+    if extra_hl:
+        extra_hl.sort()
+        merged_list: list[tuple[int, int]] = [extra_hl[0]]
+        for s, e in extra_hl[1:]:
+            ps, pe = merged_list[-1]
+            if s <= pe + 1:
+                merged_list[-1] = (ps, max(pe, e))
+            else:
+                merged_list.append((s, e))
+        merged_hl = tuple(merged_list)
+
+    return FenceMeta(
+        lang=lang,
+        title=title,
+        hl_intervals=merged_hl,
+        line_numbers=line_numbers,
+        line_start=line_start,
+    )
+
+
+def clamped_line_set(intervals: Sequence[tuple[int, int]], max_lines: int) -> set[int]:
+    """Expand intervals clamped strictly to ``[1, max_lines]`` (never over-allocates)."""
+    if not intervals or max_lines <= 0:
+        return set()
+    out: set[int] = set()
+    for start, end in intervals:
+        lo = max(1, start)
+        hi = min(max_lines, end)
+        if lo <= hi:
+            out.update(range(lo, hi + 1))
+    return out
+
+
+def is_line_highlighted(line_no: int, intervals: Sequence[tuple[int, int]]) -> bool:
+    """Return True if 1-based ``line_no`` falls within any highlight interval."""
+    return any(start <= line_no <= end for start, end in intervals)
+
+
 __all__ = [
+    "FenceMeta",
     "build_inline_toc_html",
+    "clamped_line_set",
     "emoji_core_rule",
     "extract_trailing_custom_id",
+    "is_line_highlighted",
     "linkify_core_rule",
     "mark_plugin",
+    "parse_fence_info",
     "strip_heading_custom_id",
     "toc_marker_core_rule",
 ]

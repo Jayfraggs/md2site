@@ -398,3 +398,99 @@ def test_toc_marker_wikilink_fallback_and_depth(tmp_path: Path) -> None:
     loaded = load_config(tmp_path, config_file=cfg_file)
     assert loaded.toc_marker is False
     assert loaded.toc_depth == (2, 3, 4)
+
+
+def test_code_fence_meta_highlighting_line_numbers_and_copy_text(tmp_path: Path) -> None:
+    import subprocess
+
+    from md2site.ext_inline import parse_fence_info
+
+    # Parser edge cases: attached braces, single/double quotes, hl_lines, linenums, unknown ignored
+    m1 = parse_fence_info('python{1,3-4} title="my app.py" linenums="10" extra=ignored')
+    assert m1.lang == "python"
+    assert m1.title == "my app.py"
+    assert m1.hl_intervals == ((1, 1), (3, 4))
+    assert m1.line_numbers is True
+    assert m1.line_start == 10
+
+    m2 = parse_fence_info("js title='x.js' hl_lines=\"2 4-6\" showLineNumbers")
+    assert m2.lang == "js"
+    assert m2.title == "x.js"
+    assert m2.hl_intervals == ((2, 2), (4, 6))
+    assert m2.line_numbers is True
+    assert m2.line_start is None
+
+    # Huge 1M-char info string and {1-99999999} must stay bounded without huge allocations
+    huge_meta = parse_fence_info("python " + ("k=v " * 250_000) + "{1-99999999}")
+    assert huge_meta.lang == "python"
+
+    md = (
+        '```python{1,3} title="app.py" linenums="5" unknown=drop\n'
+        "a = 1\n"
+        "b = 2\n"
+        "c = 3\n"
+        "```\n\n"
+        '```unknownlang title="plain.txt" {1-99999999} showLineNumbers\n'
+        "one\n"
+        "two\n"
+        "```\n"
+    )
+    cfg = Config(docs_dir=tmp_path, output_dir=tmp_path / "_site", repo_root=tmp_path)
+    engine = make_engine(cfg)
+    page = Page(
+        src=tmp_path / "c.md",
+        rel=PurePosixPath("c.md"),
+        out_rel=PurePosixPath("c.html"),
+        title="Code",
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=(),
+        tags=(),
+        meta={},
+    )
+    parse(page, md, engine)
+    out = render(page, engine)
+
+    assert 'data-lang="python"' in out
+    assert 'data-line-numbers="true"' in out
+    assert 'data-line-start="5"' in out
+    assert '<div class="code-title">app.py</div>' in out
+    assert '<div class="code-title">plain.txt</div>' in out
+    assert out.count('class="hll"') == 4  # lines 1 & 3 in python + lines 1 & 2 clamped in plain
+    assert 'data-ln="5"' in out and 'data-ln="6"' in out and 'data-ln="7"' in out
+    assert 'data-ln="1"' in out and 'data-ln="2"' in out
+    assert "unknown=drop" not in out
+
+    # Budget fallback still honors title and line numbers
+    small_budget_cfg = Config(
+        docs_dir=tmp_path, output_dir=tmp_path / "_site", repo_root=tmp_path, max_highlight_bytes=5
+    )
+    sb_engine = make_engine(small_budget_cfg)
+    parse(page, '```python title="big.py" showLineNumbers {2}\nx = 1\ny = 2\n```\n', sb_engine)
+    sb_out = render(page, sb_engine)
+    assert '<div class="code-title">big.py</div>' in sb_out
+    assert 'data-line-numbers="true"' in sb_out
+    assert "<pre><code>" in sb_out
+    assert sb_out.count('class="hll"') == 1
+
+    # Verify Copy extraction matches raw code lines without line numbers or title
+    node = subprocess.run(
+        [
+            "node",
+            "-e",
+            (
+                "const html = process.argv[1];"
+                "const pre = html.match(/<pre>([\\s\\S]*?)<\\/pre>/)[1];"
+                "const stripped = pre.replace(/<[^>]+>/g, '');"
+                "if (stripped !== 'a = 1\\nb = 2\\nc = 3\\n') {"
+                "  console.error('UNEXPECTED:', JSON.stringify(stripped)); process.exit(1);"
+                "}"
+            ),
+            out,
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert node.returncode == 0, node.stderr

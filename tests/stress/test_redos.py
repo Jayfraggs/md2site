@@ -210,6 +210,11 @@ def test_registered_regex_is_linearish(key: str) -> None:
         ("deflist_colons", lambda n: ":   item\n" * max(1, n // 9)),
         ("customid_open_heading", lambda n: "# " + ("{#" * max(1, n // 2))),
         ("toc_open_repeat", lambda n: "[TOC" * max(1, n // 4)),
+        ("fence_meta_huge_info", lambda n: "```python " + ("k=v " * max(1, n // 4)) + "\nx=1\n```"),
+        (
+            "fence_meta_huge_range",
+            lambda n: "```python {1-99999999}\n" + ("x=1\n" * max(1, n // 4)) + "```",
+        ),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:

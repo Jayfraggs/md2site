@@ -141,7 +141,15 @@
         var timerId = null;
         btn.addEventListener("click", function () {
           var codeEl = pre.querySelector("code");
-          var text = (codeEl ? codeEl.textContent : pre.textContent) || "";
+          var source = codeEl || pre;
+          var clone = source.cloneNode(true);
+          var lns = clone.querySelectorAll(".code-ln");
+          for (var k = 0; k < lns.length; k++) {
+            if (lns[k].parentNode) {
+              lns[k].parentNode.removeChild(lns[k]);
+            }
+          }
+          var text = clone.textContent || "";
           copyText(text, function (ok) {
             if (!ok) {
               btn.textContent = "Failed";

@@ -574,6 +574,41 @@ kbd {
   background: transparent;
 }
 
+.code-title {
+  padding: 0.4rem 4.25rem 0.4rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  background-color: var(--bg-sidebar);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-block .hll {
+  display: block;
+  background-color: rgba(124, 58, 237, 0.14);
+  margin: 0 -0.9rem;
+  padding: 0 0.9rem;
+}
+
+.code-block .code-ln {
+  display: inline-block;
+  min-width: 2.25ch;
+  margin-right: 1ch;
+  text-align: right;
+  color: var(--text-muted);
+  opacity: 0.65;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.code-block .code-ln::before {
+  content: attr(data-ln);
+}
+
 .copy-btn {
   position: absolute;
   top: 0.35rem;

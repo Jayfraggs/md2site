@@ -27,9 +27,12 @@ from md2site.config import Config, ConfigError
 from md2site.diagnostics import MD2S013
 from md2site.ext_inline import (
     build_inline_toc_html,
+    clamped_line_set,
     emoji_core_rule,
+    is_line_highlighted,
     linkify_core_rule,
     mark_plugin,
+    parse_fence_info,
     strip_heading_custom_id,
     toc_marker_core_rule,
 )
@@ -288,6 +291,63 @@ def _make_fence_renderer(
                 lexer_cache[key] = None
         return lexer_cache[key]
 
+    def _decorate_pygments_html(
+        highlighted: str,
+        hl_lines: set[int],
+        *,
+        line_numbers: bool,
+        line_start: int,
+    ) -> str:
+        prefix = '<div class="highlight"><pre><span></span>'
+        suffix = "</pre></div>\n"
+        if not (highlighted.startswith(prefix) and highlighted.endswith(suffix)):
+            return highlighted
+        inner = highlighted[len(prefix) : -len(suffix)]
+        if not inner:
+            return highlighted
+
+        has_trailing_nl = inner.endswith("\n")
+        raw_lines = (inner[:-1] if has_trailing_nl else inner).split("\n")
+        out_parts: list[str] = [prefix]
+        for idx, line_html in enumerate(raw_lines, start=1):
+            ln_span = (
+                f'<span class="code-ln" aria-hidden="true" data-ln="{line_start + idx - 1}"></span>'
+                if line_numbers
+                else ""
+            )
+            nl = "\n" if (idx < len(raw_lines) or has_trailing_nl) else ""
+            if idx in hl_lines:
+                out_parts.append(f'<span class="hll">{ln_span}{line_html}{nl}</span>')
+            else:
+                out_parts.append(f"{ln_span}{line_html}{nl}")
+        out_parts.append(suffix)
+        return "".join(out_parts)
+
+    def _render_plain_lines(
+        content: str,
+        hl_intervals: tuple[tuple[int, int], ...],
+        *,
+        line_numbers: bool,
+        line_start: int,
+    ) -> str:
+        if not content:
+            return "<pre><code></code></pre>"
+        lines = content.splitlines(keepends=True)
+        out_parts: list[str] = ["<pre><code>"]
+        for idx, raw_line in enumerate(lines, start=1):
+            esc_line = html.escape(raw_line, quote=False)
+            ln_span = (
+                f'<span class="code-ln" aria-hidden="true" data-ln="{line_start + idx - 1}"></span>'
+                if line_numbers
+                else ""
+            )
+            if is_line_highlighted(idx, hl_intervals):
+                out_parts.append(f'<span class="hll">{ln_span}{esc_line}</span>')
+            else:
+                out_parts.append(f"{ln_span}{esc_line}")
+        out_parts.append("</code></pre>")
+        return "".join(out_parts)
+
     def _render_fence(
         self: Any,
         tokens: Sequence[Token],
@@ -296,8 +356,8 @@ def _make_fence_renderer(
         env: dict[str, Any],
     ) -> str:
         token = tokens[idx]
-        info = token.info.strip()
-        lang = info.split()[0] if info else ""
+        meta = parse_fence_info(token.info)
+        lang = meta.lang
         lang_lower = lang.lower()
 
         if mermaid_enabled and lang_lower == "mermaid":
@@ -313,15 +373,53 @@ def _make_fence_renderer(
             if (lang and within_highlight_budget and (mermaid_enabled or lang_lower != "mermaid"))
             else None
         )
+
+        # Keep existing byte-identical output for plain fences with no extra metadata
+        if not meta.title and not meta.hl_intervals and not meta.line_numbers:
+            if lexer is not None:
+                highlighted = highlight(token.content, lexer, formatter)
+                return f'<div class="code-block" data-lang="{escaped_lang}">{highlighted}</div>\n'
+            escaped_code = html.escape(token.content, quote=False)
+            return (
+                f'<div class="code-block" data-lang="{escaped_lang}">'
+                f"<pre><code>{escaped_code}</code></pre></div>\n"
+            )
+
+        attrs = ['class="code-block"', f'data-lang="{escaped_lang}"']
+        if meta.line_numbers:
+            attrs.append('data-line-numbers="true"')
+        if meta.line_start is not None:
+            attrs.append(f'data-line-start="{meta.line_start}"')
+        title_html = (
+            f'<div class="code-title">{html.escape(meta.title)}</div>\n'
+            if meta.title is not None
+            else ""
+        )
+        line_start = meta.line_start if meta.line_start is not None else 1
+
         if lexer is not None:
             highlighted = highlight(token.content, lexer, formatter)
-            return f'<div class="code-block" data-lang="{escaped_lang}">{highlighted}</div>\n'
+            if meta.hl_intervals or meta.line_numbers:
+                num_lines = token.content.count("\n") + (
+                    1 if token.content and not token.content.endswith("\n") else 0
+                )
+                hl_set = clamped_line_set(meta.hl_intervals, num_lines)
+                highlighted = _decorate_pygments_html(
+                    highlighted,
+                    hl_set,
+                    line_numbers=meta.line_numbers,
+                    line_start=line_start,
+                )
+            body_html = highlighted
+        else:
+            body_html = _render_plain_lines(
+                token.content,
+                meta.hl_intervals,
+                line_numbers=meta.line_numbers,
+                line_start=line_start,
+            )
 
-        escaped_code = html.escape(token.content, quote=False)
-        return (
-            f'<div class="code-block" data-lang="{escaped_lang}">'
-            f"<pre><code>{escaped_code}</code></pre></div>\n"
-        )
+        return f"<div {' '.join(attrs)}>{title_html}{body_html}</div>\n"
 
     return _render_fence
 
@@ -464,10 +562,8 @@ def _offset_token_maps(tokens: Sequence[Token], offset: int) -> bool:
     for token in tokens:
         if offset and token.map is not None:
             token.map = [token.map[0] + offset, token.map[1] + offset]
-        if token.type == "fence":
-            info = token.info.strip()
-            if info and info.split(None, 1)[0].lower() == "mermaid":
-                has_mermaid = True
+        if token.type == "fence" and parse_fence_info(token.info).lang.lower() == "mermaid":
+            has_mermaid = True
     return has_mermaid
 
 

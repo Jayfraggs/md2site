@@ -8,3 +8,4 @@ emoji
 deflist
 custom_ids
 toc_marker
+code_meta

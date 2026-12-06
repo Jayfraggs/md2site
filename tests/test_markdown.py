@@ -149,7 +149,10 @@ def test_fences_pygments_unknown_mermaid_and_tilde() -> None:
     html_out = render(page, engine)
 
     assert page.meta.get("_has_mermaid") is True
-    assert '<div class="code-block" data-lang="python"><div class="highlight"><pre>' in html_out
+    assert (
+        '<div class="code-block" data-lang="python"><div class="code-title">demo.py</div>\n'
+        '<div class="highlight"><pre>'
+    ) in html_out
     assert (
         '<div class="code-block" data-lang="unknownlang">'
         "<pre><code>a &lt; b &amp; c\n</code></pre></div>"
