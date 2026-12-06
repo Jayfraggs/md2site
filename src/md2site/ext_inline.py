@@ -229,8 +229,14 @@ def _linkify_text_to_tokens(text: str, level: int) -> list[Token] | None:
 
 def linkify_core_rule(state: StateCore) -> None:
     """Core rule converting bare URLs and emails in text tokens into links."""
+    src = state.src
+    if "://" not in src and "www." not in src and "@" not in src:
+        return
     for token in state.tokens:
         if token.type != "inline" or not token.children:
+            continue
+        raw = token.content
+        if "://" not in raw and "www." not in raw and "@" not in raw:
             continue
 
         changed = False
@@ -313,7 +319,10 @@ def _mark_process_delimiters(state: StateInline, delimiters: list[Delimiter]) ->
 
 
 def _mark_post_process(state: StateInline) -> None:
-    _mark_process_delimiters(state, state.delimiters)
+    if "=" not in state.src:
+        return
+    if state.delimiters:
+        _mark_process_delimiters(state, state.delimiters)
     for meta in state.tokens_meta:
         if meta and "delimiters" in meta:
             _mark_process_delimiters(state, meta["delimiters"])
@@ -321,7 +330,7 @@ def _mark_post_process(state: StateInline) -> None:
 
 def mark_plugin(md: MarkdownIt) -> None:
     """Enable Pandoc/MkDocs-style ``==mark==`` highlighting."""
-    md.inline.ruler.before("emphasis", "mark", _mark_tokenize)
+    md.inline.ruler.after("autolink", "mark", _mark_tokenize)
     md.inline.ruler2.after("balance_pairs", "mark", _mark_post_process)
 
 
@@ -368,8 +377,10 @@ def _replace_emojis_in_text(text: str) -> str:
 
 def emoji_core_rule(state: StateCore) -> None:
     """Core rule replacing known ``:shortcode:`` tokens outside code and autolinks."""
+    if ":" not in state.src:
+        return
     for token in state.tokens:
-        if token.type != "inline" or not token.children:
+        if token.type != "inline" or not token.children or ":" not in token.content:
             continue
 
         auto_link_depth = 0
@@ -447,6 +458,9 @@ def strip_heading_custom_id(inline_token: Token) -> str | None:
 
 def toc_marker_core_rule(state: StateCore) -> None:
     """Replace standalone ``[TOC]`` paragraphs with ``toc_inline`` block tokens."""
+    src = state.src
+    if "[t" not in src and "[T" not in src:
+        return
     tokens = state.tokens
     n = len(tokens)
     if n < 3:
@@ -462,19 +476,21 @@ def toc_marker_core_rule(state: StateCore) -> None:
             and tokens[idx + 2].type == "paragraph_close"
         ):
             inl = tokens[idx + 1]
-            children = inl.children or []
-            if (
-                len(children) == 1
-                and children[0].type == "text"
-                and children[0].content.strip().lower() == "[toc]"
-            ):
-                if new_tokens is None:
-                    new_tokens = tokens[:idx]
-                toc_tok = Token("toc_inline", "nav", 0)
-                toc_tok.map = tokens[idx].map
-                new_tokens.append(toc_tok)
-                idx += 3
-                continue
+            stripped = inl.content.strip()
+            if len(stripped) == 5 and stripped.lower() == "[toc]":
+                children = inl.children or []
+                if (
+                    len(children) == 1
+                    and children[0].type == "text"
+                    and children[0].content.strip().lower() == "[toc]"
+                ):
+                    if new_tokens is None:
+                        new_tokens = tokens[:idx]
+                    toc_tok = Token("toc_inline", "nav", 0)
+                    toc_tok.map = tokens[idx].map
+                    new_tokens.append(toc_tok)
+                    idx += 3
+                    continue
         if new_tokens is not None:
             new_tokens.append(tokens[idx])
         idx += 1

@@ -54,6 +54,9 @@ _TASKLIST_PREFIX_RE = re.compile(r"\[[ xX]\][ \t\n\v\f\r]+")
 
 def _fast_tasklists_core_rule(state: StateCore) -> None:
     """O(N) replacement for mdit_py_plugins.tasklists without backward parent scans."""
+    src = state.src
+    if "[ ]" not in src and "[x]" not in src and "[X]" not in src:
+        return
     tokens = state.tokens
     n = len(tokens)
     last_by_level: dict[int, int] = {}
@@ -215,6 +218,8 @@ def _find_matching_blockquote_close(tokens: list[Token], open_idx: int) -> int:
 
 def _alerts_core_rule(state: StateCore) -> None:
     """Convert GitHub-style ``> [!NOTE]`` blockquotes into callout tokens."""
+    if "[!" not in state.src:
+        return
     tokens = state.tokens
     idx = 0
     while idx < len(tokens):

@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windowed sidebar navigation (`nav_mode`: `"auto"`/`"full"`/`"windowed"`, `nav_window_threshold`, `nav_sibling_limit`) generating bounded sibling trees, synthetic directory `index.html` fallback pages, and lazy `assets/nav-tree.js` + `assets/nav-data.js` hydration over `file://`.
 - Sharded search index emission above `search.shard_threshold_bytes` (`400000` default) splitting metadata (`assets/search-index-meta.js`) from ~200 KB body shards (`assets/search-body-N.js`) loaded asynchronously on modal open.
 - Bounded front matter scanning (`max_front_matter_bytes`: `262144` default) and grouped/capped terminal diagnostics (`max_diagnostics_shown`: `200` per code default with `(+N more on this page)` repeat collapsing while keeping `--json` complete).
+- Inline Markdown authoring extensions: bare-URL/email autolinks (`linkify`), `==mark==`, `~sub~`, `^sup^` (`inline_extras`), ~175 built-in emoji shortcodes (`emoji` in `emoji_data.py`), definition lists (`<dl><dt><dd>`), custom heading IDs `{#custom-id}` with upfront reservation and `MD2S013` duplicate-ID diagnostics, standalone `[TOC]` / fallback `[[toc]]` inline contents (`toc_marker`, `toc_depth`), and rich code-fence metadata (`title`, `{lines}`, `hl_lines`, `showLineNumbers`, `linenums`) with non-copied line numbers (`docs/markdown-extensions.md`).
+- Rendered GFM strikethrough (`~~…~~`) as `<del>` for CommonMark/GFM manifest parity.
 
 ### Fixed
 

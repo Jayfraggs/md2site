@@ -1706,11 +1706,15 @@ def resolve_site_with_index(
             else:
                 token.attrSet("data-remote", remote_url)
 
+    existing_diags = set(site.diagnostics)
     for page in target_pages:
         page_file = page.rel.as_posix()
         parse_diags = page.meta.get("_parse_diagnostics")
         if parse_diags:
-            collector.extend(parse_diags)
+            for diag in parse_diags:
+                if diag not in existing_diags:
+                    collector.append(diag)
+                    existing_diags.add(diag)
 
         if config.toc_marker and len(page.tokens) >= 3:
             replaced_tokens: list[Token] | None = None

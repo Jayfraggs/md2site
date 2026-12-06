@@ -197,12 +197,22 @@ def mixed_site(docs: Path, n: int, *, seed: int = 42) -> None:
             else ""
         )
         mermaid = "```mermaid\ngraph LR\n  A --> B\n```\n\n" if i % 10 == 0 else ""
+        toc = "[TOC]\n\n" if i % 5 == 0 else ""
+        extras = (
+            "Feature ==highlight== H~2~O x^2^ :rocket: https://example.com/docs\n\n"
+            "Term\n:   Defined entry.\n\n"
+            if i % 2 == 0
+            else ""
+        )
         content = (
-            f"{fm}# Mixed Page {i}\n\n"
-            f"Cross link [Next](/d{nxt % dirs}/page_{nxt}) and [[page_{nxt}]].\n\n"
+            f"{fm}# Mixed Page {i} {{#page-{i}}}\n\n"
+            f"{toc}"
+            f"Cross link [Next](/d{nxt % dirs}/page_{nxt}#page-{nxt}) and [[page_{nxt}]].\n\n"
+            f"{extras}"
             f"{broken}"
             f"| Col A | Col B |\n|---|---|\n| {i} | ok |\n\n"
-            f"```python\ndef fn_{i}():\n    return {i}\n```\n\n"
+            f'```python{{1}} title="fn_{i}.py" showLineNumbers\n'
+            f"def fn_{i}():\n    return {i}\n```\n\n"
             f"{mermaid}"
         )
         (folder / f"page_{i}.md").write_text(content, encoding="utf-8")

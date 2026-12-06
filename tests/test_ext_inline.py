@@ -305,6 +305,11 @@ def test_custom_heading_ids_reservation_escapes_and_md2s013(tmp_path: Path) -> N
     assert md2s013[0].line == 9
     assert md2s013[0].target == "dup:id_1.0"
 
+    # Second resolve_site(site) call must stay idempotent for MD2S013
+    first_diags = list(site.diagnostics)
+    resolve_site(site)
+    assert site.diagnostics == first_diags
+
 
 def test_toc_marker_wikilink_fallback_and_depth(tmp_path: Path) -> None:
     docs = tmp_path / "docs"

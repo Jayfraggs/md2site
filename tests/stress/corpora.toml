@@ -38,16 +38,16 @@ max_rss_mb = 512.0
 [corpus.vuejs_docs.baseline]
 pages = 119
 errors = 0
-warnings = 497
+warnings = 7
 MD2S001 = 0
 MD2S002 = 0
-MD2S004 = 1
-MD2S005 = 496
+MD2S004 = 0
+MD2S005 = 7
 unrendered_math_pct = 0.00
 
 [corpus.vuejs_docs.baseline.syntax_leaks]
 admonition = 0
 tab = 0
 container = 25
-attr_list = 1025
+attr_list = 0
 toc = 0

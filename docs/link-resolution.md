@@ -22,7 +22,7 @@ Every reference in Markdown is resolved during the second pass in [`links.py`](.
 | `[x](../src/server.py#L42)` | File outside docs, inside `repo_root` | Rewritten according to `source_link_mode` |
 | `![](../assets/logo.png)` | Image outside docs | Copied to `_site/_external/<repo-relative path>` |
 | `http(s)://`, `//cdn/x`, `mailto:`, `tel:`, `javascript:`, `data:` | External / ignored scheme | Untouched; `http(s)://` and `//` gain `class="external"` and `rel="noopener"` |
-| `#anchor` | Same page | Validated against heading IDs (`#` alone targets page top) |
+| `#anchor` | Same page | Validated case-sensitively against auto and `{#custom-id}` anchors (`#` targets top) |
 | `/abs/path` | Root-relative | Treated as relative to `docs_dir` |
 
 ## Resolution Order (`link_style: "auto"`)
@@ -49,6 +49,10 @@ Set `"link_style": "strict"` in `md2site.config.json` to restrict local resoluti
 > [!NOTE]
 > When `--out` / `output_dir` is placed outside `repo_root` under `relative` or `auto` mode, same-mount builds compute working relative paths on that filesystem. For portable hosting across machines—or cross-drive Windows paths (which fall back to `remote_repo_url` if set, otherwise `file:///` with diagnostic `MD2S011`)—pass `--mode remote` or `--mode editor`.
 
+## Custom Heading IDs & Fragments
+
+Headings ending with `{#custom-id}` reserve their explicit ID before automatic GitHub-style slugs are assigned, ensuring later headings with matching text receive non-colliding `-1`, `-2` suffixes. Reusing an explicit `{#id}` on the same page emits `MD2S013` (first wins; later duplicates receive automatic slugs). Fragment validation (`MD2S005`) validates both automatic and custom IDs case-sensitively.
+
 ## Diagnostics Codes
 
 Implemented in [`diagnostics.py`](../src/md2site/diagnostics.py):
@@ -67,3 +71,4 @@ Implemented in [`diagnostics.py`](../src/md2site/diagnostics.py):
 | `MD2S010` | `remote` or `auto` mode used without `remote_repo_url` |
 | `MD2S011` | Cross-filesystem `relative` repo-file fallback when `--out` cannot reach `repo_root` |
 | `MD2S012` | Ambiguous clean link (both `file.md` and `file/index.md` exist) |
+| `MD2S013` | Duplicate explicit heading ID (`{#id}` used twice on one page) |

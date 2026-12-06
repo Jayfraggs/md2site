@@ -116,6 +116,26 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         ["<div>ok</div>\n", "<span title='a'>b</span>\n", "<!-- comment -->\n"]
     )
     prose = st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=80).map(lambda s: s + "\n")
+    bare_url = st.sampled_from(
+        [
+            "Visit https://example.com/a?x=1&y=2 and www.example.org/p or me@example.com.\n",
+            "Over cap https://" + ("a" * 2100) + "\n",
+        ]
+    )
+    inline_ext = st.sampled_from(
+        [
+            "Text ==marked== H~2~O x^2^ ~~old~~ :rocket: :unknown_xyz:\n",
+            "== spaced == 2 ~ 3 ~ literal \\==esc==\n",
+        ]
+    )
+    deflist = st.just("Term\n:   Definition one\n:   Definition two\n")
+    toc_marker = st.sampled_from(["[TOC]\n", "[[toc]]\n"])
+    fence_meta = st.sampled_from(
+        [
+            '```python{1} title="app.py" showLineNumbers\nx = 1\ny = 2\n```\n',
+            '```unknown hl_lines="1-99999999" linenums="10"\none\n```\n',
+        ]
+    )
 
     return st.one_of(
         heading,
@@ -123,10 +143,15 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         img_link,
         wikilink,
         fence,
+        fence_meta,
         table,
         callout,
         footnote,
         task,
+        deflist,
+        toc_marker,
+        bare_url,
+        inline_ext,
         raw_html,
         prose,
     )
