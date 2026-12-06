@@ -27,7 +27,7 @@ from md2site.render import (
     render_synthetic_dir_index,
 )
 from md2site.scanner import scan
-from md2site.search import build_search_index_js
+from md2site.search import build_search_payloads
 
 
 @dataclass
@@ -97,8 +97,9 @@ def run_pipeline(
     validate_safe_output_dir(out_dir, config)
 
     has_mermaid = any(bool(config.mermaid and p.meta.get("_has_mermaid")) for p in site.pages)
-    search_index_js = build_search_index_js(site) if config.search.enabled else None
-    session = RenderSession.create(site)
+    search_payloads = build_search_payloads(site) if config.search.enabled else None
+    search_sharded = bool(search_payloads and search_payloads.sharded)
+    session = RenderSession.create(site, search_sharded=search_sharded)
     nav_data_js = build_nav_data_js(session) if session.nav_windowed else None
 
     written: list[Path] = []
@@ -108,7 +109,9 @@ def run_pipeline(
         config,
         out_dir,
         has_mermaid=has_mermaid,
-        search_index_js=search_index_js,
+        search_index_js=search_payloads.index_js if search_payloads else None,
+        search_meta_js=search_payloads.meta_js if search_payloads else None,
+        search_body_shards=search_payloads.body_shards if search_payloads else (),
         nav_data_js=nav_data_js,
     )
     written.extend(static_written)
@@ -116,6 +119,8 @@ def run_pipeline(
         config,
         has_mermaid=has_mermaid,
         has_search_index=config.search.enabled,
+        search_shard_count=len(search_payloads.body_shards) if search_payloads else 0,
+        search_sharded=search_sharded,
         nav_windowed=session.nav_windowed,
     )
     skipped += max(0, len(static_expected) - len(static_written))

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path, PurePosixPath
 
 from md2site.config import Config, ConfigError
@@ -80,6 +80,8 @@ def plan_static_rel_paths(
     *,
     has_mermaid: bool = False,
     has_search_index: bool = False,
+    search_shard_count: int = 0,
+    search_sharded: bool = False,
     nav_windowed: bool = False,
 ) -> list[PurePosixPath]:
     """Return sorted relative POSIX paths of static files emitted for ``config``."""
@@ -93,7 +95,11 @@ def plan_static_rel_paths(
         paths.append(PurePosixPath("assets/nav-data.js"))
     if config.search.enabled:
         paths.append(PurePosixPath("assets/search.js"))
-        if has_search_index:
+        if search_sharded:
+            paths.append(PurePosixPath("assets/search-index-meta.js"))
+            for idx in range(search_shard_count):
+                paths.append(PurePosixPath(f"assets/search-body-{idx}.js"))
+        elif has_search_index:
             paths.append(PurePosixPath("assets/search-index.js"))
     if has_mermaid and config.mermaid:
         paths.append(PurePosixPath("assets/mermaid-init.js"))
@@ -109,6 +115,8 @@ def emit_static(
     *,
     has_mermaid: bool = False,
     search_index_js: str | None = None,
+    search_meta_js: str | None = None,
+    search_body_shards: Sequence[str] = (),
     nav_data_js: str | None = None,
 ) -> list[Path]:
     """Emit built-in CSS/JS, vendored Mermaid (if needed), Pygments CSS, and custom.css.
@@ -137,7 +145,15 @@ def emit_static(
 
     if config.search.enabled:
         _copy_pkg("js/search.js", "assets/search.js")
-        if search_index_js is not None:
+        if search_meta_js is not None:
+            dest_meta = out_dir / "assets" / "search-index-meta.js"
+            if write_if_changed(dest_meta, search_meta_js.encode("utf-8")):
+                written.append(dest_meta)
+            for idx, shard_js in enumerate(search_body_shards):
+                dest_shard = out_dir / "assets" / f"search-body-{idx}.js"
+                if write_if_changed(dest_shard, shard_js.encode("utf-8")):
+                    written.append(dest_shard)
+        elif search_index_js is not None:
             dest_idx = out_dir / "assets" / "search-index.js"
             if write_if_changed(dest_idx, search_index_js.encode("utf-8")):
                 written.append(dest_idx)

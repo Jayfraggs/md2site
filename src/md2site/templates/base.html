@@ -35,6 +35,9 @@
         class="search-trigger"
         aria-label="Search documentation"
         data-search-enabled="{{ 'true' if search_enabled else 'false' }}"
+        {%- if search_sharded %}
+        data-search-sharded="true"
+        {%- endif %}
         disabled
         hidden
       >Search <kbd>Ctrl+K</kbd></button>

@@ -133,6 +133,7 @@ class RenderSession:
     quoted_out_rels: dict[PurePosixPath, str]
     nav_hrefs_by_dir: dict[PurePosixPath, dict[PurePosixPath, str]]
     nav_windowed: bool = False
+    search_sharded: bool = False
     page_template: Any = None
     nav_ids: dict[int, str] = field(default_factory=dict)
     dir_quoted_hrefs: dict[int, str] = field(default_factory=dict)
@@ -144,7 +145,13 @@ class RenderSession:
     large_index_children: dict[PurePosixPath, list[NavNode]] = field(default_factory=dict)
 
     @classmethod
-    def create(cls, site: Site, *, strict: bool = False) -> RenderSession:
+    def create(
+        cls,
+        site: Site,
+        *,
+        strict: bool = False,
+        search_sharded: bool = False,
+    ) -> RenderSession:
         flat_nav = flatten(site.nav)
         flat_index = {p.rel: i for i, p in enumerate(flat_nav)}
         trails_map = build_nav_breadcrumbs_map(site.nav)
@@ -163,6 +170,7 @@ class RenderSession:
             quoted_out_rels=quoted_out_rels,
             nav_hrefs_by_dir={},
             nav_windowed=windowed,
+            search_sharded=search_sharded,
             page_template=env.get_template("page.html"),
         )
         if windowed:
@@ -519,6 +527,7 @@ def _base_context(
         ),
         "has_custom_css": session.has_custom_css if session is not None else _has_custom_css(site),
         "search_enabled": site.config.search.enabled,
+        "search_sharded": session.search_sharded if session is not None else False,
     }
 
 

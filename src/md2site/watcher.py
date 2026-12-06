@@ -24,7 +24,7 @@ from md2site.markdown import make_engine, parse, render
 from md2site.model import Diagnostic, Page, Site
 from md2site.nav import flatten
 from md2site.render import render_page
-from md2site.search import build_search_index_js
+from md2site.search import build_search_payloads
 from md2site.server import first_page_url, start_server, stop_server
 from md2site.titles import page_title
 
@@ -308,12 +308,29 @@ class WatchSession:
             skipped += 1
 
         if self.config.search.enabled:
-            search_js = build_search_index_js(site)
-            dest_idx = self.config.output_dir / "assets" / "search-index.js"
-            if write_if_changed(dest_idx, search_js.encode("utf-8")):
-                written.append(dest_idx)
-            else:
-                skipped += 1
+            assets_dir = self.config.output_dir / "assets"
+            was_sharded = (assets_dir / "search-index-meta.js").is_file()
+            payloads = build_search_payloads(site)
+            if payloads.sharded != was_sharded:
+                return None
+            if payloads.sharded and payloads.meta_js is not None:
+                dest_meta = assets_dir / "search-index-meta.js"
+                if write_if_changed(dest_meta, payloads.meta_js.encode("utf-8")):
+                    written.append(dest_meta)
+                else:
+                    skipped += 1
+                for idx, shard_js in enumerate(payloads.body_shards):
+                    dest_shard = assets_dir / f"search-body-{idx}.js"
+                    if write_if_changed(dest_shard, shard_js.encode("utf-8")):
+                        written.append(dest_shard)
+                    else:
+                        skipped += 1
+            elif payloads.index_js is not None:
+                dest_idx = assets_dir / "search-index.js"
+                if write_if_changed(dest_idx, payloads.index_js.encode("utf-8")):
+                    written.append(dest_idx)
+                else:
+                    skipped += 1
 
         site.diagnostics = single_site.diagnostics
         duration_ms = int((time.perf_counter() - t0) * 1000)

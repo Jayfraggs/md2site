@@ -244,6 +244,7 @@
     openBtn.hidden = false;
 
     var rootPrefix = getRootPrefix();
+    var isSharded = openBtn.getAttribute("data-search-sharded") === "true";
     var backdrop = null;
     var dialog = null;
     var input = null;
@@ -254,6 +255,7 @@
     var currentResults = [];
     var indexState = "idle"; // idle | loading | ready | error
     var lastFocused = null;
+    var shardsStarted = false;
 
     function ensureModal() {
       if (backdrop) {
@@ -412,10 +414,85 @@
       }
     }
 
+    function applyShard(idx, shardIdx) {
+      var store = window.__MD2SITE_SHARDS__;
+      var payload = store && store[shardIdx];
+      if (!payload || !Array.isArray(payload.b)) {
+        return;
+      }
+      var start = payload.s || 0;
+      var bodies = payload.b;
+      for (var k = 0; k < bodies.length; k++) {
+        if (idx[start + k]) {
+          idx[start + k].b = bodies[k];
+        }
+      }
+      if (backdrop && !backdrop.hidden && input && input.value.trim()) {
+        renderResults();
+      }
+    }
+
+    function loadBodyShards(idx, totalShards) {
+      if (shardsStarted || !totalShards) {
+        return;
+      }
+      shardsStarted = true;
+      function loadNext(shardIdx) {
+        if (shardIdx >= totalShards) {
+          return;
+        }
+        if (window.__MD2SITE_SHARDS__ && window.__MD2SITE_SHARDS__[shardIdx]) {
+          applyShard(idx, shardIdx);
+          loadNext(shardIdx + 1);
+          return;
+        }
+        var s = document.createElement("script");
+        s.src = rootPrefix + "assets/search-body-" + shardIdx + ".js";
+        s.async = true;
+        s.onload = function () {
+          applyShard(idx, shardIdx);
+          loadNext(shardIdx + 1);
+        };
+        s.onerror = function () {
+          if (s.parentNode) {
+            s.parentNode.removeChild(s);
+          }
+          loadNext(shardIdx + 1);
+        };
+        document.head.appendChild(s);
+      }
+      loadNext(0);
+    }
+
+    function initFromMeta(meta) {
+      var entries = meta.entries;
+      var idx = [];
+      for (var i = 0; i < entries.length; i++) {
+        var e = entries[i];
+        idx.push({ t: e.t, u: e.u, h: e.h || [], b: "" });
+      }
+      window.__MD2SITE_INDEX__ = idx;
+      for (var j = 0; j < (meta.shards || 0); j++) {
+        if (window.__MD2SITE_SHARDS__ && window.__MD2SITE_SHARDS__[j]) {
+          applyShard(idx, j);
+        }
+      }
+      indexState = "ready";
+      renderResults();
+      loadBodyShards(idx, meta.shards || 0);
+    }
+
     function loadIndexIfNeeded() {
       if (window.__MD2SITE_INDEX__) {
         indexState = "ready";
         renderResults();
+        if (isSharded && window.__MD2SITE_META__) {
+          loadBodyShards(window.__MD2SITE_INDEX__, window.__MD2SITE_META__.shards || 0);
+        }
+        return;
+      }
+      if (isSharded && window.__MD2SITE_META__ && Array.isArray(window.__MD2SITE_META__.entries)) {
+        initFromMeta(window.__MD2SITE_META__);
         return;
       }
       if (indexState === "loading") {
@@ -426,10 +503,17 @@
       statusEl.textContent = "Loading\u2026";
 
       var script = document.createElement("script");
-      script.src = rootPrefix + "assets/search-index.js";
+      script.src = rootPrefix + (isSharded ? "assets/search-index-meta.js" : "assets/search-index.js");
       script.async = true;
       script.onload = function () {
-        if (Array.isArray(window.__MD2SITE_INDEX__)) {
+        if (isSharded) {
+          if (window.__MD2SITE_META__ && Array.isArray(window.__MD2SITE_META__.entries)) {
+            initFromMeta(window.__MD2SITE_META__);
+          } else {
+            indexState = "error";
+            statusEl.textContent = "Failed to load search index.";
+          }
+        } else if (Array.isArray(window.__MD2SITE_INDEX__)) {
           indexState = "ready";
           renderResults();
         } else {
