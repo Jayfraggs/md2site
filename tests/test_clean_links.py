@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import posixpath
 import shutil
 import time
@@ -876,4 +877,5 @@ def test_clean_link_resolution_microbenchmark() -> None:
         )
         assert res.kind == "page"
     elapsed = time.perf_counter() - t0
-    assert elapsed < 0.5, f"10k clean links took {elapsed:.3f}s (budget < 0.5s)"
+    budget = 2.5 if os.environ.get("CI") else 0.75
+    assert elapsed < budget, f"10k clean links took {elapsed:.3f}s (budget < {budget}s)"

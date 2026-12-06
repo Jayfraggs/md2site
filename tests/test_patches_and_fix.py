@@ -121,7 +121,8 @@ def test_suggest_patch_and_fix_loop_on_site_broken(
     assert "MD2S001" in human_cap.err
 
     patch_file = work / "fix.patch"
-    patch_file.write_text(human_cap.out, encoding="utf-8")
+    target_nl = "\r\n" if b"\r\n" in (docs / "index.md").read_bytes() else "\n"
+    patch_file.write_text(human_cap.out, encoding="utf-8", newline=target_nl)
     git_chk = subprocess.run(
         ["git", "apply", "--check", str(patch_file)],
         cwd=docs,

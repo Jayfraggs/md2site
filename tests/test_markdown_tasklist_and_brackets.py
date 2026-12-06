@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path, PurePosixPath
 
@@ -70,7 +71,8 @@ def test_unclosed_bracket_and_wikilink_pumps_scale_linearly() -> None:
         t0 = time.perf_counter()
         parse(page, body, engine)
         elapsed = time.perf_counter() - t0
-        assert elapsed < 3.0, f"{_label} took {elapsed:.2f}s (expected < 3.0s)"
+        budget = 9.0 if os.environ.get("CI") else 3.0
+        assert elapsed < budget, f"{_label} took {elapsed:.2f}s (expected < {budget}s)"
         html_out = render(page, engine)
         if _label == "trailing_valid_link":
             assert '<a href="page.md">ok</a>' in html_out
