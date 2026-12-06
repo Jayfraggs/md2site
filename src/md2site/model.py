@@ -43,6 +43,8 @@ class Page:
     headings: list[Heading] = field(default_factory=list)
     tokens: list[Any] = field(default_factory=list)
     text: str = ""
+    _body: str | None = field(default=None, init=False, repr=False)
+    _body_line_offset: int = field(default=0, init=False, repr=False)
 
 
 @dataclass

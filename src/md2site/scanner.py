@@ -218,7 +218,9 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                 )
             )
 
-        meta, body, _offset, fm_err = split_front_matter(text)
+        meta, body, body_offset, fm_err = split_front_matter(
+            text, max_bytes=config.max_front_matter_bytes
+        )
         if fm_err is not None:
             diagnostics.append(
                 Diagnostic(
@@ -251,14 +253,17 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                 "aliases": aliases,
                 "tags": tags,
                 "meta": meta,
+                "body": body,
+                "body_offset": body_offset,
             }
         )
 
     out_map, path_diags = assign_out_rels([c["rel"] for c in candidates])
     diagnostics.extend(path_diags)
 
-    pages = [
-        Page(
+    pages: list[Page] = []
+    for c in candidates:
+        page = Page(
             src=c["src"],
             rel=c["rel"],
             out_rel=out_map[c["rel"]],
@@ -270,7 +275,8 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             tags=c["tags"],
             meta=c["meta"],
         )
-        for c in candidates
-    ]
+        page._body = c["body"]
+        page._body_line_offset = c["body_offset"]
+        pages.append(page)
     pages.sort(key=lambda p: p.rel.as_posix())
     return pages, diagnostics

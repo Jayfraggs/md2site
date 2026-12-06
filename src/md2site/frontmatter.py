@@ -139,35 +139,130 @@ def _parse_inline_list(raw: str) -> tuple[list[Any] | None, str | None]:
     return parsed, None
 
 
-def split_front_matter(text: str) -> tuple[dict[str, Any], str, int, str | None]:
+_DEFAULT_MAX_FRONT_MATTER_BYTES = 262_144
+
+
+def _normalize_newlines(text: str) -> str:
+    if "\r" not in text:
+        return text
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def split_front_matter(
+    text: str,
+    *,
+    max_bytes: int = _DEFAULT_MAX_FRONT_MATTER_BYTES,
+) -> tuple[dict[str, Any], str, int, str | None]:
     """Split optional YAML-subset front matter from a Markdown document.
 
     Returns ``(meta, body, body_line_offset, error)``. Tolerates UTF-8 BOM and
-    CRLF line endings. On malformed front matter, returns empty ``meta`` and
-    an ``error`` message without raising.
+    CRLF line endings. Scans line-by-line up to ``max_bytes`` (0 disables cap);
+    if front matter starts with ``---`` and does not close within ``max_bytes``,
+    aborts scanning and emits an error without scanning the rest of the file.
     """
-    cleaned = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-    lines = cleaned.split("\n")
-    if not lines or lines[0].rstrip(" \t") != "---":
-        return {}, cleaned, 0, None
+    pos = 1 if text.startswith("\ufeff") else 0
+    n = len(text)
+    if pos >= n:
+        return {}, "", 0, None
 
+    # Inspect first line only before deciding to scan front matter.
+    nl = text.find("\n", pos)
+    cr = text.find("\r", pos, nl if nl != -1 else n)
+    if cr != -1:
+        first_end = cr
+        eol_end = cr + 2 if (cr + 1 < n and text[cr + 1] == "\n") else cr + 1
+    elif nl != -1:
+        first_end = nl
+        eol_end = nl + 1
+    else:
+        first_end = n
+        eol_end = n
+
+    if text[pos:first_end].rstrip(" \t") != "---":
+        return {}, _normalize_newlines(text[pos:]), 0, None
+
+    if first_end == n or eol_end >= n:
+        return (
+            {},
+            _normalize_newlines(text[pos:]),
+            0,
+            ("Unterminated front matter block (missing closing '---')"),
+        )
+
+    fm_lines: list[tuple[int, str]] = []
+    first_seg = text[pos:eol_end]
+    fm_bytes = len(first_seg) if first_seg.isascii() else len(first_seg.encode("utf-8"))
+    if max_bytes > 0 and fm_bytes > max_bytes:
+        return (
+            {},
+            "",
+            0,
+            f"Unterminated front matter block (exceeded {max_bytes} bytes without closing '---')",
+        )
+
+    cur = eol_end
+    line_idx = 1
     close_idx: int | None = None
-    for idx in range(1, len(lines)):
-        if lines[idx].rstrip(" \t") in ("---", "..."):
-            close_idx = idx
+    body_start = n
+
+    while cur < n:
+        limit = min(n, cur + max(1, max_bytes - fm_bytes) + 2) if max_bytes > 0 else n
+        nl = text.find("\n", cur, limit)
+        cr = text.find("\r", cur, nl if nl != -1 else limit)
+        if cr != -1:
+            line_end = cr
+            next_cur = cr + 2 if (cr + 1 < n and text[cr + 1] == "\n") else cr + 1
+        elif nl != -1:
+            line_end = nl
+            next_cur = nl + 1
+        elif limit < n:
+            return (
+                {},
+                "",
+                0,
+                f"Unterminated front matter block (exceeded {max_bytes} bytes "
+                "without closing '---')",
+            )
+        else:
+            line_end = n
+            next_cur = n
+
+        raw_line = text[cur:line_end]
+        if raw_line.rstrip(" \t") in ("---", "..."):
+            close_idx = line_idx
+            body_start = next_cur
             break
 
-    if close_idx is None:
-        return {}, cleaned, 0, "Unterminated front matter block (missing closing '---')"
+        seg = text[cur:next_cur]
+        fm_bytes += len(seg) if seg.isascii() else len(seg.encode("utf-8"))
+        if max_bytes > 0 and fm_bytes > max_bytes:
+            return (
+                {},
+                "",
+                0,
+                f"Unterminated front matter block (exceeded {max_bytes} bytes "
+                "without closing '---')",
+            )
 
-    body = "\n".join(lines[close_idx + 1 :])
+        fm_lines.append((line_idx, raw_line))
+        line_idx += 1
+        cur = next_cur
+
+    if close_idx is None:
+        return (
+            {},
+            _normalize_newlines(text[pos:]),
+            0,
+            ("Unterminated front matter block (missing closing '---')"),
+        )
+
+    body = _normalize_newlines(text[body_start:])
     body_line_offset = close_idx + 1
 
     meta: dict[str, Any] = {}
     current_list_key: str | None = None
 
-    for line_idx in range(1, close_idx):
-        raw_line = lines[line_idx]
+    for line_idx, raw_line in fm_lines:
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#"):
             continue

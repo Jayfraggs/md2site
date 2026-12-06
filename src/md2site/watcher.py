@@ -236,7 +236,9 @@ class WatchSession:
         except OSError:
             return None
 
-        meta, body, _offset, fm_err = split_front_matter(raw_text)
+        meta, body, _offset, fm_err = split_front_matter(
+            raw_text, max_bytes=self.config.max_front_matter_bytes
+        )
         if fm_err is not None:
             return None
 

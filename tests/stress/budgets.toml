@@ -179,7 +179,6 @@ max_rss_mb = 250.0
 [fm_unclosed5mb]
 max_secs = 1.5
 max_rss_mb = 200.0
-known_issue = "22"
 
 [fm_keys100k]
 max_secs = 5.0

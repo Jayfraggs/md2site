@@ -62,8 +62,12 @@ def run_pipeline(
     # Pass 2a: parse (reuse one MarkdownIt engine per run)
     engine = make_engine(config)
     for page in pages:
-        raw_text = page.src.read_bytes().decode("utf-8-sig", errors="replace")
-        parse(page, raw_text, engine)
+        if page._body is not None:
+            parse(page, page._body, engine, body_line_offset=page._body_line_offset)
+            page._body = None
+        else:
+            raw_text = page.src.read_bytes().decode("utf-8-sig", errors="replace")
+            parse(page, raw_text, engine)
 
     # Pass 2b: index + resolve
     cfg_label = config.config_path.name if config.config_path is not None else "md2site.config.json"

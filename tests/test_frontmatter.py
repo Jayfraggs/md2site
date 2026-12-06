@@ -100,3 +100,37 @@ def test_escapes_null_tilde_and_ellipsis_terminator() -> None:
     }
     assert body == "Body text\n"
     assert offset == 7
+
+
+def test_bounded_front_matter_max_bytes() -> None:
+    small_unclosed = "---\ntitle: Oops\n# Body keeps working\n"
+    meta, body, offset, err = split_front_matter(small_unclosed, max_bytes=1024)
+    assert meta == {}
+    assert "Oops" in body
+    assert offset == 0
+    assert err is not None and "missing closing" in err
+
+    big_unclosed = "---\n" + ("key: value\n" * 50_000)
+    meta, body, offset, err = split_front_matter(big_unclosed, max_bytes=4096)
+    assert meta == {}
+    assert body == ""
+    assert offset == 0
+    assert err is not None and "4096" in err
+
+    huge_single_line = "---\n" + ("x" * 10_000)
+    meta2, body2, offset2, err2 = split_front_matter(huge_single_line, max_bytes=256)
+    assert meta2 == {}
+    assert body2 == ""
+    assert offset2 == 0
+    assert err2 is not None and "256" in err2
+
+    closed_over_cap = "---\ntitle: " + ("a" * 500) + "\n---\n# Real Body\n"
+    meta3, _b3, _o3, err3 = split_front_matter(closed_over_cap, max_bytes=128)
+    assert meta3 == {}
+    assert err3 is not None and "128" in err3
+
+    meta4, body4, offset4, err4 = split_front_matter(closed_over_cap, max_bytes=0)
+    assert err4 is None
+    assert meta4 == {"title": "a" * 500}
+    assert body4 == "# Real Body\n"
+    assert offset4 == 3

@@ -301,7 +301,11 @@ def make_engine(config: Config) -> MarkdownIt:
     """Construct and configure a reusable ``MarkdownIt`` engine instance."""
     md = MarkdownIt(
         "commonmark",
-        {"html": config.allow_html, "md2site_mermaid": config.mermaid},
+        {
+            "html": config.allow_html,
+            "md2site_mermaid": config.mermaid,
+            "md2site_max_front_matter_bytes": config.max_front_matter_bytes,
+        },
     ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
     md.use(footnote_plugin)
@@ -449,7 +453,8 @@ def parse(
 ) -> None:
     """Parse ``text`` into ``page.tokens``, ``page.headings``, and ``page.text``."""
     if body_line_offset is None:
-        _, body, offset, _ = split_front_matter(text)
+        max_fm_bytes = int(engine.options.get("md2site_max_front_matter_bytes", 262144))
+        _, body, offset, _ = split_front_matter(text, max_bytes=max_fm_bytes)
     else:
         body = text
         offset = body_line_offset
