@@ -1,0 +1,4 @@
+# Features currently implemented in md2site (one per line).
+# Manifest cases in tests/fixtures/*/expected.json whose `feature` is not
+# listed here are skipped by tests/test_fixture_manifests.py.
+clean_links
