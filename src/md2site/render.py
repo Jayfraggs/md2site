@@ -498,6 +498,7 @@ def _base_context(
     from_out: PurePosixPath,
     current_rel: PurePosixPath | None,
     has_mermaid: bool,
+    has_math: bool = False,
     session: RenderSession | None = None,
 ) -> dict[str, Any]:
     windowed = session.nav_windowed if session is not None else is_windowed_nav(site)
@@ -518,6 +519,10 @@ def _base_context(
         "nav_html": nav_html,
         "nav_windowed": windowed,
         "has_mermaid": has_mermaid,
+        "has_math": has_math,
+        "math_macros": dict(site.config.math.macros)
+        if (has_math and site.config.math.macros)
+        else None,
         "theme": site.config.theme,
         "theme_css": session.theme_css
         if session is not None
@@ -575,6 +580,7 @@ def render_page(
     ]
     toc = [h for h in page.headings if h.level in (2, 3)]
     has_mermaid = bool(site.config.mermaid and page.meta.get("_has_mermaid", False))
+    has_math = bool(site.config.math.enabled and page.meta.get("_has_math", False))
 
     rendered_body = body_html
     if session is not None and session.nav_windowed:
@@ -589,6 +595,7 @@ def render_page(
         from_out=page.out_rel,
         current_rel=page.rel,
         has_mermaid=has_mermaid,
+        has_math=has_math,
         session=session,
     )
     ctx.update(
@@ -630,6 +637,7 @@ def render_synthetic_dir_index(
         from_out=out_rel,
         current_rel=None,
         has_mermaid=False,
+        has_math=False,
         session=session,
     )
     ctx.update(
@@ -680,6 +688,7 @@ def render_landing(
         from_out=root_out,
         current_rel=None,
         has_mermaid=False,
+        has_math=False,
         session=session,
     )
     ctx.update(

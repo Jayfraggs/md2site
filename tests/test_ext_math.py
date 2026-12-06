@@ -143,3 +143,83 @@ def test_math_disabled_escapes_and_config_macros(tmp_path: Path) -> None:
     assert loaded.math.enabled is True
     assert loaded.math.max_length == 2000
     assert loaded.math.macros == (("\\R", "\\mathbb{R}"),)
+
+
+def test_math_corpus_renders_clean_katex_mathml() -> None:
+    import json
+    import re
+    import shutil
+    import subprocess
+
+    corpus_path = Path(__file__).parent / "fixtures" / "math_corpus.md"
+    raw = corpus_path.read_text(encoding="utf-8")
+    page, html_out = _render_math(raw)
+    inline_count = html_out.count('class="math math-inline"')
+    display_count = html_out.count('class="math math-display"')
+    assert inline_count + display_count >= 25
+    assert page.meta.get("_has_math") is True
+
+    # If node is present, verify every formula in math_corpus.md produces <math> via vendored KaTeX
+    node = shutil.which("node")
+    katex_bundle = (
+        Path(__file__).parents[1] / "src" / "md2site" / "static" / "vendor" / "katex.min.js"
+    )
+    if node and katex_bundle.is_file():
+        exprs = [
+            (m.group(1) == "math-display", __import__("html").unescape(m.group(2)))
+            for m in re.finditer(
+                r'class="math (math-inline|math-display)">(.*?)</(?:span|div)>',
+                html_out,
+                flags=re.DOTALL,
+            )
+        ]
+        assert len(exprs) == inline_count + display_count
+        script = (
+            "const katex = require(process.argv[1]);\n"
+            "const items = JSON.parse(process.argv[2]);\n"
+            "for (const [disp, tex] of items) {\n"
+            '  const out = katex.renderToString(tex, {displayMode: disp, output: "mathml", '
+            'throwOnError: true, strict: "ignore", trust: false, maxExpand: 1000, maxSize: 20});\n'
+            '  if (!out.includes("<math")) throw new Error("Missing <math> for " + tex);\n'
+            "}\n"
+        )
+        proc = subprocess.run(
+            [node, "-e", script, str(katex_bundle), json.dumps(exprs)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"KaTeX render failed: {proc.stderr}"
+
+
+def test_math_conditional_asset_emission_and_macros(tmp_path: Path) -> None:
+    from md2site.build import run_pipeline
+
+    docs = tmp_path / "docs"
+    nested = docs / "deep" / "sub"
+    nested.mkdir(parents=True)
+    (docs / "index.md").write_text("# Plain\n\nCosts $5 or $10.\n", encoding="utf-8")
+    (nested / "calc.md").write_text("# Calc\n\nUse $\\R^3$ space.\n", encoding="utf-8")
+
+    out = tmp_path / "_site"
+    cfg = Config(
+        site_title="Math Site",
+        docs_dir=docs,
+        output_dir=out,
+        repo_root=tmp_path,
+        math=MathConfig(enabled=True, max_length=4000, macros=(("\\R", "\\mathbb{R}"),)),
+    )
+    res = run_pipeline(cfg, write=True)
+    assert not res.diagnostics
+    assert (out / "assets" / "vendor" / "katex.min.js").is_file()
+    assert (out / "assets" / "math-init.js").is_file()
+
+    plain_html = (out / "index.html").read_text(encoding="utf-8")
+    assert "katex" not in plain_html
+    assert "math-init.js" not in plain_html
+
+    calc_html = (out / "deep" / "sub" / "calc.html").read_text(encoding="utf-8")
+    assert "../../assets/vendor/katex.min.js" in calc_html
+    assert "../../assets/math-init.js" in calc_html
+    assert "__MD2SITE_MATH_MACROS__" in calc_html
+    assert "\\mathbb{R}" in calc_html or "\\\\mathbb{R}" in calc_html

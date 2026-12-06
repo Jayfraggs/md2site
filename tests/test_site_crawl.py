@@ -176,12 +176,12 @@ def test_crawl_site_full_all_modes_and_principles(
                     f"Missing cross-page anchor #{frag_part} in {target_fs} from {html_path}"
                 )
 
-    # Principle scan on CSS and first-party JS (vendor/mermaid.min.js checked for no ESM)
+    # Principle scan on CSS and first-party JS (vendored JS checked for no ESM)
     for asset_file in sorted(out_dir.rglob("*")):
         if not asset_file.is_file():
             continue
         rel = asset_file.relative_to(out_dir).as_posix()
-        if rel == "assets/vendor/mermaid.min.js":
+        if rel.startswith("assets/vendor/") and rel.endswith(".js"):
             assert 'type="module"' not in asset_file.read_text(encoding="utf-8", errors="ignore")
             continue
         if asset_file.suffix in (".css", ".js"):
@@ -200,17 +200,20 @@ def test_crawl_site_full_all_modes_and_principles(
     )
     assert len(search_entries) == 7
 
-    # Mermaid vendor present because site_full includes a Mermaid page
+    # Mermaid vendor present because site_full includes a Mermaid page; KaTeX omitted
     assert (out_dir / "assets" / "vendor" / "mermaid.min.js").is_file()
+    assert not (out_dir / "assets" / "vendor" / "katex.min.js").exists()
 
 
-def test_mermaid_vendor_omitted_when_no_mermaid_pages(tmp_path: Path) -> None:
+def test_mermaid_and_katex_vendors_omitted_when_unused(tmp_path: Path) -> None:
     docs = tmp_path / "docs"
     docs.mkdir()
-    (docs / "index.md").write_text("# Simple\n\nNo diagrams here.\n", encoding="utf-8")
+    (docs / "index.md").write_text("# Simple\n\nNo diagrams or math ($5).\n", encoding="utf-8")
 
     assert main(["build", str(docs)]) == 0
     assert not (docs / "_site" / "assets" / "vendor" / "mermaid.min.js").exists()
+    assert not (docs / "_site" / "assets" / "vendor" / "katex.min.js").exists()
+    assert not (docs / "_site" / "assets" / "math-init.js").exists()
 
 
 def test_crawl_local_links_with_query_parameters(

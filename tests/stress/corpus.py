@@ -198,6 +198,11 @@ def mixed_site(docs: Path, n: int, *, seed: int = 42) -> None:
         )
         mermaid = "```mermaid\ngraph LR\n  A --> B\n```\n\n" if i % 10 == 0 else ""
         toc = "[TOC]\n\n" if i % 5 == 0 else ""
+        math_seg = (
+            "Inline math $E = mc^2$ and display:\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n"
+            if i % 8 == 0
+            else ""
+        )
         extras = (
             "Feature ==highlight== H~2~O x^2^ :rocket: https://example.com/docs\n\n"
             "Term\n:   Defined entry.\n\n"
@@ -213,6 +218,7 @@ def mixed_site(docs: Path, n: int, *, seed: int = 42) -> None:
             f"{toc}"
             f"Cross link [Next](/d{nxt % dirs}/page_{nxt}#page-{nxt}) and [[page_{nxt}]].\n\n"
             f"{extras}"
+            f"{math_seg}"
             f"{broken}"
             f"| Col A | Col B |\n|---|---|\n| {i} | ok |\n\n"
             f'```python{{1}} title="fn_{i}.py" showLineNumbers\n'

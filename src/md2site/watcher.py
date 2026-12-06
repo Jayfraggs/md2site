@@ -146,6 +146,7 @@ def _page_signature(page: Page, outgoing: tuple[str, ...]) -> tuple[Any, ...]:
         page.aliases,
         page.meta.get("search"),
         bool(page.meta.get("_has_mermaid")),
+        bool(page.meta.get("_has_math")),
         tuple(page.headings),
         outgoing,
     )

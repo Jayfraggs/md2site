@@ -84,5 +84,12 @@
   <script defer src="{{ root }}assets/vendor/mermaid.min.js"></script>
   <script defer src="{{ root }}assets/mermaid-init.js"></script>
   {% endif %}
+  {% if has_math %}
+  {% if math_macros %}
+  <script>window.__MD2SITE_MATH_MACROS__={{ math_macros | tojson }};</script>
+  {% endif %}
+  <script defer src="{{ root }}assets/vendor/katex.min.js"></script>
+  <script defer src="{{ root }}assets/math-init.js"></script>
+  {% endif %}
 </body>
 </html>

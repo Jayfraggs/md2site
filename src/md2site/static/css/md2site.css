@@ -1170,6 +1170,23 @@ details.callout:not([open]) > summary.callout-title {
   color: var(--broken-color);
 }
 
+/* Math (KaTeX MathML & no-JS TeX fallback) */
+math {
+  color: inherit;
+}
+
+.math-display {
+  display: block;
+  overflow-x: auto;
+  text-align: center;
+  margin: 1em 0;
+}
+
+.math:not([data-rendered]) {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+}
+
 /* Print stylesheet */
 @media print {
   .site-header,
@@ -1228,6 +1245,7 @@ details.callout:not([open]) > summary.callout-title {
 
   .code-block,
   .callout,
+  .math-display,
   .table-wrap {
     break-inside: avoid;
   }

@@ -156,6 +156,13 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
             "::: code-group\n```sh [npm]\nnpm i\n```\n```sh [pnpm]\npnpm i\n```\n:::\n",
         ]
     )
+    math_blk = st.sampled_from(
+        [
+            "Energy $E = mc^2$ and $5 price.\n",
+            "$$\n\\int_0^1 x\\,dx\n$$\n",
+            "Inline \\(x + y\\) and $|x|$ norm.\n",
+        ]
+    )
 
     return st.one_of(
         heading,
@@ -169,6 +176,7 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         admon,
         container_blk,
         tabs_blk,
+        math_blk,
         footnote,
         task,
         deflist,

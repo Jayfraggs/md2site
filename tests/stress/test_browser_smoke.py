@@ -52,6 +52,8 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
         "    Linux body B.\n\n"
         '=== "macOS"\n'
         "    macOS body B.\n\n"
+        "Formula $E = mc^2$ and display:\n\n"
+        "$$\n\\nabla \\cdot \\mathbf{E} = \\frac{\\rho}{\\varepsilon_0}\n$$\n\n"
         "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n",
         encoding="utf-8",
     )
@@ -103,9 +105,10 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 page.goto((out / "index.html").as_uri(), wait_until="load")
                 assert page.title()
 
-                # 2. Check Mermaid rendered an <svg>
+                # 2. Check Mermaid rendered an <svg> and KaTeX rendered <math> (MathML-only)
                 svg_count = page.locator("svg").count()
                 assert svg_count >= 1, "Expected Mermaid SVG output on index page"
+                assert page.locator(".math[data-rendered='true'] math").count() >= 2
 
                 # 2b. Content tabs keyboard nav, cross-group sync, and print mode
                 first_tabs = page.locator(".tabs").first
@@ -143,7 +146,7 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 reloaded_theme = page.evaluate("document.documentElement.dataset.theme")
                 assert reloaded_theme == after_theme
 
-                # 5. Depth >= 3 asset & CSS check
+                # 5. Depth >= 3 asset & CSS check (Leaf has no math -> KaTeX omitted)
                 leaf_url = (out / "a" / "b" / "c" / "leaf.html").as_uri()
                 page.goto(leaf_url, wait_until="load")
                 img_ok = page.evaluate(
@@ -161,13 +164,14 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 )
                 assert overflow <= 2, f"Horizontal overflow on 375px viewport: {overflow}px"
 
-                # 7. No-JS progressive fallback shows all tab panels stacked
+                # 7. No-JS progressive fallback shows stacked tab panels and monospace TeX source
                 nojs_ctx = browser.new_context(java_script_enabled=False)
                 try:
                     nojs_page = nojs_ctx.new_page()
                     nojs_page.goto((out / "index.html").as_uri(), wait_until="load")
                     assert nojs_page.locator(".tab-panel:has-text('Linux body A.')").is_visible()
                     assert nojs_page.locator(".tab-panel:has-text('macOS body A.')").is_visible()
+                    assert nojs_page.locator(".math.math-inline:has-text('E = mc^2')").is_visible()
                 finally:
                     nojs_ctx.close()
 

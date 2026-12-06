@@ -129,3 +129,11 @@ Group consecutive `=== "Label"` blocks sharing indentation with 4-space indented
 - Static HTML never sets `hidden`, so disabling JavaScript or printing shows every tab panel stacked cleanly with its `data-label` heading.
 - Tab labels and panel contents are both indexed for full-text search.
 
+## TeX Math (`math`)
+
+Enabled by default (`math.enabled: true`, `math.max_length: 4000`):
+
+- **Delimiters:** Inline `$E = mc^2$` and `\(...\)`; display `$$...$$`, `\[...\]`, and ```` ```math ```` fenced blocks.
+- **Pandoc currency-safe rules:** Opening `$` must not be followed by whitespace; closing `$` must not be preceded by whitespace or followed by a digit (so `$5 and $10` stays literal); escape literal dollars with `\$`. Code spans, fenced code blocks, bare URLs, and HTML attributes stay untouched; unescaped `|` pipes inside table math (`$|x|$`) do not split GFM cells.
+- **Bounded input (`MD2S014`):** Formulas longer than `math.max_length` render as literal text with diagnostic warning `MD2S014`.
+- **Offline MathML rendering & fallback:** [`assets.py`](../src/md2site/assets.py) emits vendored `assets/vendor/katex.min.js` (`0.19.1`) and `assets/math-init.js` **only** when a site contains math, and only math-bearing pages load those scripts (`defer`). KaTeX renders in `output: "mathml"` mode so zero web fonts are required over `file://` and native `<math>` inherits theme colors in Chrome/Edge, Firefox, and Safari. With JavaScript disabled, expressions render in monospace pre-wrapped TeX source. TeX source is excluded from the full-text search body while heading TOC titles keep the plain TeX text.

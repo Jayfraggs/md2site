@@ -233,6 +233,12 @@ def test_registered_regex_is_linearish(key: str) -> None:
                 "::: code-group\n" + ("```sh [pkg]\necho ok\n```\n" * max(1, n // 30)) + ":::\n"
             ),
         ),
+        ("math_dollar_100k", lambda n: "$" * n),
+        ("math_dd_50k", lambda n: "$$\n" * max(1, n // 3)),
+        ("math_paren_50k", lambda n: "\\(" * max(1, n // 2)),
+        ("math_begin_30k", lambda n: "\\begin{" * max(1, n // 7)),
+        ("math_braces_cap", lambda n: "$" + ("{" * n) + "$"),
+        ("math_alt_dollar_space", lambda n: "$ " * max(1, n // 2)),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:
@@ -243,3 +249,14 @@ def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int]
         sizes=(2_000, 8_000, 32_000),
         max_exponent=1.5,
     )
+
+
+def test_math_one_million_braces_bounded_quickly() -> None:
+    t0 = time.perf_counter()
+    env: dict[str, object] = {"block_diagnostics": []}
+    tokens = _CUSTOM_ENGINE.parse("$" + ("{" * 1_000_000) + "$", env)
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 1.0
+    assert any(d[1] == "MD2S014" for d in env["block_diagnostics"])
+    assert not env.get("_md2s_has_valid_math")
+    assert tokens

@@ -18,7 +18,7 @@ MD2S001 = 5
 MD2S002 = 0
 MD2S004 = 0
 MD2S005 = 86
-unrendered_math_pct = 1.18
+unrendered_math_pct = 0.00
 
 [corpus.mkdocs_material.baseline.syntax_leaks]
 admonition = 0

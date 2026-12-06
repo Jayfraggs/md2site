@@ -81,6 +81,7 @@ def plan_static_rel_paths(
     config: Config,
     *,
     has_mermaid: bool = False,
+    has_math: bool = False,
     has_search_index: bool = False,
     search_shard_count: int = 0,
     search_sharded: bool = False,
@@ -106,6 +107,9 @@ def plan_static_rel_paths(
     if has_mermaid and config.mermaid:
         paths.append(PurePosixPath("assets/mermaid-init.js"))
         paths.append(PurePosixPath("assets/vendor/mermaid.min.js"))
+    if has_math and config.math.enabled:
+        paths.append(PurePosixPath("assets/math-init.js"))
+        paths.append(PurePosixPath("assets/vendor/katex.min.js"))
     if (config.docs_dir / "custom.css").is_file():
         paths.append(PurePosixPath("custom.css"))
     return sorted(paths, key=lambda p: p.as_posix())
@@ -116,12 +120,13 @@ def emit_static(
     out_dir: Path,
     *,
     has_mermaid: bool = False,
+    has_math: bool = False,
     search_index_js: str | None = None,
     search_meta_js: str | None = None,
     search_body_shards: Sequence[str] = (),
     nav_data_js: str | None = None,
 ) -> list[Path]:
-    """Emit built-in CSS/JS, vendored Mermaid (if needed), Pygments CSS, and custom.css.
+    """Emit built-in CSS/JS, vendored Mermaid/KaTeX (if needed), Pygments CSS, and custom.css.
 
     Skips writes whose destination bytes are already identical. Returns the list
     of files that were actually written.
@@ -163,6 +168,10 @@ def emit_static(
     if has_mermaid and config.mermaid:
         _copy_pkg("js/mermaid-init.js", "assets/mermaid-init.js")
         _copy_pkg("vendor/mermaid.min.js", "assets/vendor/mermaid.min.js")
+
+    if has_math and config.math.enabled:
+        _copy_pkg("js/math-init.js", "assets/math-init.js")
+        _copy_pkg("vendor/katex.min.js", "assets/vendor/katex.min.js")
 
     pyg_css = pygments_css(config.theme.code_theme_light, config.theme.code_theme_dark)
     dest_pyg = out_dir / "assets" / "pygments.css"

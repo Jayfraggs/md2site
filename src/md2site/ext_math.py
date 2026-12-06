@@ -249,12 +249,25 @@ def _math_dollar_inline_rule(state: StateInline, silent: bool) -> bool:
     if pos + 1 >= posMax:
         return False
 
-    if _inside_bare_url_token(src, pos):
+    env = state.env
+    if env.get("_md2s_url_hint_src") is not src:
+        env["_md2s_url_hint_src"] = src
+        env["_md2s_url_hint"] = "://" in src or "www." in src or "WWW." in src
+    if env["_md2s_url_hint"] and _inside_bare_url_token(src, pos):
         return False
+
+    # Runs of 3+ '$' (e.g. "$$$$...") are never valid math delimiters -> consume literally
+    if src[pos + 1] == "$" and pos + 2 < posMax and src[pos + 2] == "$":
+        end_run = pos + 3
+        while end_run < posMax and src[end_run] == "$":
+            end_run += 1
+        if not silent:
+            state.append_pending(src[pos:end_run])
+        state.pos = end_run
+        return True
 
     # Inline $$...$$ form
     if src[pos + 1] == "$":
-        env = state.env
         if env.get("_md2s_dd_inline_src") is src and env.get("_md2s_dd_inline_max") == posMax:
             no_dd_from = env.get("_md2s_dd_no_from")
             if no_dd_from is not None and pos + 2 >= no_dd_from:

@@ -13,3 +13,4 @@ admonitions
 containers
 tabs
 code_group
+math
