@@ -168,3 +168,43 @@ def test_missing_path_or_bad_config_exits_2(
     rc_bad = main(["check", str(tmp_path)])
     assert rc_bad == 2
     assert "md2site check:" in capsys.readouterr().err
+
+
+def test_check_groups_repeated_target_and_caps_per_code_but_json_complete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    lines = [
+        "# Flood Test",
+        "[r1](./same_missing.md)",
+        "[r2](./same_missing.md)",
+        "[r3](./same_missing.md)",
+    ]
+    for i in range(6):
+        lines.append(f"[m{i}](./missing_{i}.md)")
+    for j in range(4):
+        lines.append(f"[a{j}](./asset_{j}.png)")
+    (docs / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (docs / "md2site.config.json").write_text(
+        json.dumps({"max_diagnostics_shown": 3}),
+        encoding="utf-8",
+    )
+
+    rc = main(["check", str(docs)])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "(+2 more on this page)" in err
+    diag_lines = [ln for ln in err.splitlines() if ln.startswith("index.md:")]
+    assert sum("  MD2S001  " in ln for ln in diag_lines) == 3
+    assert sum("  MD2S002  " in ln for ln in diag_lines) == 3
+    assert "more diagnostics suppressed" in err
+    assert "MD2S001: 4, MD2S002: 1" in err
+    assert "use --json for all 13" in err
+
+    # --json must remain complete and untruncated
+    rc_json = main(["check", str(docs), "--json"])
+    assert rc_json == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["diagnostics"]) == 13
+    assert payload["summary"]["warnings"] == 13

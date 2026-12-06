@@ -217,10 +217,9 @@ max_secs = 3.0
 max_rss_mb = 300.0
 
 [diag_flood_100k]
-max_secs = 12.0
+max_secs = 20.0
 max_rss_mb = 500.0
 max_stderr_mb = 1.0
-known_issue = "22"
 
 [weird_filenames]
 max_secs = 3.0

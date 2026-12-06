@@ -9,7 +9,7 @@ from typing import Any
 from md2site.config import Config
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Heading:
     """A parsed Markdown heading with its generated anchor ID."""
 
@@ -18,7 +18,7 @@ class Heading:
     id: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class AssetCopy:
     """An asset file scheduled to be copied into the output directory."""
 
@@ -58,7 +58,7 @@ class NavNode:
     dir_rel: PurePosixPath | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Diagnostic:
     """A structured warning or error produced during build or check."""
 

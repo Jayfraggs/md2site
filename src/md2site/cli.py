@@ -190,15 +190,55 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _print_grouped_diagnostics(diagnostics: list[Diagnostic]) -> None:
+def _print_grouped_diagnostics(
+    diagnostics: list[Diagnostic],
+    *,
+    max_per_code: int = 200,
+) -> None:
     if not diagnostics:
         return
-    by_file: dict[str, list[Diagnostic]] = defaultdict(list)
+
+    grouped: dict[str, list[tuple[Diagnostic, int]]] = defaultdict(list)
+    seen_targets: dict[tuple[str, str, str], int] = {}
+
     for diag in diagnostics:
-        by_file[diag.file].append(diag)
-    for file_rel in sorted(by_file):
-        for diag in by_file[file_rel]:
-            print(format_diagnostic(diag), file=sys.stderr)
+        if diag.target is not None:
+            key = (diag.file, diag.code, diag.target)
+            pos = seen_targets.get(key)
+            if pos is not None:
+                bucket = grouped[diag.file]
+                first_diag, count = bucket[pos]
+                bucket[pos] = (first_diag, count + 1)
+                continue
+            seen_targets[key] = len(grouped[diag.file])
+        grouped[diag.file].append((diag, 1))
+
+    shown_by_code: dict[str, int] = defaultdict(int)
+    suppressed_by_code: dict[str, int] = defaultdict(int)
+    lines: list[str] = []
+
+    for file_rel in sorted(grouped):
+        for diag, count in grouped[file_rel]:
+            code = diag.code
+            if max_per_code > 0 and shown_by_code[code] >= max_per_code:
+                suppressed_by_code[code] += count
+                continue
+            shown_by_code[code] += 1
+            text = format_diagnostic(diag)
+            if count > 1:
+                text += f"  (+{count - 1} more on this page)"
+            lines.append(text)
+
+    if suppressed_by_code:
+        suppressed_total = sum(suppressed_by_code.values())
+        breakdown = ", ".join(f"{c}: {n}" for c, n in sorted(suppressed_by_code.items()))
+        lines.append(
+            f"... {suppressed_total} more diagnostics suppressed ({breakdown}); "
+            f"showing up to {max_per_code} per code (use --json for all {len(diagnostics)})."
+        )
+
+    if lines:
+        sys.stderr.write("\n".join(lines) + "\n")
 
 
 def _load_cli_config(
@@ -252,19 +292,26 @@ def _handle_build(args: argparse.Namespace) -> int:
         print(f"md2site build: {exc}", file=sys.stderr)
         return 2
 
+    diags = result.diagnostics
+    has_errors = any(d.level == "error" for d in diags)
+    has_diags = bool(diags)
+
     if args.json_output:
+        page_count = len(result.site.pages)
+        duration_ms = result.duration_ms
+        del result
         print(
             to_json(
-                result.diagnostics,
-                pages=len(result.site.pages),
-                duration_ms=result.duration_ms,
+                diags,
+                pages=page_count,
+                duration_ms=duration_ms,
             ),
             file=sys.stdout,
         )
     elif not args.quiet:
-        _print_grouped_diagnostics(result.diagnostics)
-        err_cnt = sum(1 for d in result.diagnostics if d.level == "error")
-        warn_cnt = sum(1 for d in result.diagnostics if d.level == "warning")
+        _print_grouped_diagnostics(diags, max_per_code=cfg.max_diagnostics_shown)
+        err_cnt = sum(1 for d in diags if d.level == "error")
+        warn_cnt = sum(1 for d in diags if d.level == "warning")
         print(
             f"Built {len(result.site.pages)} pages "
             f"({len(result.written_files)} written, {result.skipped_count} unchanged, "
@@ -273,8 +320,7 @@ def _handle_build(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    has_errors = any(d.level == "error" for d in result.diagnostics)
-    if has_errors or (args.strict and result.diagnostics):
+    if has_errors or (args.strict and has_diags):
         return 1
     return 0
 
@@ -290,26 +336,32 @@ def _handle_check(args: argparse.Namespace) -> int:
         print(f"md2site check: {exc}", file=sys.stderr)
         return 2
 
+    diags = result.diagnostics
+    has_diags = bool(diags)
+    page_count = len(result.site.pages)
+    duration_ms = result.duration_ms
+
     if args.json_output:
+        del result
         print(
             to_json(
-                result.diagnostics,
-                pages=len(result.site.pages),
-                duration_ms=result.duration_ms,
+                diags,
+                pages=page_count,
+                duration_ms=duration_ms,
             ),
             file=sys.stdout,
         )
     else:
-        _print_grouped_diagnostics(result.diagnostics)
-        err_cnt = sum(1 for d in result.diagnostics if d.level == "error")
-        warn_cnt = sum(1 for d in result.diagnostics if d.level == "warning")
+        _print_grouped_diagnostics(diags, max_per_code=cfg.max_diagnostics_shown)
+        err_cnt = sum(1 for d in diags if d.level == "error")
+        warn_cnt = sum(1 for d in diags if d.level == "warning")
         print(
-            f"Checked {len(result.site.pages)} pages in {result.duration_ms} ms "
+            f"Checked {page_count} pages in {duration_ms} ms "
             f"[{err_cnt} errors, {warn_cnt} warnings]",
             file=sys.stderr,
         )
 
-    return 1 if result.diagnostics else 0
+    return 1 if has_diags else 0
 
 
 def _handle_watch(args: argparse.Namespace) -> int:

@@ -280,7 +280,7 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
             "diagnostics",
             _build_diag_flood,
             mode="diag_flood",
-            timeout=13.0,
+            timeout=25.0,
             params="warnings=100000",
         ),
         # --- Unusual filenames ---

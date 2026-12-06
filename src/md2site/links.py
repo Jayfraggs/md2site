@@ -59,6 +59,7 @@ _WINDOWS_DRIVE_RE = re.compile(r"^([A-Za-z]:)/(.*)$")
 _INDEX_CANDIDATES = ("index.md", "index.markdown", "README.md", "README.markdown")
 _INDEX_PRECEDENCE = {name: idx for idx, name in enumerate(_INDEX_CANDIDATES)}
 _MD_EXTENSIONS = frozenset({".md", ".markdown"})
+_DOT_POSIX = PurePosixPath(".")
 
 
 @dataclass(frozen=True)
@@ -294,6 +295,7 @@ def resolve_relative(
     case_lookup: Callable[[Path], Path | None] | None = None,
     link_style: str = "auto",
     tables: CleanLinkTables | None = None,
+    include_broken_target: bool = True,
 ) -> Resolution:
     """Resolve a relative or docs-root-absolute target via precomputed tables / predicates."""
     stripped = href.strip()
@@ -302,9 +304,9 @@ def resolve_relative(
     )
 
     is_root_abs = path_part.startswith("/")
-    clean_raw = path_part.replace("\\", "/")
+    clean_raw = path_part if "\\" not in path_part else path_part.replace("\\", "/")
     ends_with_slash = clean_raw.endswith("/")
-    decoded = unquote(clean_raw)
+    decoded = unquote(clean_raw) if "%" in clean_raw else clean_raw
     if is_root_abs:
         decoded = decoded.lstrip("/")
 
@@ -315,8 +317,19 @@ def resolve_relative(
         doc_rel_str = "." if not decoded else posixpath.normpath(decoded)
     else:
         page_dir = page.rel.parent
-        if page_dir == PurePosixPath("."):
-            doc_rel_str = "." if decoded in ("", ".") else posixpath.normpath(decoded)
+        if page_dir == _DOT_POSIX:
+            if decoded in ("", "."):
+                doc_rel_str = "."
+            elif (
+                decoded.startswith("./")
+                and "/" not in decoded[2:]
+                and decoded[2:] not in ("", ".", "..")
+            ):
+                doc_rel_str = decoded[2:]
+            elif "/" not in decoded and decoded not in (".", ".."):
+                doc_rel_str = decoded
+            else:
+                doc_rel_str = posixpath.normpath(decoded)
         else:
             joined = (
                 f"{page_dir.as_posix()}/{decoded}"
@@ -332,7 +345,7 @@ def resolve_relative(
     )
 
     if not escapes_docs:
-        _docs_norm_cache: Path | None = None
+        _docs_norm_cache: Path | None = docs_dir if tables.has_scan_sets else None
 
         def _docs_norm() -> Path:
             nonlocal _docs_norm_cache
@@ -717,7 +730,7 @@ def resolve_relative(
         is_md_like = _is_broken_page_like_str(doc_rel_str, ends_with_slash, link_style="auto")
         return Resolution(
             kind="broken",
-            target=_target_abs(),
+            target=_target_abs() if (include_broken_target or not is_md_like) else None,
             fragment=raw_frag,
             line_spec=colon_line_spec or frag_line_spec,
             broken_code=MD2S001 if is_md_like else MD2S002,
@@ -1060,6 +1073,9 @@ class SiteIndex:
     _page_sug_cache: dict[tuple[str, str], str | None] = field(
         default_factory=dict, init=False, repr=False
     )
+    _small_page_cands: dict[tuple[str, bool], list[str]] = field(
+        default_factory=dict, init=False, repr=False
+    )
     _asset_sug_cache: dict[tuple[str, str, str], str | None] = field(
         default_factory=dict, init=False, repr=False
     )
@@ -1095,34 +1111,47 @@ class SiteIndex:
         if not query:
             return None
         source_dir = (
-            "."
-            if source_page.rel.parent == PurePosixPath(".")
-            else source_page.rel.parent.as_posix()
+            "." if source_page.rel.parent == _DOT_POSIX else source_page.rel.parent.as_posix()
         )
         key = (source_dir, query)
         if key in self._page_sug_cache:
             return self._page_sug_cache[key]
+        if len(self._page_sug_cache) >= 6000:
+            return None
 
         tri = self._get_page_trigram()
-        limit = 16 if len(tri.items) > 100 else 20
-        shortlisted = tri.shortlist(query, source_dir=source_dir, limit=limit)
-        expanded: list[str] = []
-        seen: set[str] = set()
         prefer_dot = query.startswith("./")
-        for p_str in shortlisted:
-            if len(tri.items) <= 20 and p_str not in seen:
-                seen.add(p_str)
-                expanded.append(p_str)
-            rel_str = _fast_relpath(p_str, source_dir)
-            cand = f"./{rel_str}" if "/" not in rel_str and prefer_dot else rel_str
-            if cand not in seen:
-                seen.add(cand)
-                expanded.append(cand)
-            if len(tri.items) <= 20 and "/" not in rel_str and not prefer_dot:
-                dot_rel = f"./{rel_str}"
-                if dot_rel not in seen:
-                    seen.add(dot_rel)
-                    expanded.append(dot_rel)
+        if len(tri.items) <= 20:
+            small_key = (source_dir, prefer_dot)
+            expanded = self._small_page_cands.get(small_key)
+            if expanded is None:
+                expanded = []
+                seen: set[str] = set()
+                for p_str in tri.items:
+                    if p_str not in seen:
+                        seen.add(p_str)
+                        expanded.append(p_str)
+                    rel_str = _fast_relpath(p_str, source_dir)
+                    cand = f"./{rel_str}" if "/" not in rel_str and prefer_dot else rel_str
+                    if cand not in seen:
+                        seen.add(cand)
+                        expanded.append(cand)
+                    if "/" not in rel_str and not prefer_dot:
+                        dot_rel = f"./{rel_str}"
+                        if dot_rel not in seen:
+                            seen.add(dot_rel)
+                            expanded.append(dot_rel)
+                self._small_page_cands[small_key] = expanded
+        else:
+            shortlisted = tri.shortlist(query, source_dir=source_dir, limit=16)
+            expanded = []
+            seen = set()
+            for p_str in shortlisted:
+                rel_str = _fast_relpath(p_str, source_dir)
+                cand = f"./{rel_str}" if "/" not in rel_str and prefer_dot else rel_str
+                if cand not in seen:
+                    seen.add(cand)
+                    expanded.append(cand)
         res = suggest_match(query, expanded)
         self._page_sug_cache[key] = res
         return res
@@ -1317,8 +1346,8 @@ def _scan_docs_non_md_files(docs_dir: Path, output_dir: Path) -> list[PurePosixP
 
 def build_index(site: Site) -> SiteIndex:
     """Build lookup tables for pages, headings, wikilinks, and doc assets."""
-    docs_dir = site.config.docs_dir.resolve()
-    repo_root = site.config.repo_root.resolve()
+    docs_dir = _norm_path(site.config.docs_dir.resolve())
+    repo_root = _norm_path(site.config.repo_root.resolve())
     pages_by_rel: dict[PurePosixPath, Page] = {}
     heading_ids: dict[PurePosixPath, set[str]] = {}
     heading_text_map: dict[PurePosixPath, dict[str, str]] = {}
@@ -1860,6 +1889,7 @@ def resolve_site(site: Site) -> None:
                             case_lookup=index.case_lookup,
                             link_style=config.link_style,
                             tables=index.clean_tables,
+                            include_broken_target=False,
                         )
                         if res.case_mismatch_of is not None:
                             collector.add(

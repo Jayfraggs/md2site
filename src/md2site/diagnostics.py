@@ -116,11 +116,20 @@ def suggest_match(
     """Return the closest matching candidate string via difflib, or None."""
     if not target or not candidates:
         return None
+    t_len = len(target)
+    if cutoff > 0.0:
+        min_len = int((cutoff * t_len) / (2.0 - cutoff))
+        max_len = int(((2.0 - cutoff) * t_len) / cutoff) + 1
+        filtered = [c for c in candidates if min_len <= len(c) <= max_len]
+        if not filtered:
+            return None
+    else:
+        filtered = list(candidates)
     matcher = difflib.SequenceMatcher(None, "", target)
     best_score = -1.0
     best_cand: str | None = None
     threshold = cutoff
-    for cand in candidates:
+    for cand in filtered:
         matcher.set_seq1(cand)
         if matcher.real_quick_ratio() >= threshold and matcher.quick_ratio() >= threshold:
             score = matcher.ratio()
@@ -160,15 +169,18 @@ def to_json(
     ordered = sorted(diagnostics, key=sort_key)
     errors = sum(1 for d in ordered if d.level == "error")
     warnings = sum(1 for d in ordered if d.level == "warning")
-    payload = {
-        "version": 1,
-        "summary": {
-            "pages": pages,
-            "errors": errors,
-            "warnings": warnings,
-            "duration_ms": duration_ms,
-        },
-        "diagnostics": [
+    summary = {
+        "pages": pages,
+        "errors": errors,
+        "warnings": warnings,
+        "duration_ms": duration_ms,
+    }
+    if not ordered:
+        return json.dumps({"version": 1, "summary": summary, "diagnostics": []}, indent=2)
+    head = json.dumps({"version": 1, "summary": summary}, indent=2)[:-2]
+    dumps = json.dumps
+    items_json = ",\n    ".join(
+        dumps(
             {
                 "level": d.level,
                 "code": d.code,
@@ -178,7 +190,7 @@ def to_json(
                 "target": d.target,
                 "suggestion": d.suggestion,
             }
-            for d in ordered
-        ],
-    }
-    return json.dumps(payload, indent=2)
+        )
+        for d in ordered
+    )
+    return f'{head},\n  "diagnostics": [\n    {items_json}\n  ]\n}}'
