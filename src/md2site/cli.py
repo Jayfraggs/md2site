@@ -246,6 +246,52 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
 
+    # md2site graph [PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]
+    graph_parser = subparsers.add_parser(
+        "graph",
+        help="Inspect the internal page link graph (counts, orphans, dead ends, JSON, DOT).",
+    )
+    graph_parser.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Target docs directory (default: .).",
+    )
+    graph_parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default=None,
+        help="Path to md2site.config.json.",
+    )
+    graph_parser.add_argument(
+        "--orphans",
+        action="store_true",
+        help="List pages with zero inbound links.",
+    )
+    graph_parser.add_argument(
+        "--dead-ends",
+        action="store_true",
+        help="List pages with zero outbound links.",
+    )
+    graph_parser.add_argument(
+        "--top",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Show top N most-linked pages.",
+    )
+    graph_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit full link graph as JSON.",
+    )
+    graph_parser.add_argument(
+        "--dot",
+        action="store_true",
+        help="Emit link graph in Graphviz DOT format.",
+    )
+
     return parser
 
 
@@ -569,6 +615,40 @@ def _handle_fix(args: argparse.Namespace) -> int:
     return 1 if rem_diags else 0
 
 
+def _handle_graph(args: argparse.Namespace) -> int:
+    from md2site.graph import format_graph_report, graph_to_dot, graph_to_json
+
+    if args.top is not None and args.top < 0:
+        print("md2site graph: --top must be >= 0", file=sys.stderr)
+        return 2
+    try:
+        cfg = _load_cli_config(args.path, config_file=args.config)
+        if not args.json_output and not args.dot:
+            for warn in cfg.warnings:
+                print(f"warning: {warn}", file=sys.stderr)
+        result = run_pipeline(cfg, drafts=False, write=False)
+    except (ConfigError, OSError) as exc:
+        print(f"md2site graph: {exc}", file=sys.stderr)
+        return 2
+
+    top_n = 10 if args.top is None else args.top
+    if args.json_output:
+        print(graph_to_json(result.site, top_n=top_n), file=sys.stdout)
+    elif args.dot:
+        sys.stdout.write(graph_to_dot(result.site))
+    else:
+        print(
+            format_graph_report(
+                result.site,
+                show_orphans=args.orphans,
+                show_dead_ends=args.dead_ends,
+                top_n=args.top,
+            ),
+            file=sys.stdout,
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a process exit code."""
     parser = build_parser()
@@ -593,6 +673,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_explain(args)
     if args.command == "fix":
         return _handle_fix(args)
+    if args.command == "graph":
+        return _handle_graph(args)
 
     print(f"md2site {args.command}: not implemented yet", file=sys.stderr)
     return 2

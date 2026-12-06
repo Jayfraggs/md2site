@@ -146,6 +146,11 @@ class Config:
     toc_depth: tuple[int, ...] = (2, 3)
     math: MathConfig = field(default_factory=MathConfig)
     llms: LlmsConfig = field(default_factory=LlmsConfig)
+    backlinks: bool = True
+    edit_url: str = ""
+    git_dates: bool = False
+    tags: bool = True
+    lightbox: bool = True
     max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
     max_front_matter_bytes: int = DEFAULT_MAX_FRONT_MATTER_BYTES
     max_diagnostics_shown: int = 200
@@ -197,6 +202,11 @@ def default_config_dict() -> dict[str, Any]:
             "full": "auto",
             "max_full_bytes": DEFAULT_LLMS_MAX_FULL_BYTES,
         },
+        "backlinks": True,
+        "edit_url": "",
+        "git_dates": False,
+        "tags": True,
+        "lightbox": True,
         "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
         "max_front_matter_bytes": DEFAULT_MAX_FRONT_MATTER_BYTES,
         "max_diagnostics_shown": 200,
@@ -508,6 +518,11 @@ def load_config(
             "Invalid value for 'toc_depth': expected list of heading levels in range 1..6"
         )
     toc_depth = tuple(raw_toc_depth)
+    backlinks = _require_bool(merged, "backlinks")
+    edit_url = _require_str(merged, "edit_url").strip()
+    git_dates = _require_bool(merged, "git_dates")
+    tags = _require_bool(merged, "tags")
+    lightbox = _require_bool(merged, "lightbox")
     max_highlight_bytes = _require_int(merged, "max_highlight_bytes")
     if max_highlight_bytes < 0:
         raise ConfigError("Invalid value for 'max_highlight_bytes': must be >= 0")
@@ -648,6 +663,11 @@ def load_config(
         toc_depth=toc_depth,
         math=math_cfg,
         llms=llms_cfg,
+        backlinks=backlinks,
+        edit_url=edit_url,
+        git_dates=git_dates,
+        tags=tags,
+        lightbox=lightbox,
         max_highlight_bytes=max_highlight_bytes,
         max_front_matter_bytes=max_front_matter_bytes,
         max_diagnostics_shown=max_diagnostics_shown,

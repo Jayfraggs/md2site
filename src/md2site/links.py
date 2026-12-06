@@ -31,6 +31,7 @@ from md2site.diagnostics import (
     Collector,
     suggest_match,
 )
+from md2site.graph import build_link_graph
 from md2site.model import AssetCopy, Page, Site
 from md2site.paths import quote_posix_path, rel_url
 from md2site.site_files import collect_meta_assets, read_image_dimensions
@@ -1615,6 +1616,7 @@ def resolve_site_with_index(
     emitted_md2s010 = any(d.code == MD2S010 for d in site.diagnostics)
     emitted_md2s011 = any(d.code == MD2S011 for d in site.diagnostics)
     seen_md2s012: set[tuple[str, str]] = set()
+    graph_edges: list[tuple[PurePosixPath, PurePosixPath]] = []
     config: Config = site.config
     target_pages = (
         sorted(site.pages, key=lambda p: p.rel.as_posix()) if pages is None else list(pages)
@@ -1807,6 +1809,9 @@ def resolve_site_with_index(
                 if child.type == "link_open":
                     link_depth += 1
                     if child.meta.get("_resolved"):
+                        resolved_rel = child.meta.get("_resolved_page_rel")
+                        if resolved_rel is not None:
+                            graph_edges.append((page.rel, resolved_rel))
                         new_children.append(child)
                         idx += 1
                         continue
@@ -1893,6 +1898,8 @@ def resolve_site_with_index(
                             )
 
                         url = rel_url(page.out_rel, target_page.out_rel)
+                        child.meta["_resolved_page_rel"] = target_page.rel
+                        graph_edges.append((page.rel, target_page.rel))
                         if raw_frag:
                             resolved_id, valid = _resolve_heading_fragment(
                                 target_page, raw_frag, index, is_wikilink=True
@@ -1993,6 +2000,8 @@ def resolve_site_with_index(
                                 )
                         if res.kind == "page" and res.page is not None:
                             url = rel_url(page.out_rel, res.page.out_rel)
+                            child.meta["_resolved_page_rel"] = res.page.rel
+                            graph_edges.append((page.rel, res.page.rel))
                             if res.query:
                                 url += f"?{res.query}"
                             if res.fragment:
@@ -2249,6 +2258,8 @@ def resolve_site_with_index(
                         open_tok.meta["_resolved"] = True
                         if res.kind == "page" and res.page is not None:
                             open_tok.attrSet("href", rel_url(page.out_rel, res.page.out_rel))
+                            open_tok.meta["_resolved_page_rel"] = res.page.rel
+                            graph_edges.append((page.rel, res.page.rel))
                         elif res.kind == "doc_asset" and res.target is not None:
                             dest_rel = _rel_posix(res.target, index.docs_dir)
                             _register_asset(
@@ -2288,4 +2299,6 @@ def resolve_site_with_index(
         for dest in sorted(asset_map, key=lambda p: p.as_posix())
     ]
     site.diagnostics = collector.sorted_items()
+    if pages is None:
+        site.graph = build_link_graph(site.pages, graph_edges)
     return index

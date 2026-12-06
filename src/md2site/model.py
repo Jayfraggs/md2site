@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from md2site.config import Config
+
+if TYPE_CHECKING:
+    from md2site.graph import LinkGraph
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,3 +85,4 @@ class Site:
     assets: list[AssetCopy]
     diagnostics: list[Diagnostic]
     synthetic_out_rels: set[PurePosixPath] = field(default_factory=set)
+    graph: LinkGraph | None = None
