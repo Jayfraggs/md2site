@@ -1,0 +1,141 @@
+"""Hypothesis strategies for generating adversarial Markdown, hrefs, filenames, and front matter."""
+
+from __future__ import annotations
+
+from hypothesis import strategies as st
+
+_SAFE_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- "
+_WEIRD_CHARS = _SAFE_CHARS + "#?%[]()<>{}!@$&*=~^:`'\"\\/\n\t"
+
+filenames = st.one_of(
+    st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789_-", min_size=1, max_size=24),
+    st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789_- .%#", min_size=1, max_size=24).filter(
+        lambda s: s.strip(" .") != "" and not s.startswith(".")
+    ),
+    st.sampled_from(
+        [
+            "index",
+            "README",
+            "v1.2",
+            "my guide",
+            "café",
+            "emoji-🚀",
+            "-dash",
+            "pct%20file",
+        ]
+    ),
+)
+
+hrefs = st.one_of(
+    st.just(""),
+    st.just("#"),
+    st.just("/"),
+    st.just("./"),
+    st.just("../"),
+    st.just("//cdn.example.com/a.js"),
+    st.just("javascript:alert(1)"),
+    st.just("data:text/plain;base64,SGVsbG8="),
+    st.just("mailto:a@b.com"),
+    st.just("https://example.com/docs"),
+    st.builds(
+        lambda p, q, f: p + (f"?{q}" if q else "") + (f"#{f}" if f else ""),
+        p=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789_/-.%\\ ", min_size=0, max_size=40),
+        q=st.one_of(st.just(""), st.text(alphabet="abc=123&", min_size=1, max_size=12)),
+        f=st.one_of(st.just(""), st.text(alphabet="abc-123 ", min_size=1, max_size=12)),
+    ),
+    st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=80),
+)
+
+
+def front_matter() -> st.SearchStrategy[str]:
+    """Generate valid, edge-case, or intentionally malformed YAML/TOML front matter."""
+    title_val = st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=40).map(
+        lambda s: s.replace("\n", " ")
+    )
+    valid_yaml = st.builds(
+        lambda t, o, hidden: (
+            f'---\ntitle: "{t.replace(chr(34), "")}"\n'
+            f"order: {o}\nhidden: {str(hidden).lower()}\ntags: [a, b]\n---\n\n"
+        ),
+        t=title_val,
+        o=st.one_of(
+            st.integers(-10, 100),
+            st.floats(-5.0, 5.0, allow_nan=False, allow_infinity=False),
+        ),
+        hidden=st.booleans(),
+    )
+    malformed_yaml = st.one_of(
+        st.just("---\n: : :\nunclosed: [1, 2\n---\n\n"),
+        st.just("---\ntitle: unclosed_fm\nkey: val\n"),
+        st.just('+++\ntitle = "toml"\n+++\n\n'),
+        st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=120).map(lambda s: f"---\n{s}\n---\n"),
+    )
+    return st.one_of(st.just(""), valid_yaml, malformed_yaml)
+
+
+def _fragment_strategy() -> st.SearchStrategy[str]:
+    word = st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=40)
+    heading = st.builds(
+        lambda lvl, txt, cid: (
+            f"{'#' * lvl} {txt.replace(chr(10), ' ')}" + (f" {{#{cid}}}" if cid else "") + "\n"
+        ),
+        lvl=st.integers(1, 6),
+        txt=word,
+        cid=st.one_of(st.just(""), st.text(alphabet="abc-123_", min_size=1, max_size=10)),
+    )
+    std_link = st.builds(
+        lambda txt, tgt: (
+            f"[{txt.replace(']', '').replace(chr(10), ' ')}]"
+            f"({tgt.replace(')', '').replace(chr(10), '')})\n"
+        ),
+        txt=word,
+        tgt=hrefs,
+    )
+    img_link = st.builds(
+        lambda alt, src: (
+            f"![{alt.replace(']', '').replace(chr(10), ' ')}]"
+            f"({src.replace(')', '').replace(chr(10), '')})\n"
+        ),
+        alt=word,
+        src=hrefs,
+    )
+    wikilink = st.builds(
+        lambda inner: f"[[{inner.replace(chr(10), ' ')}]]\n",
+        inner=st.text(alphabet="abcABC012_/#|[] ", min_size=0, max_size=30),
+    )
+    fence = st.builds(
+        lambda lang, body: f"```{lang}\n{body.replace('```', '')}\n```\n",
+        lang=st.sampled_from(["", "python", "json", "mermaid", "unknownlang", "<script>"]),
+        body=st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=80),
+    )
+    table = st.just("| A | B |\n|---|---|\n| 1 | `code` |\n")
+    callout = st.sampled_from(["> [!NOTE]\n> note line\n", "> [!WARNING] warn\n"])
+    footnote = st.just("Text[^1]\n\n[^1]: footnote\n")
+    task = st.just("- [x] done\n- [ ] todo\n")
+    raw_html = st.sampled_from(
+        ["<div>ok</div>\n", "<span title='a'>b</span>\n", "<!-- comment -->\n"]
+    )
+    prose = st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=80).map(lambda s: s + "\n")
+
+    return st.one_of(
+        heading,
+        std_link,
+        img_link,
+        wikilink,
+        fence,
+        table,
+        callout,
+        footnote,
+        task,
+        raw_html,
+        prose,
+    )
+
+
+def markdown_text() -> st.SearchStrategy[str]:
+    """Compose realistic and adversarial Markdown documents up to ~2 KB."""
+    return st.builds(
+        lambda fm, frags: (fm + "\n".join(frags))[:2048],
+        fm=front_matter(),
+        frags=st.lists(_fragment_strategy(), min_size=0, max_size=12),
+    )
