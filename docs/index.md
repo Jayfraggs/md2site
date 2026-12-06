@@ -23,3 +23,4 @@ order: 0
 - [Reading Features & Link Graph](./reading-features.md) — backlinks, edit links, git dates, tags, lightbox, and `md2site graph`.
 - [AI Agent Integration](./agents.md) — `SKILL.md`, `AGENTS.md` snippet, and `md2site hook`.
 - [Architecture](./architecture.md) — two-pass pipeline diagram and module map (see [`build.py`](../src/md2site/build.py)).
+- [v0.3.0 Final Audit](./AUDIT-0.3.md) — traceability matrix, stress/Hypothesis/corpus benchmarks, wheel checks, and release verdict.
