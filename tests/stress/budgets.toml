@@ -1,0 +1,245 @@
+# Stress & scaling budgets (data-driven thresholds; CI sets STRESS_TIME_FACTOR=2.0).
+# Optional `known_issue = "22"` turns budget breaches into strict xfails
+# (passing within budget while known_issue is set fails as strict XPASS).
+
+[scale_250]
+max_secs = 3.0
+max_rss_mb = 200.0
+max_out_mb = 40.0
+
+[scale_500]
+max_secs = 5.0
+max_rss_mb = 250.0
+max_out_mb = 80.0
+
+[scale_1000]
+max_secs = 1.5
+max_rss_mb = 250.0
+max_out_mb = 120.0
+max_avg_kb = 80.0
+known_issue = "22"
+
+[scale_2000]
+max_secs = 3.0
+max_rss_mb = 350.0
+max_out_mb = 180.0
+max_avg_kb = 80.0
+known_issue = "22"
+
+[scale_4000]
+max_secs = 6.0
+max_rss_mb = 500.0
+max_out_mb = 250.0
+max_avg_kb = 60.0
+known_issue = "22"
+
+[scale_8000]
+max_secs = 14.0
+max_rss_mb = 800.0
+max_out_mb = 500.0
+max_avg_kb = 60.0
+known_issue = "22"
+
+[scale_slope]
+max_time_slope = 1.35
+max_out_slope = 1.2
+max_rss_slope = 1.2
+known_issue = "22"
+
+[flat_1000]
+max_secs = 4.0
+max_rss_mb = 250.0
+max_out_mb = 120.0
+known_issue = "22"
+
+[flat_2000]
+max_secs = 6.0
+max_rss_mb = 400.0
+max_out_mb = 200.0
+known_issue = "22"
+
+[deep_40]
+max_secs = 5.0
+max_rss_mb = 200.0
+
+[mixed_300]
+max_secs = 5.0
+max_rss_mb = 250.0
+
+[asset_heavy_100]
+max_secs = 6.0
+max_rss_mb = 250.0
+
+# --- Hostile inputs ---
+[bq_depth3000]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[list_depth1000]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[emph50k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[ticks100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[brackets200k]
+max_secs = 0.5
+max_rss_mb = 250.0
+known_issue = "22"
+
+[wikiopen50k]
+max_secs = 0.5
+max_rss_mb = 200.0
+known_issue = "22"
+
+[embedopen30k]
+max_secs = 0.5
+max_rss_mb = 200.0
+known_issue = "22"
+
+[lt100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[entity100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[tilde100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[eq100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[caret100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[dollar100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[colon100k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[customid_open50k]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[block_markers50k]
+max_secs = 5.0
+max_rss_mb = 250.0
+
+[oneline5mb]
+max_secs = 4.0
+max_rss_mb = 250.0
+
+[lines50k]
+max_secs = 5.0
+max_rss_mb = 250.0
+
+[dupheads20k]
+max_secs = 5.0
+max_rss_mb = 250.0
+
+[footnotes10k]
+max_secs = 6.0
+max_rss_mb = 300.0
+
+[table_wide_2kx200]
+max_secs = 28.0
+max_rss_mb = 750.0
+
+[table_tall_100k]
+max_secs = 24.0
+max_rss_mb = 700.0
+
+[tasklist10k]
+max_secs = 5.0
+max_rss_mb = 250.0
+known_issue = "22"
+
+[links50k_para]
+max_secs = 10.0
+max_rss_mb = 350.0
+
+[fence_1m_lines]
+max_secs = 8.0
+max_rss_mb = 400.0
+
+[mermaid_2mb]
+max_secs = 4.0
+max_rss_mb = 250.0
+
+[html_comment_5mb]
+max_secs = 4.0
+max_rss_mb = 250.0
+
+[fm_unclosed5mb]
+max_secs = 1.5
+max_rss_mb = 200.0
+known_issue = "22"
+
+[fm_keys100k]
+max_secs = 5.0
+max_rss_mb = 250.0
+
+[fm_nested_flow]
+max_secs = 4.0
+max_rss_mb = 200.0
+
+[bom_crlf]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[nul_bytes]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[invalid_utf8]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[links10k_tree3k]
+max_secs = 10.0
+max_rss_mb = 400.0
+known_issue = "22"
+
+[links250k_500pages]
+max_secs = 45.0
+max_rss_mb = 550.0
+
+[anchor_storm_10k]
+max_secs = 8.0
+max_rss_mb = 350.0
+
+[wikilink_ambig]
+max_secs = 3.0
+max_rss_mb = 300.0
+known_issue = "22"
+
+[diag_flood_100k]
+max_secs = 12.0
+max_rss_mb = 500.0
+max_stderr_mb = 1.0
+known_issue = "22"
+
+[weird_filenames]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[nfc_nfd_twins]
+max_secs = 3.0
+max_rss_mb = 200.0
+
+[windows_reserved]
+max_secs = 3.0
+max_rss_mb = 200.0

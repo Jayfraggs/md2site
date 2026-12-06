@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import PurePosixPath
@@ -34,8 +35,8 @@ def assign_out_rels(
 
     If a directory contains both ``index.*`` and ``README.*``, ``index.*`` takes
     ``index.html``, ``README.*`` falls back to ``README.html``, and an
-    ``MD2S008`` warning diagnostic is emitted. Any remaining output path
-    collisions also emit ``MD2S008``.
+    ``MD2S008`` warning diagnostic is emitted. Any remaining output path or
+    Unicode NFC/NFD collisions also emit ``MD2S008``.
     """
     by_dir: dict[PurePosixPath, list[PurePosixPath]] = defaultdict(list)
     for rel in sorted(rels, key=lambda p: p.as_posix()):
@@ -44,6 +45,7 @@ def assign_out_rels(
     mapping: dict[PurePosixPath, PurePosixPath] = {}
     diagnostics: list[Diagnostic] = []
     seen_out: dict[PurePosixPath, PurePosixPath] = {}
+    seen_nfc: dict[str, PurePosixPath] = {}
 
     for directory in sorted(by_dir, key=lambda p: p.as_posix()):
         files = by_dir[directory]
@@ -88,6 +90,24 @@ def assign_out_rels(
                 )
             else:
                 seen_out[candidate] = rel
+                nfc_key = unicodedata.normalize("NFC", candidate.as_posix())
+                if nfc_key in seen_nfc:
+                    first = seen_nfc[nfc_key]
+                    diagnostics.append(
+                        Diagnostic(
+                            level="warning",
+                            code="MD2S008",
+                            file=rel.as_posix(),
+                            line=None,
+                            message=(
+                                f"Output path Unicode NFC/NFD collision at {candidate.as_posix()} "
+                                f"(conflicts with {first.as_posix()})"
+                            ),
+                            target=first.as_posix(),
+                        )
+                    )
+                else:
+                    seen_nfc[nfc_key] = rel
             mapping[rel] = candidate
 
     return mapping, diagnostics

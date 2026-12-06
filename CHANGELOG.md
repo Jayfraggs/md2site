@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Diagnostic `MD2S012` warning (emitted once per source page + target) when an extensionless link resolves ambiguously because both `P.md` and `P/index.md` exist (`P.md` takes precedence).
 - Classification of protocol-relative (`//cdn/x`) URLs as external links and `javascript:` / `data:` URIs as ignored non-local schemes, plus top-of-page `#` anchors without false `MD2S005` warnings.
 - Verbatim regression corpora (`vitepress_links`, `mkdocs_syntax`), `tests/implemented_features.txt` feature gate, and pytest manifest runner (`tests/test_fixture_manifests.py`).
+- Opt-in subprocess stress & adversarial test suite (`tests/stress/`, `pip install -e ".[dev,stress]"`) covering data-driven TOML budgets (`budgets.toml`), scaling benchmarks (250–8,000 pages + log-log slope checks), hostile Markdown catalog, AST-audited ReDoS linearity checks, SIGKILL/concurrency/mutation chaos tests, filesystem edge cases, baseline regression guard, and `docs/stress-testing.md`.
+
+### Fixed
+
+- Detect Unicode NFC/NFD filename normalization collisions (e.g., `café.md` vs `cafe\u0301.md`) in `assign_out_rels()` and emit `MD2S008` instead of risking silent overwrites on macOS/APFS.
 
 ### Performance
 

@@ -1,0 +1,204 @@
+"""Regex linearity (ReDoS) coverage audit and superlinear backtracking guards."""
+
+from __future__ import annotations
+
+import ast
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from md2site import frontmatter, links, markdown, nav, paths, render, scanner, titles
+from md2site.config import Config
+from md2site.markdown import make_engine
+from tests.stress.harness import compute_log_log_slope
+
+pytestmark = [pytest.mark.stress, pytest.mark.timeout(60)]
+
+_SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "md2site"
+_RE_CALL_NAMES = frozenset(
+    {"compile", "match", "search", "sub", "fullmatch", "finditer", "findall"}
+)
+
+
+class _RegexVisitor(ast.NodeVisitor):
+    def __init__(self, rel: str, found: set[str]) -> None:
+        self.rel = rel
+        self.found = found
+        self.scope_stack: list[str] = []
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self.scope_stack.append(node.name)
+        self.generic_visit(node)
+        self.scope_stack.pop()
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.scope_stack.append(node.name)
+        self.generic_visit(node)
+        self.scope_stack.pop()
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+        if names:
+            label = names[0]
+        elif self.scope_stack:
+            label = self.scope_stack[-1]
+        else:
+            label = f"line{node.lineno}"
+        for sub in ast.walk(node.value):
+            if _is_re_call(sub):
+                self.found.add(f"{self.rel}:{label}")
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if _is_re_call(node):
+            scope = self.scope_stack[-1] if self.scope_stack else f"line{node.lineno}"
+            self.found.add(f"{self.rel}:{scope}")
+        self.generic_visit(node)
+
+
+def _is_re_call(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "re"
+        and node.func.attr in _RE_CALL_NAMES
+    )
+
+
+def _discover_src_regexes() -> set[str]:
+    """Scan all Python files under ``src/md2site/`` for ``re.<fn>(...)`` call sites."""
+    found: set[str] = set()
+    for py_file in sorted(_SRC_ROOT.rglob("*.py")):
+        rel = py_file.relative_to(_SRC_ROOT).as_posix()
+        source = py_file.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(py_file))
+        _RegexVisitor(rel, found).visit(tree)
+    return found
+
+
+def assert_linearish(
+    fn: Callable[[str], object],
+    make_input: Callable[[int], str],
+    *,
+    sizes: tuple[int, ...] = (10_000, 40_000, 160_000),
+    max_exponent: float = 1.5,
+) -> None:
+    """Verify runtime grows at most as ``O(n**max_exponent)`` across increasing sizes."""
+    times: list[float] = []
+    for n in sizes:
+        payload = make_input(n)
+        t0 = time.perf_counter()
+        fn(payload)
+        times.append(time.perf_counter() - t0)
+
+    if max(times) < 0.05:
+        return
+
+    slope = compute_log_log_slope([float(s) for s in sizes], times)
+    assert slope <= max_exponent, (
+        f"Superlinear complexity detected: log-log slope={slope:.2f} > {max_exponent:.2f} "
+        f"(sizes={sizes}, times={[round(t, 4) for t in times]})"
+    )
+
+
+def _glob_test_fn() -> Callable[[str], object]:
+    pat = scanner._glob_to_regex("**/drafts/*.md")
+    return pat.match
+
+
+_CUSTOM_ENGINE = make_engine(Config())
+
+REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[int], str]]]] = {
+    "frontmatter.py:_KEY_VALUE_RE": [
+        (frontmatter._KEY_VALUE_RE.match, lambda n: "key_name: " + ("v" * n)),
+        (frontmatter._KEY_VALUE_RE.match, lambda n: "a" * n + "\t" * 50),
+    ],
+    "frontmatter.py:_INT_RE": [
+        (frontmatter._INT_RE.match, lambda n: "-" + ("9" * n) + "x"),
+    ],
+    "frontmatter.py:_FLOAT_RE": [
+        (frontmatter._FLOAT_RE.match, lambda n: ("1" * n) + "." + ("2" * n) + "x"),
+    ],
+    "links.py:_FRAG_LINE_RE": [
+        (links._FRAG_LINE_RE.match, lambda n: "L" + ("9" * n) + "-L" + ("8" * n) + "z"),
+    ],
+    "links.py:_COLON_LINE_RE": [
+        (
+            links._COLON_LINE_RE.search,
+            lambda n: ("a/" * max(1, n // 4)) + ":" + ("9" * (n // 2)) + "x",
+        ),
+    ],
+    "links.py:_WINDOWS_DRIVE_RE": [
+        (links._WINDOWS_DRIVE_RE.match, lambda n: "C:/" + ("a/" * max(1, n // 2))),
+    ],
+    "markdown.py:_ALERT_RE": [
+        (markdown._ALERT_RE.match, lambda n: "[!NOTE]" + (" " * n) + "body"),
+        (markdown._ALERT_RE.match, lambda n: "[!WARNING" + ("!" * n)),
+    ],
+    "nav.py:_NUMERIC_PREFIX_RE": [
+        (nav._NUMERIC_PREFIX_RE.match, lambda n: ("0" * n) + "----" + "title"),
+    ],
+    "paths.py:_SAFE_SEG_RE": [
+        (paths._SAFE_SEG_RE.match, lambda n: ("a._-" * max(1, n // 4)) + "!"),
+    ],
+    "render.py:_UNSAFE_STYLE_RE": [
+        (
+            render._UNSAFE_STYLE_RE.search,
+            lambda n: ("</styl" * max(1, n // 6)) + "</style",
+        ),
+    ],
+    "render.py:_UNSAFE_SCRIPT_RE": [
+        (render._UNSAFE_SCRIPT_RE.search, lambda n: ("</scrip" * max(1, n // 7)) + "</script"),
+    ],
+    "scanner.py:_glob_to_regex": [
+        (_glob_test_fn(), lambda n: ("prompts/" * max(1, n // 8)) + "other.md"),
+    ],
+    "titles.py:_NUMERIC_PREFIX_RE": [
+        (titles._NUMERIC_PREFIX_RE.match, lambda n: ("1" * n) + "    title"),
+    ],
+    "titles.py:_FENCE_OPEN_RE": [
+        (titles._FENCE_OPEN_RE.match, lambda n: "   " + ("`" * n) + "python"),
+        (titles._FENCE_OPEN_RE.match, lambda n: "   " + ("~" * n)),
+    ],
+    "titles.py:_H1_RE": [
+        (titles._H1_RE.match, lambda n: "# " + ("a " * max(1, n // 2)) + ("#" * 100) + (" " * 100)),
+        (titles._H1_RE.match, lambda n: "# " + ("a#" * max(1, n // 2))),
+    ],
+}
+
+
+def test_all_src_regexes_are_registered() -> None:
+    """Fail if any ``re.*`` regex in ``src/md2site/`` lacks an adversarial test entry."""
+    discovered = _discover_src_regexes()
+    registered = set(REGISTERED_REGEX_TESTS)
+    missing = sorted(discovered - registered)
+    extra = sorted(registered - discovered)
+    assert not missing, f"Unregistered regexes in src/md2site (add to test_redos.py): {missing}"
+    assert not extra, f"Stale regex entries in test_redos.py: {extra}"
+
+
+@pytest.mark.parametrize("key", sorted(REGISTERED_REGEX_TESTS))
+def test_registered_regex_is_linearish(key: str) -> None:
+    for fn, make_input in REGISTERED_REGEX_TESTS[key]:
+        assert_linearish(fn, make_input)
+
+
+@pytest.mark.parametrize(
+    ("name", "make_input"),
+    [
+        ("wikilink_unclosed", lambda n: "[[" * max(1, n // 2)),
+        ("wikilink_nested", lambda n: "[[a|" * max(1, n // 4)),
+        ("embed_unclosed", lambda n: "![[x" * max(1, n // 4)),
+        ("alert_stream", lambda n: "> [!NOTE] hi\n" * max(1, n // 14)),
+    ],
+)
+def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:
+    _ = name
+    assert_linearish(
+        _CUSTOM_ENGINE.parse,
+        make_input,
+        sizes=(2_000, 8_000, 32_000),
+        max_exponent=1.5,
+    )

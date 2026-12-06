@@ -1,0 +1,394 @@
+{
+  "anchor_storm_10k": {
+    "avg_page_bytes": 1519986,
+    "out_bytes": 3425015,
+    "out_files": 8,
+    "peak_rss_mb": 99.21,
+    "secs": 3.5088,
+    "status": "PASS"
+  },
+  "asset_heavy_100": {
+    "avg_page_bytes": 8528,
+    "out_bytes": 6620893,
+    "out_files": 107,
+    "peak_rss_mb": 26.91,
+    "secs": 0.5546,
+    "status": "PASS"
+  },
+  "block_markers50k": {
+    "avg_page_bytes": 530309,
+    "out_bytes": 592033,
+    "out_files": 7,
+    "peak_rss_mb": 60.43,
+    "secs": 3.0755,
+    "status": "PASS"
+  },
+  "bom_crlf": {
+    "avg_page_bytes": 3331,
+    "out_bytes": 58506,
+    "out_files": 7,
+    "peak_rss_mb": 26.37,
+    "secs": 0.3935,
+    "status": "PASS"
+  },
+  "bq_depth3000": {
+    "avg_page_bytes": 3841,
+    "out_bytes": 58996,
+    "out_files": 7,
+    "peak_rss_mb": 26.4,
+    "secs": 0.4133,
+    "status": "PASS"
+  },
+  "brackets200k": {
+    "avg_page_bytes": 203310,
+    "out_bytes": 264464,
+    "out_files": 7,
+    "peak_rss_mb": 49.84,
+    "secs": 5.7336,
+    "status": "XFAIL"
+  },
+  "caret100k": {
+    "avg_page_bytes": 103310,
+    "out_bytes": 164464,
+    "out_files": 7,
+    "peak_rss_mb": 27.31,
+    "secs": 0.9191,
+    "status": "PASS"
+  },
+  "colon100k": {
+    "avg_page_bytes": 103310,
+    "out_bytes": 164464,
+    "out_files": 7,
+    "peak_rss_mb": 27.3,
+    "secs": 0.9728,
+    "status": "PASS"
+  },
+  "customid_open50k": {
+    "avg_page_bytes": 103310,
+    "out_bytes": 164464,
+    "out_files": 7,
+    "peak_rss_mb": 27.31,
+    "secs": 1.0669,
+    "status": "PASS"
+  },
+  "deep_40": {
+    "avg_page_bytes": 19032,
+    "out_bytes": 845394,
+    "out_files": 47,
+    "peak_rss_mb": 27.0,
+    "secs": 0.7225,
+    "status": "PASS"
+  },
+  "diag_flood_100k": {
+    "avg_page_bytes": 0,
+    "out_bytes": 0,
+    "out_files": 0,
+    "peak_rss_mb": 292.2,
+    "secs": 13.0325,
+    "status": "XFAIL"
+  },
+  "dollar100k": {
+    "avg_page_bytes": 103310,
+    "out_bytes": 164464,
+    "out_files": 7,
+    "peak_rss_mb": 27.31,
+    "secs": 0.9424,
+    "status": "PASS"
+  },
+  "dupheads20k": {
+    "avg_page_bytes": 4250133,
+    "out_bytes": 4740175,
+    "out_files": 7,
+    "peak_rss_mb": 84.15,
+    "secs": 1.7457,
+    "status": "PASS"
+  },
+  "embedopen30k": {
+    "avg_page_bytes": 0,
+    "out_bytes": 0,
+    "out_files": 0,
+    "peak_rss_mb": 29.0,
+    "secs": 6.0167,
+    "status": "XFAIL"
+  },
+  "emph50k": {
+    "avg_page_bytes": 153309,
+    "out_bytes": 214463,
+    "out_files": 7,
+    "peak_rss_mb": 63.8,
+    "secs": 1.4557,
+    "status": "PASS"
+  },
+  "entity100k": {
+    "avg_page_bytes": 603310,
+    "out_bytes": 664464,
+    "out_files": 7,
+    "peak_rss_mb": 58.94,
+    "secs": 1.8499,
+    "status": "PASS"
+  },
+  "eq100k": {
+    "avg_page_bytes": 103310,
+    "out_bytes": 164464,
+    "out_files": 7,
+    "peak_rss_mb": 27.2,
+    "secs": 0.8974,
+    "status": "PASS"
+  },
+  "fence_1m_lines": {
+    "avg_page_bytes": 2003389,
+    "out_bytes": 2058556,
+    "out_files": 7,
+    "peak_rss_mb": 186.46,
+    "secs": 2.8624,
+    "status": "PASS"
+  },
+  "flat_1000": {
+    "avg_page_bytes": 117773,
+    "out_bytes": 118055315,
+    "out_files": 1007,
+    "peak_rss_mb": 36.38,
+    "secs": 13.6711,
+    "status": "XFAIL"
+  },
+  "flat_2000": {
+    "avg_page_bytes": 232777,
+    "out_bytes": 466066314,
+    "out_files": 2007,
+    "peak_rss_mb": 46.3,
+    "secs": 52.4359,
+    "status": "XFAIL"
+  },
+  "fm_keys100k": {
+    "avg_page_bytes": 3317,
+    "out_bytes": 58484,
+    "out_files": 7,
+    "peak_rss_mb": 62.73,
+    "secs": 1.1765,
+    "status": "PASS"
+  },
+  "fm_nested_flow": {
+    "avg_page_bytes": 3317,
+    "out_bytes": 58484,
+    "out_files": 7,
+    "peak_rss_mb": 26.37,
+    "secs": 0.377,
+    "status": "PASS"
+  },
+  "fm_unclosed5mb": {
+    "avg_page_bytes": 4403239,
+    "out_bytes": 4464388,
+    "out_files": 7,
+    "peak_rss_mb": 329.66,
+    "secs": 18.9094,
+    "status": "XFAIL"
+  },
+  "footnotes10k": {
+    "avg_page_bytes": 1966771,
+    "out_bytes": 2027925,
+    "out_files": 7,
+    "peak_rss_mb": 79.59,
+    "secs": 1.8626,
+    "status": "PASS"
+  },
+  "html_comment_5mb": {
+    "avg_page_bytes": 5003378,
+    "out_bytes": 5058593,
+    "out_files": 7,
+    "peak_rss_mb": 62.76,
+    "secs": 0.5355,
+    "status": "PASS"
+  },
+  "invalid_utf8": {
+    "avg_page_bytes": 0,
+    "out_bytes": 0,
+    "out_files": 0,
+    "peak_rss_mb": 25.62,
+    "secs": 0.3459,
+    "status": "PASS"
+  },
+  "lines50k": {
+    "avg_page_bytes": 503309,
+    "out_bytes": 564463,
+    "out_files": 7,
+    "peak_rss_mb": 61.92,
+    "secs": 1.8839,
+    "status": "PASS"
+  },
+  "links10k_tree3k": {
+    "avg_page_bytes": 0,
+    "out_bytes": 0,
+    "out_files": 0,
+    "peak_rss_mb": 77.12,
+    "secs": 11.0287,
+    "status": "XFAIL"
+  },
+  "links50k_para": {
+    "avg_page_bytes": 723195,
+    "out_bytes": 1507625,
+    "out_files": 8,
+    "peak_rss_mb": 116.31,
+    "secs": 5.5557,
+    "status": "PASS"
+  },
+  "list_depth1000": {
+    "avg_page_bytes": 3557,
+    "out_bytes": 58757,
+    "out_files": 7,
+    "peak_rss_mb": 28.86,
+    "secs": 0.7118,
+    "status": "PASS"
+  },
+  "lt100k": {
+    "avg_page_bytes": 403310,
+    "out_bytes": 464464,
+    "out_files": 7,
+    "peak_rss_mb": 28.14,
+    "secs": 0.9662,
+    "status": "PASS"
+  },
+  "mermaid_2mb": {
+    "avg_page_bytes": 5203535,
+    "out_bytes": 10799681,
+    "out_files": 9,
+    "peak_rss_mb": 66.7,
+    "secs": 1.0834,
+    "status": "PASS"
+  },
+  "mixed_300": {
+    "avg_page_bytes": 47026,
+    "out_bytes": 19805368,
+    "out_files": 309,
+    "peak_rss_mb": 36.73,
+    "secs": 2.5603,
+    "status": "PASS"
+  },
+  "nfc_nfd_twins": {
+    "avg_page_bytes": 0,
+    "out_bytes": 0,
+    "out_files": 0,
+    "peak_rss_mb": 25.61,
+    "secs": 0.3423,
+    "status": "PASS"
+  },
+  "nul_bytes": {
+    "avg_page_bytes": 3368,
+    "out_bytes": 58582,
+    "out_files": 7,
+    "peak_rss_mb": 26.38,
+    "secs": 0.3727,
+    "status": "PASS"
+  },
+  "oneline5mb": {
+    "avg_page_bytes": 5003344,
+    "out_bytes": 5064519,
+    "out_files": 7,
+    "peak_rss_mb": 97.75,
+    "secs": 1.3035,
+    "status": "PASS"
+  },
+  "scale_1000": {
+    "avg_page_bytes": 132667,
+    "out_bytes": 132987196,
+    "out_files": 1007,
+    "peak_rss_mb": 43.38,
+    "secs": 15.4501,
+    "status": "XFAIL"
+  },
+  "scale_2000": {
+    "avg_page_bytes": 252373,
+    "out_bytes": 505325996,
+    "out_files": 2007,
+    "peak_rss_mb": 61.42,
+    "secs": 55.044,
+    "status": "XFAIL"
+  },
+  "scale_250": {
+    "avg_page_bytes": 44413,
+    "out_bytes": 11235350,
+    "out_files": 257,
+    "peak_rss_mb": 31.59,
+    "secs": 1.9061,
+    "status": "PASS"
+  },
+  "scale_500": {
+    "avg_page_bytes": 73823,
+    "out_bytes": 37106300,
+    "out_files": 507,
+    "peak_rss_mb": 34.3,
+    "secs": 4.7405,
+    "status": "PASS"
+  },
+  "scale_slope": {
+    "avg_page_bytes": 132667,
+    "out_bytes": 1869176,
+    "out_files": 3,
+    "peak_rss_mb": 0.229,
+    "secs": 1.509,
+    "status": "XFAIL"
+  },
+  "table_tall_100k": {
+    "avg_page_bytes": 4403474,
+    "out_bytes": 4464655,
+    "out_files": 7,
+    "peak_rss_mb": 525.59,
+    "secs": 14.4301,
+    "status": "PASS"
+  },
+  "table_wide_2kx200": {
+    "avg_page_bytes": 4434531,
+    "out_bytes": 4495712,
+    "out_files": 7,
+    "peak_rss_mb": 574.52,
+    "secs": 18.982,
+    "status": "PASS"
+  },
+  "tasklist10k": {
+    "avg_page_bytes": 0,
+    "out_bytes": 0,
+    "out_files": 0,
+    "peak_rss_mb": 49.99,
+    "secs": 8.0287,
+    "status": "XFAIL"
+  },
+  "ticks100k": {
+    "avg_page_bytes": 3370,
+    "out_bytes": 58525,
+    "out_files": 7,
+    "peak_rss_mb": 26.55,
+    "secs": 0.3904,
+    "status": "PASS"
+  },
+  "tilde100k": {
+    "avg_page_bytes": 3370,
+    "out_bytes": 58525,
+    "out_files": 7,
+    "peak_rss_mb": 26.54,
+    "secs": 0.3939,
+    "status": "PASS"
+  },
+  "weird_filenames": {
+    "avg_page_bytes": 5067,
+    "out_bytes": 102172,
+    "out_files": 15,
+    "peak_rss_mb": 26.44,
+    "secs": 0.389,
+    "status": "PASS"
+  },
+  "wikilink_ambig": {
+    "avg_page_bytes": 0,
+    "out_bytes": 0,
+    "out_files": 0,
+    "peak_rss_mb": 50.29,
+    "secs": 10.0142,
+    "status": "XFAIL"
+  },
+  "wikiopen50k": {
+    "avg_page_bytes": 103310,
+    "out_bytes": 164464,
+    "out_files": 7,
+    "peak_rss_mb": 37.63,
+    "secs": 3.049,
+    "status": "XFAIL"
+  }
+}

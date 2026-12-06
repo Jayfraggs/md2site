@@ -42,6 +42,11 @@ dev = [
     "ruff",
     "build",
 ]
+stress = [
+    "hypothesis>=6.100",
+    "pytest-timeout>=2.3",
+    "psutil>=5.9",
+]
 
 [project.scripts]
 md2site = "md2site.cli:main"
@@ -68,4 +73,11 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["perf: 100-page cold build performance benchmark"]
+pythonpath = ["."]
+addopts = "-m 'not stress and not realworld and not browser'"
+markers = [
+    "perf: 100-page cold build performance benchmark",
+    "stress: long-running stress, scaling, chaos, and adversarial suite",
+    "realworld: real-world documentation corpus build and ratchet tests",
+    "browser: headless browser smoke tests",
+]
