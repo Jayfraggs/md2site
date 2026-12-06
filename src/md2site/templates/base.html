@@ -1,10 +1,38 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ page_lang | default('en') }}"{% if page_dir %} dir="{{ page_dir }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="md2site-root" content="{{ root }}">
+  <meta name="generator" content="md2site {{ generator_version }}">
   <title>{% if page.title and page.title != site_title %}{{ page.title }} — {{ site_title }}{% else %}{{ site_title }}{% endif %}</title>
+  {% if meta_description %}
+  <meta name="description" content="{{ meta_description }}">
+  {% endif %}
+  {% if meta_noindex %}
+  <meta name="robots" content="noindex">
+  {% endif %}
+  <meta name="theme-color" content="{{ theme.light.bg_primary }}" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="{{ theme.dark.bg_primary }}" media="(prefers-color-scheme: dark)">
+  {% if canonical_url %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  {% endif %}
+  {% if favicon_href %}
+  <link rel="icon"{% if favicon_type %} type="{{ favicon_type }}"{% endif %} href="{{ favicon_href }}">
+  {% endif %}
+  <meta property="og:title" content="{{ og_title }}">
+  {% if meta_description %}
+  <meta property="og:description" content="{{ meta_description }}">
+  {% endif %}
+  <meta property="og:type" content="{{ og_type }}">
+  <meta property="og:site_name" content="{{ site_title }}">
+  {% if og_url %}
+  <meta property="og:url" content="{{ og_url }}">
+  {% endif %}
+  {% if og_image %}
+  <meta property="og:image" content="{{ og_image }}">
+  {% endif %}
+  <meta name="twitter:card" content="{{ 'summary_large_image' if og_image else 'summary' }}">
   <script>window.__MD2SITE_DEFAULT_THEME__={{ theme.default_mode | tojson }};{{ theme_init_js }}</script>
   <style>{{ theme_css }}</style>
   <link rel="stylesheet" href="{{ root }}assets/pygments.css">

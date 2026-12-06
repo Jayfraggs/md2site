@@ -14,11 +14,20 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, StrictUndefined, Undefined
 from markupsafe import Markup
 
+from md2site import __version__
 from md2site.config import ThemeConfig
 from md2site.model import NavNode, Page, Site
 from md2site.nav import breadcrumbs as compute_breadcrumbs
 from md2site.nav import build_nav_breadcrumbs_map, flatten
 from md2site.paths import quote_posix_path, rel_url, root_prefix
+from md2site.site_files import (
+    FaviconSpec,
+    extract_meta_description,
+    page_lang_and_dir,
+    resolve_favicon,
+    resolve_page_social_asset,
+    resolve_social_image_url,
+)
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _UNSAFE_STYLE_RE = re.compile(r"</style", re.IGNORECASE)
@@ -143,6 +152,8 @@ class RenderSession:
     dir_trails: dict[PurePosixPath, list[tuple[str, str | None]]] = field(default_factory=dict)
     synthetic_dirs: list[tuple[PurePosixPath, NavNode]] = field(default_factory=list)
     large_index_children: dict[PurePosixPath, list[NavNode]] = field(default_factory=dict)
+    favicon_spec: FaviconSpec | None = None
+    site_social_dest: PurePosixPath | None = None
 
     @classmethod
     def create(
@@ -158,6 +169,12 @@ class RenderSession:
         quoted_out_rels = {p.out_rel: quote_posix_path(p.out_rel) for p in site.pages}
         windowed = is_windowed_nav(site)
         env = get_jinja_env(strict=strict)
+        fav_spec, _ = resolve_favicon(site.config)
+        site_social = (
+            resolve_page_social_asset(site.config.social_image, None, site.config.docs_dir)
+            if site.config.social_image
+            else None
+        )
 
         session = cls(
             site=site,
@@ -172,6 +189,8 @@ class RenderSession:
             nav_windowed=windowed,
             search_sharded=search_sharded,
             page_template=env.get_template("page.html"),
+            favicon_spec=fav_spec,
+            site_social_dest=site_social[1] if site_social is not None else None,
         )
         if windowed:
             session._init_windowed_tables()
@@ -499,6 +518,10 @@ def _base_context(
     current_rel: PurePosixPath | None,
     has_mermaid: bool,
     has_math: bool = False,
+    page_meta: dict[str, Any] | None = None,
+    meta_description: str = "",
+    og_title: str = "",
+    og_type: str = "article",
     session: RenderSession | None = None,
 ) -> dict[str, Any]:
     windowed = session.nav_windowed if session is not None else is_windowed_nav(site)
@@ -512,9 +535,67 @@ def _base_context(
         nav_view = _build_nav_view(site.nav, from_out, current_rel, href_map)
         nav_html = None
 
+    root_str = root_prefix(from_out)
+    page_lang, page_dir = page_lang_and_dir(page_meta, site.config.lang)
+    fav_spec = session.favicon_spec if session is not None else resolve_favicon(site.config)[0]
+    favicon_href: str | None = None
+    favicon_type: str | None = None
+    if fav_spec is not None:
+        if fav_spec.data_or_url:
+            favicon_href = fav_spec.data_or_url
+        elif fav_spec.asset_dest is not None:
+            favicon_href = f"{root_str}{quote_posix_path(fav_spec.asset_dest)}"
+            favicon_type = fav_spec.mime_type
+
+    site_url = site.config.site_url
+    page_abs_url: str | None = f"{site_url}{quote_posix_path(from_out)}" if site_url else None
+    canonical_url: str | None = None
+    if site_url:
+        fm_canon = page_meta.get("canonical") if page_meta is not None else None
+        if isinstance(fm_canon, str) and fm_canon.strip():
+            raw_canon = fm_canon.strip()
+            if raw_canon.lower().startswith(("http://", "https://")):
+                canonical_url = raw_canon
+            else:
+                canonical_url = f"{site_url}{raw_canon.lstrip('/')}"
+        else:
+            canonical_url = page_abs_url
+
+    og_image: str | None = None
+    if site_url:
+        fm_img = page_meta.get("image") if page_meta is not None else None
+        if isinstance(fm_img, str) and fm_img.strip():
+            resolved_dest = (
+                page_meta.get("_resolved_social_image") if page_meta is not None else None
+            )
+            dest_posix = resolved_dest if isinstance(resolved_dest, PurePosixPath) else None
+            og_image = resolve_social_image_url(fm_img, site.config, dest_posix)
+        elif site.config.social_image:
+            site_dest = session.site_social_dest if session is not None else None
+            if site_dest is None and session is None:
+                found = resolve_page_social_asset(
+                    site.config.social_image, None, site.config.docs_dir
+                )
+                site_dest = found[1] if found is not None else None
+            og_image = resolve_social_image_url(site.config.social_image, site.config, site_dest)
+
+    meta_noindex = bool(page_meta.get("noindex", False)) if page_meta is not None else False
+
     return {
         "site_title": site.config.site_title,
-        "root": root_prefix(from_out),
+        "root": root_str,
+        "page_lang": page_lang,
+        "page_dir": page_dir,
+        "generator_version": __version__,
+        "meta_description": meta_description or None,
+        "meta_noindex": meta_noindex,
+        "canonical_url": canonical_url,
+        "favicon_href": favicon_href,
+        "favicon_type": favicon_type,
+        "og_title": og_title or site.config.site_title,
+        "og_type": og_type,
+        "og_url": page_abs_url,
+        "og_image": og_image,
         "nav": nav_view,
         "nav_html": nav_html,
         "nav_windowed": windowed,
@@ -590,12 +671,18 @@ def render_page(
                 page.out_rel, extra_children
             )
 
+    meta_desc = extract_meta_description(page, site.config.description)
+    is_root_index = page.out_rel == PurePosixPath("index.html")
     ctx = _base_context(
         site,
         from_out=page.out_rel,
         current_rel=page.rel,
         has_mermaid=has_mermaid,
         has_math=has_math,
+        page_meta=page.meta,
+        meta_description=meta_desc,
+        og_title=page.title or site.config.site_title,
+        og_type="website" if is_root_index else "article",
         session=session,
     )
     ctx.update(
@@ -638,6 +725,10 @@ def render_synthetic_dir_index(
         current_rel=None,
         has_mermaid=False,
         has_math=False,
+        page_meta=None,
+        meta_description=site.config.description,
+        og_title=dir_node.label,
+        og_type="website",
         session=session,
     )
     ctx.update(
@@ -689,6 +780,10 @@ def render_landing(
         current_rel=None,
         has_mermaid=False,
         has_math=False,
+        page_meta=None,
+        meta_description=site.config.description,
+        og_title=site.config.site_title,
+        og_type="website",
         session=session,
     )
     ctx.update(

@@ -33,6 +33,7 @@ from md2site.diagnostics import (
 )
 from md2site.model import AssetCopy, Page, Site
 from md2site.paths import quote_posix_path, rel_url
+from md2site.site_files import collect_meta_assets, read_image_dimensions
 from md2site.slug import _base_slug
 from md2site.wikilinks import (
     EmbedIndex,
@@ -1706,9 +1707,30 @@ def resolve_site_with_index(
             else:
                 token.attrSet("data-remote", remote_url)
 
+    dim_cache: dict[Path, tuple[int, int] | None] = {}
+
+    def _apply_image_attrs(img_tok: Token, local_path: Path | None, is_first: bool) -> None:
+        if not is_first and img_tok.attrGet("data-eager") is None:
+            if img_tok.attrGet("loading") is None:
+                img_tok.attrSet("loading", "lazy")
+            if img_tok.attrGet("decoding") is None:
+                img_tok.attrSet("decoding", "async")
+        if (
+            local_path is not None
+            and img_tok.attrGet("width") is None
+            and img_tok.attrGet("height") is None
+        ):
+            if local_path not in dim_cache:
+                dim_cache[local_path] = read_image_dimensions(local_path)
+            dims = dim_cache[local_path]
+            if dims is not None:
+                img_tok.attrSet("width", str(dims[0]))
+                img_tok.attrSet("height", str(dims[1]))
+
     existing_diags = set(site.diagnostics)
     for page in target_pages:
         page_file = page.rel.as_posix()
+        page_img_idx = 0
         parse_diags = page.meta.get("_parse_diagnostics")
         if parse_diags:
             for diag in parse_diags:
@@ -2058,6 +2080,8 @@ def resolve_site_with_index(
 
                 if child.type == "image":
                     if child.meta.get("_resolved"):
+                        _apply_image_attrs(child, None, page_img_idx == 0)
+                        page_img_idx += 1
                         new_children.append(child)
                         idx += 1
                         continue
@@ -2119,8 +2143,9 @@ def resolve_site_with_index(
                                 target=raw_target,
                                 suggestion=asset_rel.as_posix(),
                             )
+                        src_img_path = index.docs_dir / asset_rel
                         _register_asset(
-                            index.docs_dir / asset_rel,
+                            src_img_path,
                             asset_rel,
                             asset_map,
                             collector,
@@ -2128,12 +2153,15 @@ def resolve_site_with_index(
                             line,
                         )
                         child.attrSet("src", rel_url(page.out_rel, asset_rel))
+                        _apply_image_attrs(child, src_img_path, page_img_idx == 0)
+                        page_img_idx += 1
                         new_children.append(child)
                         idx += 1
                         continue
 
                     src_val = str(child.attrGet("src") or "")
                     kind = classify(src_val)
+                    local_img_path: Path | None = None
                     if kind == "external":
                         _add_token_attr_word(child, "class", "external")
                     elif kind in ("mailto_tel", "empty", "anchor", "scheme_ignored"):
@@ -2174,6 +2202,7 @@ def resolve_site_with_index(
                             if res.fragment:
                                 url += f"#{quote(unquote(res.fragment), safe='')}"
                             child.attrSet("src", url)
+                            local_img_path = res.target
                         elif res.kind == "repo_file" and res.target is not None:
                             repo_rel = _rel_posix(res.target, index.repo_root)
                             dest_rel = PurePosixPath("_external") / repo_rel
@@ -2186,6 +2215,7 @@ def resolve_site_with_index(
                             if res.fragment:
                                 url += f"#{quote(unquote(res.fragment), safe='')}"
                             child.attrSet("src", url)
+                            local_img_path = res.target
                         else:
                             code = res.broken_code or MD2S002
                             raw_sug_target = src_val.split("#", 1)[0].split("?", 1)[0]
@@ -2206,6 +2236,8 @@ def resolve_site_with_index(
                                 suggestion=sug,
                             )
 
+                    _apply_image_attrs(child, local_img_path, page_img_idx == 0)
+                    page_img_idx += 1
                     new_children.append(child)
                     idx += 1
                     continue
@@ -2236,6 +2268,20 @@ def resolve_site_with_index(
                 idx += 1
 
             token.children = new_children
+
+    meta_extras, meta_warnings = collect_meta_assets(config, target_pages)
+    for dest_rel, extra_asset in meta_extras.items():
+        if dest_rel not in asset_map:
+            asset_map[dest_rel] = extra_asset.src
+    cfg_label = config.config_path.name if config.config_path is not None else "md2site.config.json"
+    for warn_msg in meta_warnings:
+        collector.add(
+            code=MD2S002,
+            file=cfg_label,
+            line=None,
+            message=warn_msg,
+            target=config.favicon,
+        )
 
     site.assets = [
         AssetCopy(src=asset_map[dest], dest_rel=dest)

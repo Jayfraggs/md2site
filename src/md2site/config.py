@@ -6,11 +6,24 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import urlsplit
 
 SOURCE_LINK_MODES = frozenset({"relative", "editor", "remote", "auto"})
 LINK_STYLES = frozenset({"auto", "strict"})
 NAV_MODES = frozenset({"auto", "full", "windowed"})
 THEME_MODES = frozenset({"system", "light", "dark"})
+
+
+def is_valid_lang_tag(tag: str) -> bool:
+    """Validate a BCP-47-like language tag (e.g. ``en``, ``fr``, ``pt-BR``)."""
+    stripped = tag.strip()
+    if not stripped or len(stripped) > 35:
+        return False
+    parts = stripped.split("-")
+    primary = parts[0]
+    if not (2 <= len(primary) <= 3 and primary.isascii() and primary.isalpha()):
+        return False
+    return all(1 <= len(sub) <= 8 and sub.isascii() and sub.isalnum() for sub in parts[1:])
 
 
 class ConfigError(ValueError):
@@ -94,6 +107,12 @@ class Config:
     """Resolved md2site configuration."""
 
     site_title: str = "Project Documentation"
+    site_url: str = ""
+    lang: str = "en"
+    favicon: str = ""
+    description: str = ""
+    social_image: str = ""
+    nojekyll: bool = True
     docs_dir: Path = field(default_factory=lambda: Path("."))
     output_dir: Path = field(default_factory=lambda: Path("_site"))
     repo_root: Path = field(default_factory=lambda: Path("."))
@@ -130,6 +149,12 @@ def default_config_dict() -> dict[str, Any]:
     """Return a fresh dictionary matching the PRD §7 default config schema."""
     return {
         "site_title": "Project Documentation",
+        "site_url": "",
+        "lang": "en",
+        "favicon": "",
+        "description": "",
+        "social_image": "",
+        "nojekyll": True,
         "docs_dir": ".",
         "output_dir": "_site",
         "repo_root": "auto",
@@ -385,6 +410,27 @@ def load_config(
         merged = defaults
 
     site_title = _require_str(merged, "site_title")
+    raw_site_url = _require_str(merged, "site_url").strip()
+    if raw_site_url:
+        parsed_site = urlsplit(raw_site_url)
+        if parsed_site.scheme.lower() not in ("http", "https") or not parsed_site.netloc:
+            raise ConfigError(
+                f"Invalid value for 'site_url': {raw_site_url!r} "
+                "(expected absolute http:// or https:// URL)"
+            )
+        site_url = raw_site_url.rstrip("/") + "/"
+    else:
+        site_url = ""
+
+    lang = _require_str(merged, "lang").strip()
+    if not is_valid_lang_tag(lang):
+        raise ConfigError(
+            f"Invalid value for 'lang': {lang!r} (expected BCP-47 language tag like 'en' or 'fr')"
+        )
+    favicon = _require_str(merged, "favicon").strip()
+    description = _require_str(merged, "description").strip()
+    social_image = _require_str(merged, "social_image").strip()
+    nojekyll = _require_bool(merged, "nojekyll")
     docs_dir_raw = _require_str(merged, "docs_dir")
     output_dir_raw = _require_str(merged, "output_dir")
     repo_root_raw = _require_str(merged, "repo_root")
@@ -537,6 +583,12 @@ def load_config(
 
     return Config(
         site_title=site_title,
+        site_url=site_url,
+        lang=lang,
+        favicon=favicon,
+        description=description,
+        social_image=social_image,
+        nojekyll=nojekyll,
         docs_dir=docs_dir,
         output_dir=output_dir,
         repo_root=repo_root,
