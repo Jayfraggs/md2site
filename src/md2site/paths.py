@@ -6,6 +6,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Sequence
+from functools import lru_cache
 from pathlib import PurePosixPath
 from urllib.parse import quote
 
@@ -15,6 +16,7 @@ INDEX_STEMS = frozenset({"index", "README"})
 _SAFE_SEG_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
 
 
+@lru_cache(maxsize=4096)
 def _quote_seg(seg: str) -> str:
     if _SAFE_SEG_RE.match(seg):
         return seg
@@ -129,8 +131,8 @@ def quote_posix_path(path: PurePosixPath | str) -> str:
 
 def rel_url(from_out: PurePosixPath, to_out: PurePosixPath) -> str:
     """Compute a relative, percent-encoded URL from one output file to another."""
-    from_dir_parts = from_out.parent.parts
-    to_dir_parts = to_out.parent.parts
+    from_dir_parts = from_out.parts[:-1]
+    to_dir_parts = to_out.parts[:-1]
 
     common = 0
     for a, b in zip(from_dir_parts, to_dir_parts, strict=False):

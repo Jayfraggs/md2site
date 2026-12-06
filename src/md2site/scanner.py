@@ -165,7 +165,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
     matcher = _ExcludeMatcher(config.exclude)
     diagnostics: list[Diagnostic] = []
 
-    raw_entries: list[tuple[PurePosixPath, Path]] = []
+    raw_entries: list[tuple[PurePosixPath, Path, bool]] = []
 
     def _walk(current_dir: Path, rel_dir: PurePosixPath | None) -> None:
         with os.scandir(current_dir) as it:
@@ -187,21 +187,22 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                     continue
                 _walk(entry_path, entry_rel)
             elif entry.is_file(follow_symlinks=True):
-                if Path(name).suffix.lower() not in MARKDOWN_EXTENSIONS:
+                if os.path.splitext(name)[1].lower() not in MARKDOWN_EXTENSIONS:
                     continue
+                is_sym = entry.is_symlink()
                 if entry_path == output_dir or (
-                    entry.is_symlink() and _is_inside_output(entry_path, output_dir)
+                    is_sym and _is_inside_output(entry_path, output_dir)
                 ):
                     continue
                 if matcher.matches_file(entry_rel):
                     continue
-                raw_entries.append((entry_rel, entry_path))
+                raw_entries.append((entry_rel, entry_path, is_sym))
 
     if not _is_inside_output(docs_dir, output_dir):
         _walk(docs_dir, None)
 
     candidates: list[dict[str, Any]] = []
-    for rel, src_path in raw_entries:
+    for rel, src_path, is_sym in raw_entries:
         rel_str = rel.as_posix()
         raw_bytes = src_path.read_bytes()
         try:
@@ -244,7 +245,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
 
         candidates.append(
             {
-                "src": src_path.resolve(),
+                "src": src_path.resolve() if is_sym else src_path,
                 "rel": rel,
                 "title": title,
                 "order": order,

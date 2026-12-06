@@ -131,15 +131,17 @@ def run_pipeline(
 
     expected_rel_paths: list[PurePosixPath] = [*static_expected, *(a.dest_rel for a in site.assets)]
     has_root_index = False
+    created_dirs: set[Path] = {out_dir}
+    root_index_rel = PurePosixPath("index.html")
 
     for page in site.pages:
-        if page.out_rel == PurePosixPath("index.html"):
+        if page.out_rel == root_index_rel:
             has_root_index = True
         body_html = render(page, engine)
         full_html = render_page(site, page, body_html, session=session)
         dest_html = out_dir / page.out_rel
         expected_rel_paths.append(page.out_rel)
-        if write_if_changed(dest_html, full_html.encode("utf-8")):
+        if write_if_changed(dest_html, full_html.encode("utf-8"), created_dirs=created_dirs):
             written.append(dest_html)
         else:
             skipped += 1
@@ -148,7 +150,7 @@ def run_pipeline(
         syn_html = render_synthetic_dir_index(site, syn_out_rel, dir_node, session=session)
         syn_dest = out_dir / syn_out_rel
         expected_rel_paths.append(syn_out_rel)
-        if write_if_changed(syn_dest, syn_html.encode("utf-8")):
+        if write_if_changed(syn_dest, syn_html.encode("utf-8"), created_dirs=created_dirs):
             written.append(syn_dest)
         else:
             skipped += 1
@@ -156,10 +158,9 @@ def run_pipeline(
     generated_landing = False
     if not has_root_index:
         landing_html = render_landing(site, session=session)
-        landing_rel = PurePosixPath("index.html")
-        landing_dest = out_dir / landing_rel
-        expected_rel_paths.append(landing_rel)
-        if write_if_changed(landing_dest, landing_html.encode("utf-8")):
+        landing_dest = out_dir / root_index_rel
+        expected_rel_paths.append(root_index_rel)
+        if write_if_changed(landing_dest, landing_html.encode("utf-8"), created_dirs=created_dirs):
             written.append(landing_dest)
         else:
             skipped += 1

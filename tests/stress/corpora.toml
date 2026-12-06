@@ -7,7 +7,7 @@ repo = "https://github.com/squidfunk/mkdocs-material.git"
 sha = "bcc3f28764178139b4cee96b9fb0c2ccd9bf2bd2"
 docs_subdir = "docs"
 link_style = "auto"
-max_build_s = 30.0
+max_build_s = 15.0
 max_rss_mb = 768.0
 
 [corpus.mkdocs_material.baseline]
@@ -32,7 +32,7 @@ repo = "https://github.com/vuejs/docs.git"
 sha = "f66b5825d64a722ea6abc6eaae9974aa09c0c109"
 docs_subdir = "src"
 link_style = "auto"
-max_build_s = 15.0
+max_build_s = 12.0
 max_rss_mb = 512.0
 
 [corpus.vuejs_docs.baseline]

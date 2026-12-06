@@ -19,11 +19,11 @@ from md2site.build import BuildResult, run_pipeline
 from md2site.config import Config, ConfigError, load_config
 from md2site.diagnostics import format_diagnostics
 from md2site.frontmatter import split_front_matter
-from md2site.links import resolve_site
+from md2site.links import SiteIndex, build_index, resolve_site_with_index
 from md2site.markdown import make_engine, parse, render
 from md2site.model import Diagnostic, Page, Site
 from md2site.nav import flatten
-from md2site.render import render_page
+from md2site.render import RenderSession, render_page
 from md2site.search import build_search_payloads
 from md2site.server import first_page_url, start_server, stop_server
 from md2site.titles import page_title
@@ -169,6 +169,9 @@ class WatchSession:
         self.last_result: BuildResult | None = None
         self._engine: MarkdownIt = make_engine(config)
         self._outgoing_by_rel: dict[PurePosixPath, tuple[str, ...]] = {}
+        self._page_by_src: dict[Path, Page] = {}
+        self._site_index: SiteIndex | None = None
+        self._render_session: RenderSession | None = None
 
     def initial_build(self) -> BuildResult:
         result = run_pipeline(self.config, drafts=self.drafts, write=True)
@@ -178,6 +181,13 @@ class WatchSession:
 
     def _refresh_outgoing_cache(self, site: Site) -> None:
         self._outgoing_by_rel = {p.rel: _extract_outgoing_targets(p.tokens) for p in site.pages}
+        self._page_by_src = {p.src: p for p in site.pages}
+        self._site_index = build_index(site)
+        sharded = (
+            self.config.search.enabled
+            and (self.config.output_dir / "assets" / "search-index-meta.js").is_file()
+        )
+        self._render_session = RenderSession.create(site, search_sharded=sharded)
 
     def handle_changes(
         self, changed_paths: set[Path]
@@ -211,10 +221,7 @@ class WatchSession:
         if len(resolved_changes) == 1:
             changed_file = next(iter(resolved_changes))
             if changed_file.suffix.lower() in _MD_EXTENSIONS and changed_file.is_file():
-                target_page = next(
-                    (p for p in self.last_result.site.pages if p.src == changed_file),
-                    None,
-                )
+                target_page = self._page_by_src.get(changed_file)
                 if target_page is not None:
                     inc_result = self._try_incremental(target_page, t0)
                     if inc_result is not None:
@@ -236,7 +243,7 @@ class WatchSession:
         except OSError:
             return None
 
-        meta, body, _offset, fm_err = split_front_matter(
+        meta, body, body_offset, fm_err = split_front_matter(
             raw_text, max_bytes=self.config.max_front_matter_bytes
         )
         if fm_err is not None:
@@ -270,7 +277,21 @@ class WatchSession:
             tags=target_page.tags,
             meta=dict(meta),
         )
-        parse(probe, raw_text, self._engine)
+        parse(probe, body, self._engine, body_line_offset=body_offset)
+        site = self.last_result.site
+        target_file = target_page.rel.as_posix()
+        preserved_diags = [
+            d for d in site.diagnostics if d.file != target_file or d.code == "MD2S008"
+        ]
+        single_site = Site(
+            config=site.config,
+            pages=site.pages,
+            nav=site.nav,
+            by_rel=site.by_rel,
+            assets=list(site.assets),
+            diagnostics=preserved_diags,
+        )
+        resolve_site_with_index(single_site, index=self._site_index, pages=[probe])
         new_outgoing = _extract_outgoing_targets(probe.tokens)
 
         old_outgoing = self._outgoing_by_rel.get(target_page.rel, ())
@@ -282,25 +303,10 @@ class WatchSession:
         target_page.text = probe.text
         target_page.meta = probe.meta
 
-        site = self.last_result.site
-        target_file = target_page.rel.as_posix()
-        preserved_diags = [
-            d for d in site.diagnostics if d.file != target_file or d.code == "MD2S008"
-        ]
-        single_site = Site(
-            config=site.config,
-            pages=site.pages,
-            nav=site.nav,
-            by_rel=dict(site.by_rel),
-            assets=list(site.assets),
-            diagnostics=preserved_diags,
-        )
-        resolve_site(single_site)
-
         written: list[Path] = []
         skipped = 0
         body_html = render(target_page, self._engine)
-        full_html = render_page(site, target_page, body_html)
+        full_html = render_page(site, target_page, body_html, session=self._render_session)
         dest_html = self.config.output_dir / target_page.out_rel
         if write_if_changed(dest_html, full_html.encode("utf-8")):
             written.append(dest_html)

@@ -137,6 +137,10 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
         (markdown._ALERT_RE.match, lambda n: "[!NOTE]" + (" " * n) + "body"),
         (markdown._ALERT_RE.match, lambda n: "[!WARNING" + ("!" * n)),
     ],
+    "markdown.py:_TASKLIST_PREFIX_RE": [
+        (markdown._TASKLIST_PREFIX_RE.match, lambda n: "[x]" + (" " * n) + "item"),
+        (markdown._TASKLIST_PREFIX_RE.match, lambda n: "[ ]" + ("\t" * n) + "x"),
+    ],
     "nav.py:_NUMERIC_PREFIX_RE": [
         (nav._NUMERIC_PREFIX_RE.match, lambda n: ("0" * n) + "----" + "title"),
     ],

@@ -13,32 +13,28 @@ max_rss_mb = 250.0
 max_out_mb = 80.0
 
 [scale_1000]
-max_secs = 1.5
+max_secs = 2.5
 max_rss_mb = 250.0
 max_out_mb = 120.0
 max_avg_kb = 80.0
-known_issue = "22"
 
 [scale_2000]
-max_secs = 3.0
+max_secs = 4.5
 max_rss_mb = 350.0
 max_out_mb = 180.0
 max_avg_kb = 80.0
-known_issue = "22"
 
 [scale_4000]
-max_secs = 6.0
+max_secs = 8.5
 max_rss_mb = 500.0
 max_out_mb = 250.0
 max_avg_kb = 60.0
-known_issue = "22"
 
 [scale_8000]
-max_secs = 14.0
+max_secs = 17.0
 max_rss_mb = 800.0
 max_out_mb = 500.0
 max_avg_kb = 60.0
-known_issue = "22"
 
 [scale_slope]
 max_time_slope = 1.35

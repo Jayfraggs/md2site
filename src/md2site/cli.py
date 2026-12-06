@@ -12,10 +12,7 @@ from md2site import __version__
 from md2site.build import run_pipeline
 from md2site.config import Config, ConfigError, load_config
 from md2site.diagnostics import format_diagnostic, to_json
-from md2site.hook import run_hook
-from md2site.init_cmd import InitError, run_init
 from md2site.model import Diagnostic
-from md2site.watcher import watch_and_serve
 
 _HELP_EPILOG = """\
 examples:
@@ -257,6 +254,8 @@ def _load_cli_config(
 
 
 def _handle_init(args: argparse.Namespace) -> int:
+    from md2site.init_cmd import InitError, run_init
+
     try:
         res = run_init(args.path, force=args.force, with_skill=args.with_skill)
     except (InitError, OSError) as exc:
@@ -365,6 +364,8 @@ def _handle_check(args: argparse.Namespace) -> int:
 
 
 def _handle_watch(args: argparse.Namespace) -> int:
+    from md2site.watcher import watch_and_serve
+
     try:
         cfg = _load_cli_config(args.path, config_file=args.config)
         for warn in cfg.warnings:
@@ -397,6 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "watch":
         return _handle_watch(args)
     if args.command == "hook":
+        from md2site.hook import run_hook
+
         rc, err_msg = run_hook()
         if err_msg:
             print(err_msg, file=sys.stderr)

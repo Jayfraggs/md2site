@@ -1323,15 +1323,6 @@ def _scan_docs_non_md_and_dirs(
                 if Path(name).suffix.lower() in _MD_EXTENSIONS:
                     continue
                 files_result.append(entry_rel)
-            elif entry.is_dir(follow_symlinks=True):
-                if name in (".git", "node_modules", ".venv", "__pycache__") or name.startswith("."):
-                    continue
-                entry_path = Path(entry.path)
-                resolved = entry_path.resolve()
-                if resolved == out_norm or _is_within(resolved, out_norm):
-                    continue
-                dirs_result.add(entry_rel)
-                _walk(resolved, entry_rel)
 
     if docs_norm.is_dir():
         _walk(docs_norm, None)
@@ -1606,13 +1597,27 @@ def _token_line_advance(token: Token) -> int:
 
 def resolve_site(site: Site) -> None:
     """Resolve and rewrite all page links, wikilinks, and assets on ``site``."""
-    index = build_index(site)
+    resolve_site_with_index(site)
+
+
+def resolve_site_with_index(
+    site: Site,
+    *,
+    index: SiteIndex | None = None,
+    pages: Sequence[Page] | None = None,
+) -> SiteIndex:
+    """Resolve links on ``pages`` (all ``site.pages`` if omitted) reusing ``index``."""
+    if index is None:
+        index = build_index(site)
     collector = Collector(site.diagnostics)
     asset_map: dict[PurePosixPath, Path] = {a.dest_rel: a.src for a in site.assets}
     emitted_md2s010 = any(d.code == MD2S010 for d in site.diagnostics)
     emitted_md2s011 = any(d.code == MD2S011 for d in site.diagnostics)
     seen_md2s012: set[tuple[str, str]] = set()
     config: Config = site.config
+    target_pages = (
+        sorted(site.pages, key=lambda p: p.rel.as_posix()) if pages is None else list(pages)
+    )
 
     def _emit_md2s010_once(file_rel: str, line: int | None) -> None:
         nonlocal emitted_md2s010
@@ -1701,7 +1706,7 @@ def resolve_site(site: Site) -> None:
             else:
                 token.attrSet("data-remote", remote_url)
 
-    for page in sorted(site.pages, key=lambda p: p.rel.as_posix()):
+    for page in target_pages:
         page_file = page.rel.as_posix()
         fallback_line = 1
 
@@ -2192,3 +2197,4 @@ def resolve_site(site: Site) -> None:
         for dest in sorted(asset_map, key=lambda p: p.as_posix())
     ]
     site.diagnostics = collector.sorted_items()
+    return index

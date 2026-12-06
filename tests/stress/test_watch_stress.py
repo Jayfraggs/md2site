@@ -297,3 +297,37 @@ def test_watch_500_pages_storms_consistency_and_leaks(
                 proc.kill()
         out_fh.close()
         err_fh.close()
+
+
+def test_incremental_latency(tmp_path: Path, stress_time_factor: float) -> None:
+    """Prompt 22 Task 8: single-page edit incremental rebuild at 1,000 pages <= 150 ms."""
+    from md2site.config import load_config
+    from md2site.watcher import WatchSession
+
+    docs = tmp_path / "docs"
+    scale_tree(docs, 1000, dirs=25, seed=77)
+    cfg = load_config(docs)
+    session = WatchSession(cfg, path_arg=docs, config_file=None)
+    session.initial_build()
+
+    target = docs / "d0" / "p0.md"
+    orig_text = target.read_text(encoding="utf-8")
+    # Preserve heading + existing links so structural signature matches incremental fast-path
+    target.write_text(
+        orig_text + "\nUpdated body paragraph for incremental latency check.\n",
+        encoding="utf-8",
+    )
+
+    t0 = time.perf_counter()
+    result, was_inc, err = session.handle_changes({target})
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    assert err is None
+    assert was_inc is True
+    assert result is not None
+    limit_ms = 150.0 * stress_time_factor
+    assert elapsed_ms <= limit_ms, (
+        f"Incremental rebuild at 1,000 pages took {elapsed_ms:.1f} ms > {limit_ms:.1f} ms"
+    )
+    rendered = (cfg.output_dir / "d0" / "p0.html").read_text(encoding="utf-8")
+    assert "Updated body paragraph for incremental latency check." in rendered

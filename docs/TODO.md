@@ -34,4 +34,5 @@ Items parked from prompts or deferred for later prompts.
 - [x] Subprocess stress harness, `budgets.toml`, scaling slope checks, adversarial catalog, ReDoS AST audit, chaos/FS edge tests (Prompt 20).
 - [x] Hypothesis property tests, server/watch storm stress, real-world OSS corpora ratchet, optional browser smoke, and `.github/workflows/stress.yml` (Prompt 21).
 - [ ] Harden `_glob_to_regex` in `src/md2site/scanner.py` against superlinear backtracking on patterns containing multiple `**/` segments (P22).
-- [ ] Review Prompt 20 strict `known_issue` xfails (e.g. unclosed front matter size guard, deeply nested brackets/wikilinks, flat-dir nav scaling, inline diagnostic flooding) for v0.3 bugfix pass (P22).
+- [x] Fix v0.3 scalability & O(N^2) bottlenecks: windowed navigation, trigram typo index, wikilink resolution cache, O(N) tasklists & bracket memoization, bounded front matter scan, grouped/capped terminal diagnostics, and search index sharding (Prompt 22).
+- [ ] Optional `--jobs N` multiprocessing worker pool for >2,000-page sites (`build.py`) when single-process linear scaling meets budgets cleanly (parked from Prompt 22 Task 10).

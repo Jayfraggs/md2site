@@ -18,15 +18,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hostile HTTP dev-server & live-reload SSE stress suite (`tests/stress/test_server_stress.py`) and 500-page `watch` storm stress suite (`tests/stress/test_watch_stress.py`).
 - Pinned real-world OSS documentation regression ratchet (`tests/stress/corpora.toml`, `tests/stress/test_realworld.py`) with site crawler and rendered-article syntax-leak oracle.
 - Optional Playwright `file://` headless browser smoke suite (`pip install -e ".[browser]"`, `tests/stress/test_browser_smoke.py`), Markdown summary renderer (`tests/stress/report.py`), and `.github/workflows/stress.yml`.
+- Windowed sidebar navigation (`nav_mode`: `"auto"`/`"full"`/`"windowed"`, `nav_window_threshold`, `nav_sibling_limit`) generating bounded sibling trees, synthetic directory `index.html` fallback pages, and lazy `assets/nav-tree.js` + `assets/nav-data.js` hydration over `file://`.
+- Sharded search index emission above `search.shard_threshold_bytes` (`400000` default) splitting metadata (`assets/search-index-meta.js`) from ~200 KB body shards (`assets/search-body-N.js`) loaded asynchronously on modal open.
+- Bounded front matter scanning (`max_front_matter_bytes`: `262144` default) and grouped/capped terminal diagnostics (`max_diagnostics_shown`: `200` per code default with `(+N more on this page)` repeat collapsing while keeping `--json` complete).
 
 ### Fixed
 
 - Detect Unicode NFC/NFD filename normalization collisions (e.g., `café.md` vs `cafe\u0301.md`) in `assign_out_rels()` and emit `MD2S008` instead of risking silent overwrites on macOS/APFS.
 - Forward directory `created`, `deleted`, and `moved` filesystem events in `_WatchdogHandler` (`src/md2site/watcher.py`) so folder renames and removals trigger watcher rebuilds cleanly.
+- Cache `SiteIndex`, `RenderSession`, and `page_by_src` inside `WatchSession` and resolve probe tokens cleanly so single-page incremental rebuilds at 1,000 pages complete in <= 150 ms.
 
 ### Performance
 
 - Precomputed O(1) string-keyed lookup tables (`CleanLinkTables`) built once per site index (`by_out_path`, `by_clean_file`, `dir_index_map`, and scan file/directory sets), eliminating per-link `pathlib.Path.relative_to()` and filesystem probes for intra-docs links.
+- Eliminated O(N^2) bottlenecks across 8,000-page scaling and adversarial stress cases: trigram suggestion shortlister (`links10k_tree3k`), memoized wikilink/embed resolution (`wikilink_ambig`), O(N) level-indexed tasklists and unclosed bracket/wikilink memoization (`tasklist10k`, `brackets200k`, `wikiopen50k`, `embedopen30k`), single-read/scan page body reuse & bounded front matter (`fm_unclosed5mb`), `@dataclass(slots=True)` + streaming `--json` diagnostics (`diag_flood_100k`), fast atomic `write_if_changed`, and lazy CLI subcommand imports.
 
 ## [0.2.0] - 2026-12-05
 

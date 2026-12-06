@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
-import tempfile
+import threading
 from collections.abc import Iterable, Sequence
 from pathlib import Path, PurePosixPath
 
@@ -16,34 +17,35 @@ _PACKAGE_STATIC_DIR = Path(__file__).resolve().parent / "static"
 MANIFEST_FILENAME = ".md2site-manifest.json"
 
 
-def write_if_changed(dest: Path, data: bytes) -> bool:
+def write_if_changed(
+    dest: Path,
+    data: bytes,
+    *,
+    created_dirs: set[Path] | None = None,
+) -> bool:
     """Atomically write ``data`` to ``dest`` only if missing or byte-different.
 
     Returns ``True`` if the file was written, ``False`` if skipped.
     """
-    if dest.is_file():
-        try:
-            if dest.read_bytes() == data:
-                return False
-        except OSError:
-            pass
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
+    with contextlib.suppress(OSError), open(dest, "rb") as existing:
+        if existing.read() == data:
+            return False
+
+    parent = dest.parent
+    if created_dirs is None or parent not in created_dirs:
+        parent.mkdir(parents=True, exist_ok=True)
+        if created_dirs is not None:
+            created_dirs.add(parent)
+
+    tmp_path = os.path.join(str(parent), f".tmp.{os.getpid()}.{threading.get_ident()}")
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            dir=dest.parent,
-            prefix=f".{dest.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            tmp_path = Path(handle.name)
+        with open(tmp_path, "wb") as handle:
             handle.write(data)
         os.replace(tmp_path, dest)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_path)
+        raise
     return True
 
 
