@@ -1,0 +1,53 @@
+# Pinned real-world documentation corpora for regression ratchets.
+# Run `pytest -m realworld --update-baseline` ONLY after intentionally fixing
+# parser/linker behavior; baselines must never be raised to make a PR pass.
+
+[corpus.mkdocs_material]
+repo = "https://github.com/squidfunk/mkdocs-material.git"
+sha = "bcc3f28764178139b4cee96b9fb0c2ccd9bf2bd2"
+docs_subdir = "docs"
+link_style = "auto"
+max_build_s = 30.0
+max_rss_mb = 768.0
+
+[corpus.mkdocs_material.baseline]
+pages = 85
+errors = 0
+warnings = 100
+MD2S001 = 4
+MD2S002 = 0
+MD2S004 = 0
+MD2S005 = 83
+unrendered_math_pct = 1.18
+
+[corpus.mkdocs_material.baseline.syntax_leaks]
+admonition = 80
+tab = 275
+container = 0
+attr_list = 0
+toc = 0
+
+[corpus.vuejs_docs]
+repo = "https://github.com/vuejs/docs.git"
+sha = "f66b5825d64a722ea6abc6eaae9974aa09c0c109"
+docs_subdir = "src"
+link_style = "auto"
+max_build_s = 15.0
+max_rss_mb = 512.0
+
+[corpus.vuejs_docs.baseline]
+pages = 119
+errors = 0
+warnings = 497
+MD2S001 = 0
+MD2S002 = 0
+MD2S004 = 1
+MD2S005 = 496
+unrendered_math_pct = 0.00
+
+[corpus.vuejs_docs.baseline.syntax_leaks]
+admonition = 0
+tab = 0
+container = 25
+attr_list = 1025
+toc = 0
