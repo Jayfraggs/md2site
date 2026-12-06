@@ -126,7 +126,7 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 assert page.locator(".tab-panel:has-text('macOS body A.')").is_visible()
                 page.emulate_media(media="screen")
 
-                # 3. Ctrl+K search modal & timing
+                # 3. Ctrl+K and / search shortcuts & timing
                 page.keyboard.press("Control+k")
                 modal = page.locator(".search-modal")
                 modal.wait_for(state="visible", timeout=2000)
@@ -137,6 +137,18 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 assert time.perf_counter() - t0 < 1.0
                 page.keyboard.press("Escape")
 
+                # Re-open with / shortcut outside inputs
+                page.locator("h1").first.click()
+                page.keyboard.press("/")
+                modal.wait_for(state="visible", timeout=2000)
+                page.keyboard.press("Escape")
+
+                # 3b. Heading # anchor copy announcement
+                page.locator(".doc-article a.anchor").first.click()
+                page.wait_for_function(
+                    "document.getElementById('a11y-announcer').textContent === 'Link copied'"
+                )
+
                 # 4. Theme toggle persistence via pre-paint data-theme script
                 before_theme = page.evaluate("document.documentElement.dataset.theme")
                 page.locator("#theme-toggle").click()
@@ -146,7 +158,7 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 reloaded_theme = page.evaluate("document.documentElement.dataset.theme")
                 assert reloaded_theme == after_theme
 
-                # 5. Depth >= 3 asset & CSS check (Leaf has no math -> KaTeX omitted)
+                # 5. Depth >= 3 asset, lightbox dialog, and CSS check (Leaf has no math)
                 leaf_url = (out / "a" / "b" / "c" / "leaf.html").as_uri()
                 page.goto(leaf_url, wait_until="load")
                 img_ok = page.evaluate(
@@ -155,6 +167,13 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 assert img_ok, "Depth >= 3 image failed to load over file://"
                 stylesheets_loaded = page.evaluate("Array.from(document.styleSheets).length >= 2")
                 assert stylesheets_loaded
+
+                # Lightbox open & Escape close
+                page.locator(".doc-article img.md2s-zoomable").first.click()
+                lb = page.locator("dialog.md2s-lightbox")
+                lb.wait_for(state="visible", timeout=2000)
+                page.keyboard.press("Escape")
+                assert page.evaluate("!document.querySelector('dialog.md2s-lightbox').open")
 
                 # 6. Mobile 375px viewport horizontal overflow audit
                 page.set_viewport_size({"width": 375, "height": 812})

@@ -118,6 +118,21 @@
           }
         }
 
+        if (entry.k && entry.k.length) {
+          var tagMatched = false;
+          for (var kIdx = 0; kIdx < entry.k.length; kIdx++) {
+            var kHit = findPrefixMatch(extractWordsWithOffsets(entry.k[kIdx]), tok);
+            if (kHit) {
+              tagMatched = true;
+              score += 25 + (kHit.exact ? 10 : 0);
+              break;
+            }
+          }
+          if (tagMatched) {
+            matchedAnywhere = true;
+          }
+        }
+
         if (!matchedAnywhere) {
           allMatched = false;
           break;
@@ -469,7 +484,7 @@
       var idx = [];
       for (var i = 0; i < entries.length; i++) {
         var e = entries[i];
-        idx.push({ t: e.t, u: e.u, h: e.h || [], b: "" });
+        idx.push({ t: e.t, u: e.u, h: e.h || [], k: e.k || [], b: "" });
       }
       window.__MD2SITE_INDEX__ = idx;
       for (var j = 0; j < (meta.shards || 0); j++) {
@@ -608,11 +623,35 @@
           }
         }
 
+        if (res.entry.k && res.entry.k.length) {
+          var tagsWrap = document.createElement("div");
+          tagsWrap.className = "search-result-tags";
+          var tagCap = Math.min(res.entry.k.length, 3);
+          for (var tk = 0; tk < tagCap; tk++) {
+            var pill = document.createElement("span");
+            pill.className = "search-result-tag";
+            pill.textContent = res.entry.k[tk];
+            tagsWrap.appendChild(pill);
+          }
+          link.appendChild(tagsWrap);
+        }
+
         li.appendChild(link);
         listEl.appendChild(li);
       }
 
       setActive(0);
+    }
+
+    function isEditableTarget(el) {
+      if (!el) {
+        return false;
+      }
+      if (el.isContentEditable) {
+        return true;
+      }
+      var tag = (el.tagName || "").toUpperCase();
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
     }
 
     function openModal() {
@@ -649,6 +688,18 @@
         } else {
           openModal();
         }
+        return;
+      }
+      if (
+        ev.key === "/" &&
+        !ev.ctrlKey &&
+        !ev.metaKey &&
+        !ev.altKey &&
+        (!backdrop || backdrop.hidden) &&
+        !isEditableTarget(ev.target || document.activeElement)
+      ) {
+        ev.preventDefault();
+        openModal();
       }
     });
   }

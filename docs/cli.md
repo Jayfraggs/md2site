@@ -16,6 +16,7 @@ Implemented in [`cli.py`](../src/md2site/cli.py).
 | `check` | `md2site check [PATH] [--config FILE] [--strict] [--json] [--suggest-patch]` | Resolve/validate references and optionally propose unified link diffs |
 | `fix` | `md2site fix [PATH] [--config FILE] [--write] [--force] [--json]` | Dry-run or apply high-confidence link fixes inside `docs_dir` cleanly |
 | `explain` | `md2site explain [CODE] [--list] [--json]` | Print cause, example, and fix for any code ([Diagnostics Reference](./diagnostics.md)) |
+| `graph` | `md2site graph [PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]` | Inspect page link graph counts, orphans, dead ends, JSON, and Graphviz DOT |
 | `watch` | `md2site watch [PATH] [--config FILE] [--host 127.0.0.1] [--port 8000] [--open]` | Serve locally with SSE live reload and incremental rebuilds |
 | `hook` | `md2site hook` | Read post-edit JSON on stdin, check + rebuild, exit `2` on diagnostics |
 

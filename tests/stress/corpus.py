@@ -220,10 +220,12 @@ def mixed_site(docs: Path, n: int, *, seed: int = 42) -> None:
             if i % 2 == 0
             else ""
         )
+        hub_link = "See [Hub](/d0/page_0).\n\n" if (i > 0 and i % 10 == 0) else ""
         content = (
             f"{fm}# Mixed Page {i} {{#page-{i}}}\n\n"
             f"{toc}"
             f"Cross link [Next](/d{nxt % dirs}/page_{nxt}#page-{nxt}) and [[page_{nxt}]].\n\n"
+            f"{hub_link}"
             f"{extras}"
             f"{math_seg}"
             f"{broken}"

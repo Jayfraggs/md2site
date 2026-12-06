@@ -27,3 +27,7 @@ All styling, templates, and client scripts live under [`render.py`](../src/md2si
 - [`app.js`](../src/md2site/static/js/app.js) progressively enhances `.tabs` with `data-ready="true"`, `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation, cross-group label synchronization, and `localStorage["md2site-tabs"]` persistence.
 - Both `.tabs:not([data-ready])` (no JavaScript) and `@media print` hide `.tabs-list` and display every `.tab-panel` stacked with its `data-label` heading.
 
+## Accessibility & Contrast Audit
+
+- Default light and dark CSS variables in [`md2site.css`](../src/md2site/static/css/md2site.css) are verified automatically against WCAG 2.1 AA (`>= 4.5:1`) in [`test_theme_contrast.py`](../tests/test_theme_contrast.py) across `--bg-primary`, `--bg-sidebar`, and `--bg-code`.
+- Light-mode callout and diagnostic accents use `#15803d` (`tip`), `#b45309` (`warning`), and `#b91c1c` (`caution` / `--broken-color`) so titles remain legible on `--bg-sidebar` callout backgrounds, and `[data-theme="dark"] .skip-link` uses dark `#0b0f19` foreground text over `--accent` (`#a78bfa`).

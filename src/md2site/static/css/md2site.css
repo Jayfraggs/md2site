@@ -13,11 +13,11 @@
   --bg-hover: #f1f5f9;
   --bg-hover: color-mix(in srgb, var(--accent) 10%, transparent);
   --callout-note: #2563eb;
-  --callout-tip: #16a34a;
+  --callout-tip: #15803d;
   --callout-important: #7c3aed;
-  --callout-warning: #d97706;
-  --callout-caution: #dc2626;
-  --broken-color: #dc2626;
+  --callout-warning: #b45309;
+  --callout-caution: #b91c1c;
+  --broken-color: #b91c1c;
 }
 
 [data-theme="dark"] {
@@ -1287,6 +1287,82 @@ math {
   line-height: 1.8;
 }
 
+[data-theme="dark"] .skip-link {
+  color: #0b0f19;
+}
+
+.doc-article a.anchor.is-copied::after {
+  content: " Copied";
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.search-result-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+}
+
+.search-result-tag {
+  font-size: 0.72rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+/* Lightbox dialog */
+img.md2s-zoomable {
+  cursor: zoom-in;
+}
+
+.md2s-lightbox {
+  max-width: min(94vw, 1100px);
+  max-height: 92vh;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.md2s-lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.md2s-lightbox-close {
+  display: block;
+  margin-left: auto;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg-sidebar);
+  color: var(--text-primary);
+  padding: 0.25rem 0.65rem;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.md2s-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 0.35rem;
+}
+
+.md2s-lightbox-caption {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 /* Print stylesheet */
 @media print {
   .site-header,
@@ -1299,6 +1375,8 @@ math {
   .copy-btn,
   .anchor,
   .site-footer,
+  .edit-page-link,
+  .md2s-lightbox,
   .tabs-list {
     display: none !important;
   }

@@ -99,7 +99,10 @@ md2site watch docs --open
 |---|---|---|
 | `init` | `[PATH] [--force] [--with-skill]` | Create `md2site.config.json`, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` |
 | `build` | `[PATH] [--config FILE] [--mode relative\|editor\|remote\|auto] [--out DIR] [--strict] [--json] [--quiet] [--drafts]` | Build the static HTML documentation site |
-| `check` | `[PATH] [--config FILE] [--strict] [--json]` | Resolve and validate links without writing files |
+| `check` | `[PATH] [--config FILE] [--strict] [--json] [--suggest-patch]` | Resolve and validate links without writing files (with optional unified diffs) |
+| `fix` | `[PATH] [--config FILE] [--write] [--force] [--json]` | Dry-run or apply high-confidence link fixes inside `docs_dir` |
+| `explain` | `[CODE] [--list] [--json]` | Print cause, example, and fix for any `MD2Sxxx` diagnostic code |
+| `graph` | `[PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]` | Inspect page link graph counts, orphans, dead ends, JSON, or Graphviz DOT |
 | `watch` | `[PATH] [--config FILE] [--host 127.0.0.1] [--port 8000] [--open]` | Serve `_site/` locally with SSE live reload and incremental rebuilds |
 | `hook` | *(reads JSON on stdin)* | Post-edit agent hook; prints diagnostics to stderr and exits `2` on issues |
 

@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Single-source-of-truth diagnostics catalog in `diagnostics_catalog.py` (`MD2S001`–`MD2S015`), generated `docs/diagnostics.md` + synced `README.md` / `SKILL.md` tables, `md2site explain [CODE|--list] [--json]`, and `docs/schema/check-output.schema.json` (JSON Schema draft 2020-12 preserving `"version": 1`).
 - High-confidence patch suggestions (`md2site check --suggest-patch`) and atomic BOM/CRLF-preserving auto-fix (`md2site fix [--write] [--force] [--json]`) in `patches.py` (capped at `500` patches per run, skipping code fences and ambiguous/low-confidence candidates, and guarding dirty git trees unless `--force`), plus `md2site explain` & patch hints in `md2site hook`.
 - Agent-readable `llms.txt`, optional `llms-full.txt` (`llms.full: "auto"` under `llms.max_full_bytes: 2000000`), and front-matter-stripped `<page>.md` copies with `.md` link rewriting in `llms.py`, plus refreshed `skill/SKILL.md` and `docs/agents.md`.
+- Internal page link graph builder (`graph.py`) and `md2site graph [PATH] [--orphans] [--dead-ends] [--top N] [--json] [--dot]` reporting nodes, edges, non-home orphans, dead ends, and top-linked pages.
+- Reader polish & metadata features (`docs/reading-features.md`): bounded article **Backlinks** panel (`backlinks: true`, 20 inline + `<details>`), `edit_url` / `remote_repo_url`-derived Edit links (with `edit: false` opt-out), single-pass streaming `git_dates` (`git log`, feeding article `<time>` and `sitemap.xml` `<lastmod>`), static `tags/index.html` + `tags/<slug>.html` generation with `MD2S008` slug-collision warnings and footer `.tag-chip` links, native `<dialog>` image lightbox (`lightbox: true`, `.no-lightbox` opt-out), `/` search shortcut + tag chips in results, and heading `#` copy-URL announcements.
 
 
 ### Fixed
@@ -37,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Detect Unicode NFC/NFD filename normalization collisions (e.g., `café.md` vs `cafe\u0301.md`) in `assign_out_rels()` and emit `MD2S008` instead of risking silent overwrites on macOS/APFS.
 - Forward directory `created`, `deleted`, and `moved` filesystem events in `_WatchdogHandler` (`src/md2site/watcher.py`) so folder renames and removals trigger watcher rebuilds cleanly.
 - Cache `SiteIndex`, `RenderSession`, and `page_by_src` inside `WatchSession` and resolve probe tokens cleanly so single-page incremental rebuilds at 1,000 pages complete in <= 150 ms.
+- Adjusted light-mode callout (`#15803d` tip, `#b45309` warning, `#b91c1c` caution/`--broken-color`) and dark-mode `.skip-link` foreground tokens in `md2site.css` so all default palette pairs clear WCAG 2.1 AA (`>= 4.5:1`), verified in `tests/test_theme_contrast.py`.
 
 ### Performance
 

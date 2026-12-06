@@ -323,3 +323,51 @@ def test_tags_html_attribute_escaping_property(raw_tag: str) -> None:
     assert escaped in detail_body
     assert "<script" not in idx_body.lower()
     assert "<script" not in detail_body.lower()
+
+
+def test_lightbox_config_attribute_and_js_size_budget(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.md").write_text("# Home\n", encoding="utf-8")
+    res_on = run_pipeline(load_config(docs), write=True)
+    assert 'data-lightbox="true"' in (res_on.site.config.output_dir / "index.html").read_text(
+        encoding="utf-8"
+    )
+
+    (docs / "md2site.config.json").write_text(json.dumps({"lightbox": False}), encoding="utf-8")
+    res_off = run_pipeline(load_config(docs), write=True)
+    assert 'data-lightbox="false"' in (res_off.site.config.output_dir / "index.html").read_text(
+        encoding="utf-8"
+    )
+
+    static_js = Path(__file__).resolve().parent.parent / "src" / "md2site" / "static" / "js"
+    app_js = (static_js / "app.js").read_text(encoding="utf-8")
+    search_js = (static_js / "search.js").read_text(encoding="utf-8")
+    assert "initLightbox" in app_js and "initAnchorCopy" in app_js
+    assert "Link copied" in app_js
+    assert "isEditableTarget" in search_js
+    assert len(app_js.encode("utf-8")) < 17_000
+
+
+def test_search_js_tag_scoring_via_node() -> None:
+    import shutil
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not available")
+    search_js = (
+        Path(__file__).resolve().parent.parent / "src" / "md2site" / "static" / "js" / "search.js"
+    )
+    script = f"""
+const {{ searchEntries }} = require({json.dumps(str(search_js))});
+const entries = [
+  {{ t: "Guide", u: "guide.html", h: [], b: "plain body", k: ["security", "oauth"] }},
+  {{ t: "Other", u: "other.html", h: [], b: "plain body", k: ["basics"] }}
+];
+const hits = searchEntries(entries, "oauth");
+console.log(JSON.stringify(hits.map(h => h.url)));
+"""
+    proc = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(proc.stdout) == ["guide.html"]
