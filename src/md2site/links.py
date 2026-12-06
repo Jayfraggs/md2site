@@ -35,7 +35,9 @@ from md2site.model import AssetCopy, Page, Site
 from md2site.paths import quote_posix_path, rel_url
 from md2site.slug import _base_slug
 from md2site.wikilinks import (
+    EmbedIndex,
     WikilinkIndex,
+    build_embed_index,
     build_wikilink_index,
     resolve_wikilink_embed,
     resolve_wikilink_page,
@@ -1048,6 +1050,7 @@ class SiteIndex:
     docs_non_md_files: list[PurePosixPath]
     dir_cache: dict[Path, dict[str, tuple[str, bool]]]
     clean_tables: CleanLinkTables
+    embed_index: EmbedIndex | None = None
     _page_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
     _asset_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
     _wiki_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
@@ -1347,6 +1350,7 @@ def build_index(site: Site) -> SiteIndex:
         docs_non_md_files=docs_non_md,
         dir_cache={},
         clean_tables=clean_tables,
+        embed_index=build_embed_index(docs_non_md),
     )
 
 
@@ -1983,7 +1987,10 @@ def resolve_site(site: Site) -> None:
                     if wl_meta is not None:
                         raw_target = str(wl_meta["target"])
                         asset_rel, others, case_rel = resolve_wikilink_embed(
-                            page, raw_target, index.docs_non_md_files
+                            page,
+                            raw_target,
+                            index.docs_non_md_files,
+                            embed_index=index.embed_index,
                         )
                         if asset_rel is None:
                             label = str(wl_meta["label"])

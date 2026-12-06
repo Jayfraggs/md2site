@@ -220,7 +220,6 @@ max_rss_mb = 350.0
 [wikilink_ambig]
 max_secs = 3.0
 max_rss_mb = 300.0
-known_issue = "22"
 
 [diag_flood_100k]
 max_secs = 12.0

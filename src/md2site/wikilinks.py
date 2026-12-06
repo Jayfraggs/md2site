@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 from markdown_it import MarkdownIt
@@ -13,17 +13,27 @@ from markdown_it.token import Token
 
 from md2site.model import Page
 
+_INDEX_NAMES = ("index.md", "index.markdown", "README.md", "README.markdown")
+
+
+def _parent_parts(path: PurePosixPath) -> tuple[str, ...]:
+    parent = path.parent
+    return () if parent == PurePosixPath(".") else parent.parts
+
+
+def _shared_parts_len(a_parts: tuple[str, ...], b_parts: tuple[str, ...]) -> int:
+    limit = min(len(a_parts), len(b_parts))
+    idx = 0
+    while idx < limit and a_parts[idx] == b_parts[idx]:
+        idx += 1
+    return idx
+
 
 def _shared_dir_prefix_len(a: PurePosixPath, b: PurePosixPath) -> int:
     """Return number of leading directory segments shared by ``a`` and ``b``."""
     a_parts = () if a == PurePosixPath(".") else a.parts
     b_parts = () if b == PurePosixPath(".") else b.parts
-    count = 0
-    for pa, pb in zip(a_parts, b_parts, strict=False):
-        if pa != pb:
-            break
-        count += 1
-    return count
+    return _shared_parts_len(a_parts, b_parts)
 
 
 def _nearest_sort_key(
@@ -47,6 +57,25 @@ class WikilinkIndex:
     by_stem_lower: dict[str, list[Page]]
     by_title_lower: dict[str, list[Page]]
     by_alias_lower: dict[str, list[Page]]
+    page_meta: dict[PurePosixPath, tuple[tuple[str, ...], int, str, str]] = field(
+        default_factory=dict
+    )
+    resolve_cache: dict[tuple[str, str], tuple[Page | None, tuple[str, ...], str | None]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+
+
+@dataclass
+class EmbedIndex:
+    """Precomputed lookup tables for embedded asset wikilinks ``![[file.png]]``."""
+
+    file_set: dict[str, PurePosixPath]
+    by_lower: dict[str, list[PurePosixPath]]
+    by_name_lower: dict[str, list[PurePosixPath]]
+    file_meta: dict[PurePosixPath, tuple[tuple[str, ...], int, str]]
+    resolve_cache: dict[
+        tuple[str, str], tuple[PurePosixPath | None, tuple[str, ...], str | None]
+    ] = field(default_factory=dict, init=False, repr=False)
 
 
 def build_wikilink_index(pages: Sequence[Page]) -> WikilinkIndex:
@@ -58,10 +87,12 @@ def build_wikilink_index(pages: Sequence[Page]) -> WikilinkIndex:
     by_stem_lower: dict[str, list[Page]] = defaultdict(list)
     by_title_lower: dict[str, list[Page]] = defaultdict(list)
     by_alias_lower: dict[str, list[Page]] = defaultdict(list)
+    page_meta: dict[PurePosixPath, tuple[tuple[str, ...], int, str, str]] = {}
 
     for page in sorted(pages, key=lambda p: p.rel.as_posix()):
         rel_str = page.rel.as_posix()
         no_ext = page.rel.with_suffix("").as_posix()
+        page_meta[page.rel] = (_parent_parts(page.rel), len(page.rel.parts), rel_str, no_ext)
 
         by_rel[rel_str] = page
         by_rel_no_ext.setdefault(no_ext, page)
@@ -85,22 +116,58 @@ def build_wikilink_index(pages: Sequence[Page]) -> WikilinkIndex:
         by_stem_lower=dict(by_stem_lower),
         by_title_lower=dict(by_title_lower),
         by_alias_lower=dict(by_alias_lower),
+        page_meta=page_meta,
+    )
+
+
+def build_embed_index(docs_files: Sequence[PurePosixPath]) -> EmbedIndex:
+    """Construct precomputed lookup tables for embedded asset wikilinks."""
+    file_set: dict[str, PurePosixPath] = {}
+    by_lower: dict[str, list[PurePosixPath]] = defaultdict(list)
+    by_name_lower: dict[str, list[PurePosixPath]] = defaultdict(list)
+    file_meta: dict[PurePosixPath, tuple[tuple[str, ...], int, str]] = {}
+    for f in sorted(docs_files, key=lambda p: p.as_posix()):
+        f_str = f.as_posix()
+        file_set[f_str] = f
+        file_meta[f] = (_parent_parts(f), len(f.parts), f_str)
+        by_lower[f_str.lower()].append(f)
+        by_name_lower[f.name.lower()].append(f)
+    return EmbedIndex(
+        file_set=file_set,
+        by_lower=dict(by_lower),
+        by_name_lower=dict(by_name_lower),
+        file_meta=file_meta,
     )
 
 
 def _dedupe_and_pick(
-    source_page: Page,
+    source_dir_parts: tuple[str, ...],
     candidates: Sequence[Page],
-) -> tuple[Page, list[str]]:
+    page_meta: dict[PurePosixPath, tuple[tuple[str, ...], int, str, str]],
+) -> tuple[Page, tuple[str, ...]]:
+    if len(candidates) == 1:
+        return candidates[0], ()
     unique: dict[PurePosixPath, Page] = {}
     for cand in candidates:
         unique[cand.rel] = cand
-    ordered = sorted(
-        unique.values(),
-        key=lambda c: _nearest_sort_key(source_page.rel.parent, c.rel),
-    )
+    if len(unique) == 1:
+        return next(iter(unique.values())), ()
+
+    def _key(cand: Page) -> tuple[int, int, str]:
+        meta = page_meta.get(cand.rel)
+        if meta is None:
+            c_parts = _parent_parts(cand.rel)
+            c_depth = len(cand.rel.parts)
+            c_rel = cand.rel.as_posix()
+        else:
+            c_parts, c_depth, c_rel, _ = meta
+        return (-_shared_parts_len(source_dir_parts, c_parts), c_depth, c_rel)
+
+    ordered = sorted(unique.values(), key=_key)
     winner = ordered[0]
-    others = [c.rel.as_posix() for c in ordered[1:]]
+    others = tuple(
+        page_meta[c.rel][2] if c.rel in page_meta else c.rel.as_posix() for c in ordered[1:]
+    )
     return winner, others
 
 
@@ -119,65 +186,115 @@ def resolve_wikilink_page(
     if not norm:
         return None, [], None
 
+    src_meta = index.page_meta.get(source_page.rel)
+    if src_meta is not None:
+        src_parts = src_meta[0]
+        src_dir_str = "/".join(src_parts) if src_parts else "."
+    else:
+        src_parts = _parent_parts(source_page.rel)
+        src_dir_str = "/".join(src_parts) if src_parts else "."
+
+    cache_key = (src_dir_str, norm)
+    cached = index.resolve_cache.get(cache_key)
+    if cached is not None:
+        w, oth, mis = cached
+        return w, list(oth), mis
+
+    result: tuple[Page | None, tuple[str, ...], str | None] = (None, (), None)
     lower = norm.lower()
     has_slash = "/" in norm
     has_md_ext = lower.endswith((".md", ".markdown"))
+    page_meta = index.page_meta
 
     # 1. Exact path (when folder path or explicit .md/.markdown extension is given)
+    resolved = False
     if has_slash or has_md_ext:
         if has_md_ext:
             if norm in index.by_rel:
-                return index.by_rel[norm], [], None
-            ci_matches = index.by_rel_lower.get(lower, [])
-            if ci_matches:
-                winner, others = _dedupe_and_pick(source_page, ci_matches)
-                return winner, others, winner.rel.as_posix()
+                result = (index.by_rel[norm], (), None)
+                resolved = True
+            else:
+                ci_matches = index.by_rel_lower.get(lower, ())
+                if ci_matches:
+                    winner, others = _dedupe_and_pick(src_parts, ci_matches, page_meta)
+                    w_rel = (
+                        page_meta[winner.rel][2]
+                        if winner.rel in page_meta
+                        else winner.rel.as_posix()
+                    )
+                    result = (winner, others, w_rel)
+                    resolved = True
         else:
             if norm in index.by_rel_no_ext:
-                return index.by_rel_no_ext[norm], [], None
-            ci_matches = index.by_rel_no_ext_lower.get(lower, [])
-            if ci_matches:
-                winner, others = _dedupe_and_pick(source_page, ci_matches)
-                return winner, others, winner.rel.with_suffix("").as_posix()
+                result = (index.by_rel_no_ext[norm], (), None)
+                resolved = True
+            else:
+                ci_matches = index.by_rel_no_ext_lower.get(lower, ())
+                if ci_matches:
+                    winner, others = _dedupe_and_pick(src_parts, ci_matches, page_meta)
+                    w_noext = (
+                        page_meta[winner.rel][3]
+                        if winner.rel in page_meta
+                        else winner.rel.with_suffix("").as_posix()
+                    )
+                    result = (winner, others, w_noext)
+                    resolved = True
 
         # Also check directory/index when folder path is given (e.g. [[guide/]] or [[guide]])
-        dir_norm = norm.rstrip("/")
-        for idx_name in ("index.md", "index.markdown", "README.md", "README.markdown"):
-            cand_rel = f"{dir_norm}/{idx_name}"
-            if cand_rel in index.by_rel:
-                return index.by_rel[cand_rel], [], None
-            ci_dir = index.by_rel_lower.get(cand_rel.lower(), [])
-            if ci_dir:
-                winner, others = _dedupe_and_pick(source_page, ci_dir)
-                return winner, others, winner.rel.as_posix()
+        if not resolved:
+            dir_norm = norm.rstrip("/")
+            for idx_name in _INDEX_NAMES:
+                cand_rel = f"{dir_norm}/{idx_name}"
+                if cand_rel in index.by_rel:
+                    result = (index.by_rel[cand_rel], (), None)
+                    resolved = True
+                    break
+                ci_dir = index.by_rel_lower.get(cand_rel.lower(), ())
+                if ci_dir:
+                    winner, others = _dedupe_and_pick(src_parts, ci_dir, page_meta)
+                    w_rel = (
+                        page_meta[winner.rel][2]
+                        if winner.rel in page_meta
+                        else winner.rel.as_posix()
+                    )
+                    result = (winner, others, w_rel)
+                    resolved = True
+                    break
 
     # 2. Filename stem (case-insensitive)
-    stem_key = PurePosixPath(norm).stem.lower() if has_md_ext else lower
-    if not has_slash:
-        stem_matches = index.by_stem_lower.get(stem_key, [])
+    if not resolved and not has_slash:
+        stem_key = PurePosixPath(norm).stem.lower() if has_md_ext else lower
+        stem_matches = index.by_stem_lower.get(stem_key, ())
         if stem_matches:
-            winner, others = _dedupe_and_pick(source_page, stem_matches)
-            return winner, others, None
+            winner, others = _dedupe_and_pick(src_parts, stem_matches, page_meta)
+            result = (winner, others, None)
+            resolved = True
 
     # 3. Page title (case-insensitive)
-    title_matches = index.by_title_lower.get(lower, [])
-    if title_matches:
-        winner, others = _dedupe_and_pick(source_page, title_matches)
-        return winner, others, None
+    if not resolved:
+        title_matches = index.by_title_lower.get(lower, ())
+        if title_matches:
+            winner, others = _dedupe_and_pick(src_parts, title_matches, page_meta)
+            result = (winner, others, None)
+            resolved = True
 
     # 4. Front-matter alias (case-insensitive)
-    alias_matches = index.by_alias_lower.get(lower, [])
-    if alias_matches:
-        winner, others = _dedupe_and_pick(source_page, alias_matches)
-        return winner, others, None
+    if not resolved:
+        alias_matches = index.by_alias_lower.get(lower, ())
+        if alias_matches:
+            winner, others = _dedupe_and_pick(src_parts, alias_matches, page_meta)
+            result = (winner, others, None)
 
-    return None, [], None
+    index.resolve_cache[cache_key] = result
+    return result[0], list(result[1]), result[2]
 
 
 def resolve_wikilink_embed(
     source_page: Page,
     raw_target: str,
     docs_files: Sequence[PurePosixPath],
+    *,
+    embed_index: EmbedIndex | None = None,
 ) -> tuple[PurePosixPath | None, list[str], str | None]:
     """Resolve an embedded asset wikilink ``![[file.png]]`` within ``docs_dir``.
 
@@ -189,39 +306,51 @@ def resolve_wikilink_embed(
     if not norm:
         return None, [], None
 
-    file_set = {f.as_posix(): f for f in docs_files}
-    by_lower: dict[str, list[PurePosixPath]] = defaultdict(list)
-    by_name_lower: dict[str, list[PurePosixPath]] = defaultdict(list)
-    for f in sorted(docs_files, key=lambda p: p.as_posix()):
-        by_lower[f.as_posix().lower()].append(f)
-        by_name_lower[f.name.lower()].append(f)
+    idx = embed_index if embed_index is not None else build_embed_index(docs_files)
+    src_parts = _parent_parts(source_page.rel)
+    src_dir_str = "/".join(src_parts) if src_parts else "."
+    cache_key = (src_dir_str, norm)
+    cached = idx.resolve_cache.get(cache_key)
+    if cached is not None:
+        w, oth, mis = cached
+        return w, list(oth), mis
 
-    if "/" in norm:
-        # Check relative to current page directory first, then docs root.
-        rel_from_page = (
-            norm
-            if source_page.rel.parent == PurePosixPath(".")
-            else (source_page.rel.parent / norm).as_posix()
+    file_meta = idx.file_meta
+
+    def _pick(cands: Sequence[PurePosixPath]) -> tuple[PurePosixPath, tuple[str, ...]]:
+        if len(cands) == 1:
+            return cands[0], ()
+        ordered = sorted(
+            cands,
+            key=lambda p: (
+                -_shared_parts_len(src_parts, file_meta[p][0]),
+                file_meta[p][1],
+                file_meta[p][2],
+            ),
         )
+        return ordered[0], tuple(file_meta[p][2] for p in ordered[1:])
+
+    result: tuple[PurePosixPath | None, tuple[str, ...], str | None] = (None, (), None)
+    if "/" in norm:
+        rel_from_page = norm if src_dir_str == "." else f"{src_dir_str}/{norm}"
         for cand in (rel_from_page, norm):
-            if cand in file_set:
-                return file_set[cand], [], None
-            ci = by_lower.get(cand.lower(), [])
+            if cand in idx.file_set:
+                result = (idx.file_set[cand], (), None)
+                break
+            ci = idx.by_lower.get(cand.lower(), ())
             if ci:
-                ordered = sorted(ci, key=lambda p: _nearest_sort_key(source_page.rel.parent, p))
-                winner = ordered[0]
-                return winner, [p.as_posix() for p in ordered[1:]], winner.as_posix()
-        return None, [], None
+                winner, others = _pick(ci)
+                result = (winner, others, file_meta[winner][2])
+                break
+    else:
+        matches = idx.by_name_lower.get(norm.lower(), ())
+        if matches:
+            winner, others = _pick(matches)
+            mismatch = file_meta[winner][2] if winner.name != norm else None
+            result = (winner, others, mismatch)
 
-    matches = by_name_lower.get(norm.lower(), [])
-    if not matches:
-        return None, [], None
-
-    ordered = sorted(matches, key=lambda p: _nearest_sort_key(source_page.rel.parent, p))
-    winner = ordered[0]
-    others = [p.as_posix() for p in ordered[1:]]
-    mismatch = winner.as_posix() if winner.name != norm else None
-    return winner, others, mismatch
+    idx.resolve_cache[cache_key] = result
+    return result[0], list(result[1]), result[2]
 
 
 def _wikilink_inline_rule(state: StateInline, silent: bool) -> bool:
