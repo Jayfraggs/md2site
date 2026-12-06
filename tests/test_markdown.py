@@ -76,7 +76,7 @@ def test_github_alerts_all_types_and_nested_content(marker: str, kind: str, titl
     parse(page, md, engine)
     html_out = render(page, engine)
 
-    assert f'<div class="callout callout-{kind}" role="note">' in html_out
+    assert f'<div class="callout callout-{kind}" role="note" data-callout="{kind}">' in html_out
     assert f'<p class="callout-title">{title}</p>' in html_out
     assert "<li>nested item</li>" in html_out
     assert 'data-lang="python"' in html_out
@@ -90,11 +90,12 @@ def test_alert_marker_with_inline_text_and_empty_first_paragraph() -> None:
     parse(page, md, engine)
     html_out = render(page, engine)
     assert (
-        '<div class="callout callout-tip" role="note"><p class="callout-title">Tip</p>' in html_out
-    )
+        '<div class="callout callout-tip" role="note" data-callout="tip">'
+        '<p class="callout-title">Tip</p>'
+    ) in html_out
     assert "<p>Try <strong>bold</strong> first.</p>" in html_out
     assert (
-        '<div class="callout callout-warning" role="note">'
+        '<div class="callout callout-warning" role="note" data-callout="warning">'
         '<p class="callout-title">Warning</p>\n<ul>'
     ) in html_out
     assert "<p></p>" not in html_out

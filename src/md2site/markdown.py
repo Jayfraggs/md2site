@@ -25,6 +25,7 @@ from pygments.util import ClassNotFound
 
 from md2site.config import Config, ConfigError
 from md2site.diagnostics import MD2S013
+from md2site.ext_blocks import admonitions_and_containers_plugin
 from md2site.ext_inline import (
     build_inline_toc_html,
     clamped_line_set,
@@ -253,7 +254,12 @@ def _alerts_core_rule(state: StateCore) -> None:
 
                     tok.type = "callout_open"
                     tok.tag = "div"
-                    tok.meta = {**tok.meta, "alert_type": kind}
+                    tok.meta = {
+                        **tok.meta,
+                        "alert_type": kind,
+                        "orig_type": kind,
+                        "title": _ALERT_TITLES.get(kind, kind.capitalize()),
+                    }
 
                     if close_idx < len(tokens) and tokens[close_idx].type == "blockquote_close":
                         tokens[close_idx].type = "callout_close"
@@ -443,6 +449,7 @@ def make_engine(config: Config) -> MarkdownIt:
     md.use(front_matter_plugin)
     md.use(footnote_plugin)
     md.use(deflist_plugin)
+    md.use(admonitions_and_containers_plugin)
     md.core.ruler.after("inline", "github-tasklists", _fast_tasklists_core_rule)
     _wrap_fast_helpers(md)
     if config.wikilinks:
@@ -497,14 +504,46 @@ def make_engine(config: Config) -> MarkdownIt:
     def _render_callout_open(
         tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
     ) -> str:
-        kind = str(tokens[idx].meta.get("alert_type", "note"))
-        title = _ALERT_TITLES.get(kind, kind.capitalize())
+        meta = tokens[idx].meta
+        kind = str(meta.get("alert_type", "note"))
+        orig_type = str(meta.get("orig_type", kind))
+        is_details = bool(meta.get("is_details"))
+        is_open = bool(meta.get("open"))
+        if "title" in meta:
+            title = str(meta["title"])
+        else:
+            title = _ALERT_TITLES.get(kind, kind.capitalize())
+
+        kind_esc = html.escape(kind, quote=True)
+        orig_esc = html.escape(orig_type, quote=True)
+        if is_details:
+            open_attr = " open" if is_open else ""
+            summary_html = (
+                f'<summary class="callout-title">{html.escape(title)}</summary>\n' if title else ""
+            )
+            return (
+                f'<details class="callout callout-{kind_esc}" '
+                f'data-callout="{orig_esc}"{open_attr}>\n{summary_html}'
+            )
+
+        title_html = f'<p class="callout-title">{html.escape(title)}</p>\n' if title else ""
         return (
-            f'<div class="callout callout-{html.escape(kind, quote=True)}" role="note">'
-            f'<p class="callout-title">{html.escape(title)}</p>\n'
+            f'<div class="callout callout-{kind_esc}" role="note" '
+            f'data-callout="{orig_esc}">{title_html}'
         )
 
     def _render_callout_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        tag = tokens[idx].tag or "div"
+        return f"</{tag}>\n"
+
+    def _render_container_raw_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return '<div class="container-raw">\n'
+
+    def _render_container_raw_close(
         tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
     ) -> str:
         return "</div>\n"
@@ -551,6 +590,8 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["heading_close"] = _render_heading_close
     md.renderer.rules["callout_open"] = _render_callout_open
     md.renderer.rules["callout_close"] = _render_callout_close
+    md.renderer.rules["container_raw_open"] = _render_container_raw_open
+    md.renderer.rules["container_raw_close"] = _render_container_raw_close
     md.renderer.rules["table_open"] = _render_table_open
     md.renderer.rules["table_close"] = _render_table_close
     md.renderer.rules["fence"] = _render_fence_rule
@@ -576,6 +617,13 @@ def _extract_plain_text(tokens: Sequence[Token]) -> str:
     """Extract collapsed plain text for search, dropping code fences and HTML."""
     chunks: list[str] = []
     for token in tokens:
+        if token.type == "callout_open":
+            callout_title = token.meta.get("title")
+            if callout_title:
+                cleaned_title = " ".join(str(callout_title).split())
+                if cleaned_title:
+                    chunks.append(cleaned_title)
+            continue
         if token.type != "inline":
             continue
         if token.children:
@@ -613,7 +661,13 @@ def parse(
         body = text
         offset = body_line_offset
 
-    env: dict[str, Any] = {"headings": [], "heading_diagnostics": []}
+    page_rel_str = page.rel.as_posix()
+    env: dict[str, Any] = {
+        "headings": [],
+        "heading_diagnostics": [],
+        "block_diagnostics": [],
+        "page_rel": page_rel_str,
+    }
     tokens = engine.parse(body, env)
     has_mermaid = _offset_token_maps(tokens, offset) and bool(
         engine.options.get("md2site_mermaid", True)
@@ -622,10 +676,10 @@ def parse(
     page.tokens = tokens
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
-    raw_heading_diags: list[tuple[int, str]] = env.get("heading_diagnostics", [])
-    if raw_heading_diags:
-        page_rel_str = page.rel.as_posix()
-        page.meta["_parse_diagnostics"] = [
+
+    parse_diags: list[Diagnostic] = []
+    for line_no, hid in env.get("heading_diagnostics", []):
+        parse_diags.append(
             Diagnostic(
                 level="warning",
                 code=MD2S013,
@@ -636,8 +690,20 @@ def parse(
                 ),
                 target=hid,
             )
-            for line_no, hid in raw_heading_diags
-        ]
+        )
+    for line_no, code, message, target in env.get("block_diagnostics", []):
+        parse_diags.append(
+            Diagnostic(
+                level="warning",
+                code=code,
+                file=page_rel_str,
+                line=line_no + offset,
+                message=message,
+                target=target,
+            )
+        )
+    if parse_diags:
+        page.meta["_parse_diagnostics"] = parse_diags
     else:
         page.meta.pop("_parse_diagnostics", None)
     if has_mermaid:

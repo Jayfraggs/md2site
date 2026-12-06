@@ -215,6 +215,17 @@ def test_registered_regex_is_linearish(key: str) -> None:
             "fence_meta_huge_range",
             lambda n: "```python {1-99999999}\n" + ("x=1\n" * max(1, n // 4)) + "```",
         ),
+        ("admon_repeated", lambda n: "!!! note\n" * max(1, n // 16)),
+        ("admon_details_repeated", lambda n: '??? tip "T"\n' * max(1, n // 24)),
+        ("container_unclosed_lines", lambda n: "::: tip\n" * max(1, n // 16)),
+        ("container_paired", lambda n: "::: tip\nhi\n:::\n" * max(1, n // 16)),
+        (
+            "block_depth_200",
+            lambda n: (
+                "".join(f"{'    ' * i}!!! note\n" for i in range(min(200, max(10, n // 100))))
+                + ("x " * max(1, n // 4))
+            ),
+        ),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:

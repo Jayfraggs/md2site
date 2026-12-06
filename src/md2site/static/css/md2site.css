@@ -691,6 +691,13 @@ kbd {
   margin-bottom: 0;
 }
 
+.callout-info {
+  border-left-color: var(--callout-note);
+}
+.callout-info .callout-title {
+  color: var(--callout-note);
+}
+
 .callout-tip {
   border-left-color: var(--callout-tip);
 }
@@ -717,6 +724,36 @@ kbd {
 }
 .callout-caution .callout-title {
   color: var(--callout-caution);
+}
+
+details.callout > summary.callout-title {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+details.callout > summary.callout-title::-webkit-details-marker {
+  display: none;
+}
+
+details.callout > summary.callout-title::before {
+  content: "▸";
+  font-size: 0.8em;
+  transition: transform 0.15s ease;
+}
+
+details.callout[open] > summary.callout-title::before {
+  transform: rotate(90deg);
+}
+
+details.callout:not([open]) > summary.callout-title {
+  margin-bottom: 0;
+}
+
+.container-raw {
+  margin: 1rem 0;
 }
 
 /* Task lists & Footnotes */
