@@ -10,6 +10,7 @@ from functools import lru_cache
 from pathlib import PurePosixPath
 from urllib.parse import quote
 
+from md2site.diagnostics_catalog import MD2S008
 from md2site.model import Diagnostic
 
 INDEX_STEMS = frozenset({"index", "README"})
@@ -61,7 +62,7 @@ def assign_out_rels(
                 diagnostics.append(
                     Diagnostic(
                         level="warning",
-                        code="MD2S008",
+                        code=MD2S008,
                         file=rel.as_posix(),
                         line=None,
                         message=(
@@ -80,7 +81,7 @@ def assign_out_rels(
                 diagnostics.append(
                     Diagnostic(
                         level="warning",
-                        code="MD2S008",
+                        code=MD2S008,
                         file=rel.as_posix(),
                         line=None,
                         message=(
@@ -98,7 +99,7 @@ def assign_out_rels(
                     diagnostics.append(
                         Diagnostic(
                             level="warning",
-                            code="MD2S008",
+                            code=MD2S008,
                             file=rel.as_posix(),
                             line=None,
                             message=(

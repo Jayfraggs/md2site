@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from md2site.config import Config, ConfigError
+from md2site.diagnostics_catalog import MD2S009
 from md2site.frontmatter import split_front_matter
 from md2site.model import Diagnostic, Page
 from md2site.paths import assign_out_rels
@@ -101,7 +102,7 @@ def _coerce_order(meta: dict[str, Any], rel_str: str, diags: list[Diagnostic]) -
     diags.append(
         Diagnostic(
             level="warning",
-            code="MD2S009",
+            code=MD2S009,
             file=rel_str,
             line=1,
             message=f"Invalid front matter 'order': expected number, got {type(val).__name__}",
@@ -119,7 +120,7 @@ def _coerce_bool(meta: dict[str, Any], key: str, rel_str: str, diags: list[Diagn
     diags.append(
         Diagnostic(
             level="warning",
-            code="MD2S009",
+            code=MD2S009,
             file=rel_str,
             line=1,
             message=f"Invalid front matter '{key}': expected boolean, got {type(val).__name__}",
@@ -141,7 +142,7 @@ def _coerce_str_tuple(
     diags.append(
         Diagnostic(
             level="warning",
-            code="MD2S009",
+            code=MD2S009,
             file=rel_str,
             line=1,
             message=f"Invalid front matter '{key}': expected list of strings",
@@ -212,7 +213,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             diagnostics.append(
                 Diagnostic(
                     level="warning",
-                    code="MD2S009",
+                    code=MD2S009,
                     file=rel_str,
                     line=None,
                     message="File is not valid UTF-8; invalid byte sequences were replaced",
@@ -226,7 +227,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             diagnostics.append(
                 Diagnostic(
                     level="warning",
-                    code="MD2S009",
+                    code=MD2S009,
                     file=rel_str,
                     line=1,
                     message=fm_err,

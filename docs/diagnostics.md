@@ -1,0 +1,152 @@
+---
+title: Diagnostics Reference
+order: 8
+---
+
+# Diagnostics Reference
+
+Generated from [`diagnostics_catalog.py`](../src/md2site/diagnostics_catalog.py) — the single source of truth for all diagnostic codes.
+
+Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch` for high-confidence automatic link fixes.
+
+## Summary Table
+
+| Code | Title | Level | Auto-fixable | Since |
+|---|---|---|---|---|
+| [`MD2S001`](#md2s001) | Broken Markdown link | `warning` | yes | 0.1.0 |
+| [`MD2S002`](#md2s002) | Broken file or asset link | `warning` | yes | 0.1.0 |
+| [`MD2S003`](#md2s003) | Ambiguous wikilink | `warning` | no | 0.1.0 |
+| [`MD2S004`](#md2s004) | Unresolved wikilink | `warning` | no | 0.1.0 |
+| [`MD2S005`](#md2s005) | Broken heading anchor | `warning` | yes | 0.1.0 |
+| [`MD2S006`](#md2s006) | Filename case mismatch | `warning` | yes | 0.1.0 |
+| [`MD2S007`](#md2s007) | Target escapes repo_root | `warning` | no | 0.1.0 |
+| [`MD2S008`](#md2s008) | Output path collision | `warning` | no | 0.1.0 |
+| [`MD2S009`](#md2s009) | Invalid front matter or UTF-8 | `warning` | no | 0.1.0 |
+| [`MD2S010`](#md2s010) | Remote URL missing for source links | `warning` | no | 0.1.0 |
+| [`MD2S011`](#md2s011) | Cross-filesystem repo link fallback | `warning` | no | 0.2.0 |
+| [`MD2S012`](#md2s012) | Ambiguous clean link | `warning` | no | 0.3.0 |
+| [`MD2S013`](#md2s013) | Duplicate explicit heading ID | `warning` | no | 0.3.0 |
+| [`MD2S014`](#md2s014) | Math expression exceeds max_length | `warning` | no | 0.3.0 |
+| [`MD2S015`](#md2s015) | Unterminated container or nesting limit | `warning` | no | 0.3.0 |
+
+## Details
+
+### MD2S001 {#md2s001}
+
+**Broken Markdown link** (`warning`, since `0.1.0`, auto-fixable: `true`)
+
+- **Cause:** A Markdown link targets a `.md` page, clean-link path, directory index, or explicit `nav` entry that does not exist under `docs_dir`.
+- **Example:** `[Setup](./setp.md)`
+- **Fix:** Update the link destination to an existing page (check `suggestion`), or create the missing Markdown file.
+
+### MD2S002 {#md2s002}
+
+**Broken file or asset link** (`warning`, since `0.1.0`, auto-fixable: `true`)
+
+- **Cause:** A Markdown link, embed, or config `favicon` references a local asset or repository file that cannot be found on disk.
+- **Example:** `![Diagram](./assets/archtecture.png)`
+- **Fix:** Correct the relative file/asset path (check `suggestion`) or add the missing file.
+
+### MD2S003 {#md2s003}
+
+**Ambiguous wikilink** (`warning`, since `0.1.0`, auto-fixable: `false`)
+
+- **Cause:** A `[[wikilink]]` matches multiple pages with the same filename, title, or alias; md2site selected the nearest match in the directory tree.
+- **Example:** `[[Overview]]`
+- **Fix:** Qualify the wikilink with its folder path (for example `[[guide/Overview]]`).
+
+### MD2S004 {#md2s004}
+
+**Unresolved wikilink** (`warning`, since `0.1.0`, auto-fixable: `false`)
+
+- **Cause:** A `[[wikilink]]` or `![[embed]]` does not match any page filename, title, alias, or asset under `docs_dir`.
+- **Example:** `[[Missing Note]]`
+- **Fix:** Create the target page or asset, or correct the wikilink spelling.
+
+### MD2S005 {#md2s005}
+
+**Broken heading anchor** (`warning`, since `0.1.0`, auto-fixable: `true`)
+
+- **Cause:** A link `#fragment` does not match any heading slug or explicit `{#id}` on the target (or current) page.
+- **Example:** `[Install](./setup.md#instal)`
+- **Fix:** Match the target heading's generated slug or explicit `{#id}` (check `suggestion`).
+
+### MD2S006 {#md2s006}
+
+**Filename case mismatch** (`warning`, since `0.1.0`, auto-fixable: `true`)
+
+- **Cause:** A local link matches a file only case-insensitively, which can appear to work on macOS/Windows but fails on Linux and case-sensitive static hosts.
+- **Example:** `[Guide](./Guide.md)`
+- **Fix:** Match the exact filename and directory casing on disk (check `suggestion`).
+
+### MD2S007 {#md2s007}
+
+**Target escapes repo_root** (`warning`, since `0.1.0`, auto-fixable: `false`)
+
+- **Cause:** A relative link climbs outside `repo_root`, so it cannot be resolved safely inside the repository.
+- **Example:** `[Secret](../../../etc/passwd)`
+- **Fix:** Keep relative links inside `repo_root`, or configure `repo_root` or an `https://` URL.
+
+### MD2S008 {#md2s008}
+
+**Output path collision** (`warning`, since `0.1.0`, auto-fixable: `false`)
+
+- **Cause:** Two source pages or assets map to the same output path (such as sibling `index.md` and `README.md`, Unicode NFC/NFD twins, or colliding asset paths).
+- **Example:** `guide/index.md + guide/README.md`
+- **Fix:** Rename or remove one of the colliding files so every output path is unique.
+
+### MD2S009 {#md2s009}
+
+**Invalid front matter or UTF-8** (`warning`, since `0.1.0`, auto-fixable: `false`)
+
+- **Cause:** Opening YAML front matter is unclosed, exceeds `max_front_matter_bytes`, uses unsupported YAML syntax, has invalid field types, or contains non-UTF-8 bytes.
+- **Example:** `---\ntitle: [unclosed\n---`
+- **Fix:** Fix the YAML front-matter delimiters/subset syntax (`key: value`, lists) and UTF-8 encoding.
+
+### MD2S010 {#md2s010}
+
+**Remote URL missing for source links** (`warning`, since `0.1.0`, auto-fixable: `false`)
+
+- **Cause:** `source_link_mode` is `remote` or `auto` with links pointing outside `docs_dir`, but `remote_repo_url` is not configured.
+- **Example:** `source_link_mode: "remote", remote_repo_url: ""`
+- **Fix:** Set `remote_repo_url` in `md2site.config.json`, or switch `source_link_mode` to `relative`.
+
+### MD2S011 {#md2s011}
+
+**Cross-filesystem repo link fallback** (`warning`, since `0.2.0`, auto-fixable: `false`)
+
+- **Cause:** `output_dir` is on a different drive or filesystem from `repo_root`, so relative links to repo files fell back to `remote_repo_url` or `file:///` URIs.
+- **Example:** `md2site build docs --out D:\site`
+- **Fix:** Pass `--mode remote` with `remote_repo_url` set, or keep `output_dir` on the same drive.
+
+### MD2S012 {#md2s012}
+
+**Ambiguous clean link** (`warning`, since `0.3.0`, auto-fixable: `false`)
+
+- **Cause:** An extensionless clean link matches both `<name>.md` and `<name>/index.md`; `<name>.md` takes precedence.
+- **Example:** `[Guide](/guide)`
+- **Fix:** Link explicitly to `./guide.md` or `./guide/` to remove ambiguity.
+
+### MD2S013 {#md2s013}
+
+**Duplicate explicit heading ID** (`warning`, since `0.3.0`, auto-fixable: `false`)
+
+- **Cause:** The same explicit `{#id}` was declared on multiple headings on a single page; the first keeps the ID and later duplicates receive automatic slugs.
+- **Example:** `## Setup {#cfg}\n## Advanced {#cfg}`
+- **Fix:** Assign a distinct `{#id}` to each heading on the page.
+
+### MD2S014 {#md2s014}
+
+**Math expression exceeds max_length** (`warning`, since `0.3.0`, auto-fixable: `false`)
+
+- **Cause:** A TeX math block or inline span exceeds `math.max_length`, so md2site left it as escaped literal text instead of sending it to KaTeX.
+- **Example:** `$... (> 4000 chars) ...$`
+- **Fix:** Split or shorten the expression, or increase `math.max_length` in config.
+
+### MD2S015 {#md2s015}
+
+**Unterminated container or nesting limit** (`warning`, since `0.3.0`, auto-fixable: `false`)
+
+- **Cause:** A `:::` container reached end-of-file without a matching closing `:::` line, or block container nesting exceeded the depth cap.
+- **Example:** `::: warning\nUnclosed container body`
+- **Fix:** Add a closing `:::` line for every opened container and keep nesting bounded.

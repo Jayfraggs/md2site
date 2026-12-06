@@ -1,0 +1,339 @@
+"""Single source of truth for all md2site diagnostic codes and generated docs tables."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class DiagnosticSpec:
+    """Authoritative metadata for a single diagnostic code."""
+
+    code: str
+    title: str
+    level: str
+    summary: str
+    cause: str
+    example: str
+    fix: str
+    fixable: bool
+    since: str
+
+
+MD2S001 = "MD2S001"
+MD2S002 = "MD2S002"
+MD2S003 = "MD2S003"
+MD2S004 = "MD2S004"
+MD2S005 = "MD2S005"
+MD2S006 = "MD2S006"
+MD2S007 = "MD2S007"
+MD2S008 = "MD2S008"
+MD2S009 = "MD2S009"
+MD2S010 = "MD2S010"
+MD2S011 = "MD2S011"
+MD2S012 = "MD2S012"
+MD2S013 = "MD2S013"
+MD2S014 = "MD2S014"
+MD2S015 = "MD2S015"
+
+CATALOG: tuple[DiagnosticSpec, ...] = (
+    DiagnosticSpec(
+        code=MD2S001,
+        title="Broken Markdown link",
+        level="warning",
+        summary="broken Markdown link (target .md not found)",
+        cause=(
+            "A Markdown link targets a `.md` page, clean-link path, directory index, "
+            "or explicit `nav` entry that does not exist under `docs_dir`."
+        ),
+        example="[Setup](./setp.md)",
+        fix=(
+            "Update the link destination to an existing page (check `suggestion`), "
+            "or create the missing Markdown file."
+        ),
+        fixable=True,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S002,
+        title="Broken file or asset link",
+        level="warning",
+        summary="broken file/asset link",
+        cause=(
+            "A Markdown link, embed, or config `favicon` references a local asset "
+            "or repository file that cannot be found on disk."
+        ),
+        example="![Diagram](./assets/archtecture.png)",
+        fix="Correct the relative file/asset path (check `suggestion`) or add the missing file.",
+        fixable=True,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S003,
+        title="Ambiguous wikilink",
+        level="warning",
+        summary="ambiguous wikilink (resolved to nearest)",
+        cause=(
+            "A `[[wikilink]]` matches multiple pages with the same filename, title, or alias; "
+            "md2site selected the nearest match in the directory tree."
+        ),
+        example="[[Overview]]",
+        fix="Qualify the wikilink with its folder path (for example `[[guide/Overview]]`).",
+        fixable=False,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S004,
+        title="Unresolved wikilink",
+        level="warning",
+        summary="unresolved wikilink",
+        cause=(
+            "A `[[wikilink]]` or `![[embed]]` does not match any page filename, title, "
+            "alias, or asset under `docs_dir`."
+        ),
+        example="[[Missing Note]]",
+        fix="Create the target page or asset, or correct the wikilink spelling.",
+        fixable=False,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S005,
+        title="Broken heading anchor",
+        level="warning",
+        summary="broken anchor",
+        cause=(
+            "A link `#fragment` does not match any heading slug or explicit `{#id}` "
+            "on the target (or current) page."
+        ),
+        example="[Install](./setup.md#instal)",
+        fix="Match the target heading's generated slug or explicit `{#id}` (check `suggestion`).",
+        fixable=True,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S006,
+        title="Filename case mismatch",
+        level="warning",
+        summary="case mismatch (works here, breaks on case-sensitive FS)",
+        cause=(
+            "A local link matches a file only case-insensitively, which can appear to work "
+            "on macOS/Windows but fails on Linux and case-sensitive static hosts."
+        ),
+        example="[Guide](./Guide.md)",
+        fix="Match the exact filename and directory casing on disk (check `suggestion`).",
+        fixable=True,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S007,
+        title="Target escapes repo_root",
+        level="warning",
+        summary="target escapes repo_root",
+        cause=(
+            "A relative link climbs outside `repo_root`, so it cannot be resolved safely "
+            "inside the repository."
+        ),
+        example="[Secret](../../../etc/passwd)",
+        fix=(
+            "Keep relative links inside `repo_root`, or configure `repo_root` or an `https://` URL."
+        ),
+        fixable=False,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S008,
+        title="Output path collision",
+        level="warning",
+        summary="output path / slug collision",
+        cause=(
+            "Two source pages or assets map to the same output path (such as sibling "
+            "`index.md` and `README.md`, Unicode NFC/NFD twins, or colliding asset paths)."
+        ),
+        example="guide/index.md + guide/README.md",
+        fix="Rename or remove one of the colliding files so every output path is unique.",
+        fixable=False,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S009,
+        title="Invalid front matter or UTF-8",
+        level="warning",
+        summary="bad front matter",
+        cause=(
+            "Opening YAML front matter is unclosed, exceeds `max_front_matter_bytes`, "
+            "uses unsupported YAML syntax, has invalid field types, or contains non-UTF-8 bytes."
+        ),
+        example="---\\ntitle: [unclosed\\n---",
+        fix=(
+            "Fix the YAML front-matter delimiters/subset syntax (`key: value`, lists) "
+            "and UTF-8 encoding."
+        ),
+        fixable=False,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S010,
+        title="Remote URL missing for source links",
+        level="warning",
+        summary="remote/auto mode without remote_repo_url",
+        cause=(
+            "`source_link_mode` is `remote` or `auto` with links pointing outside `docs_dir`, "
+            "but `remote_repo_url` is not configured."
+        ),
+        example='source_link_mode: "remote", remote_repo_url: ""',
+        fix=(
+            "Set `remote_repo_url` in `md2site.config.json`, or switch `source_link_mode` "
+            "to `relative`."
+        ),
+        fixable=False,
+        since="0.1.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S011,
+        title="Cross-filesystem repo link fallback",
+        level="warning",
+        summary="relative source_link_mode fell back across filesystems",
+        cause=(
+            "`output_dir` is on a different drive or filesystem from `repo_root`, "
+            "so relative links to repo files fell back to `remote_repo_url` or `file:///` URIs."
+        ),
+        example="md2site build docs --out D:\\site",
+        fix=(
+            "Pass `--mode remote` with `remote_repo_url` set, or keep `output_dir` "
+            "on the same drive."
+        ),
+        fixable=False,
+        since="0.2.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S012,
+        title="Ambiguous clean link",
+        level="warning",
+        summary="ambiguous clean link (both file and directory index exist)",
+        cause=(
+            "An extensionless clean link matches both `<name>.md` and `<name>/index.md`; "
+            "`<name>.md` takes precedence."
+        ),
+        example="[Guide](/guide)",
+        fix="Link explicitly to `./guide.md` or `./guide/` to remove ambiguity.",
+        fixable=False,
+        since="0.3.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S013,
+        title="Duplicate explicit heading ID",
+        level="warning",
+        summary="duplicate explicit heading id ({#id} used twice on one page)",
+        cause=(
+            "The same explicit `{#id}` was declared on multiple headings on a single page; "
+            "the first keeps the ID and later duplicates receive automatic slugs."
+        ),
+        example="## Setup {#cfg}\\n## Advanced {#cfg}",
+        fix="Assign a distinct `{#id}` to each heading on the page.",
+        fixable=False,
+        since="0.3.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S014,
+        title="Math expression exceeds max_length",
+        level="warning",
+        summary="math expression exceeds math.max_length (left as literal text)",
+        cause=(
+            "A TeX math block or inline span exceeds `math.max_length`, so md2site left it "
+            "as escaped literal text instead of sending it to KaTeX."
+        ),
+        example="$... (> 4000 chars) ...$",
+        fix="Split or shorten the expression, or increase `math.max_length` in config.",
+        fixable=False,
+        since="0.3.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S015,
+        title="Unterminated container or nesting limit",
+        level="warning",
+        summary="unterminated container/admonition/tab block (auto-closed at end of document)",
+        cause=(
+            "A `:::` container reached end-of-file without a matching closing `:::` line, "
+            "or block container nesting exceeded the depth cap."
+        ),
+        example="::: warning\\nUnclosed container body",
+        fix="Add a closing `:::` line for every opened container and keep nesting bounded.",
+        fixable=False,
+        since="0.3.0",
+    ),
+)
+
+CATALOG_BY_CODE: dict[str, DiagnosticSpec] = {spec.code: spec for spec in CATALOG}
+ALL_CODES: tuple[str, ...] = tuple(spec.code for spec in CATALOG)
+CODE_DESCRIPTIONS: dict[str, str] = {spec.code: spec.summary for spec in CATALOG}
+
+
+def render_readme_diagnostics_table() -> str:
+    """Render the concise diagnostics summary table for ``README.md``."""
+    lines = [
+        "| Code | Meaning | Fixable | Since |",
+        "|---|---|---|---|",
+    ]
+    for spec in CATALOG:
+        fixable = "yes" if spec.fixable else "no"
+        lines.append(f"| `{spec.code}` | {spec.summary} | {fixable} | {spec.since} |")
+    return "\n".join(lines)
+
+
+def render_skill_diagnostics_table() -> str:
+    """Render the compact diagnostics cheat-sheet table for ``SKILL.md``."""
+    lines = [
+        "| Code | Meaning | Usual fix |",
+        "|---|---|---|",
+    ]
+    for spec in CATALOG:
+        lines.append(f"| `{spec.code}` | {spec.title} | {spec.fix} |")
+    return "\n".join(lines)
+
+
+def render_diagnostics_markdown() -> str:
+    """Generate the full ``docs/diagnostics.md`` reference page from ``CATALOG``."""
+    lines: list[str] = [
+        "---",
+        "title: Diagnostics Reference",
+        "order: 8",
+        "---",
+        "",
+        "# Diagnostics Reference",
+        "",
+        "Generated from [`diagnostics_catalog.py`](../src/md2site/diagnostics_catalog.py) "
+        "— the single source of truth for all diagnostic codes.",
+        "",
+        "Run `md2site explain <CODE>` for terminal help or "
+        "`md2site check --suggest-patch` for high-confidence automatic link fixes.",
+        "",
+        "## Summary Table",
+        "",
+        "| Code | Title | Level | Auto-fixable | Since |",
+        "|---|---|---|---|---|",
+    ]
+    for spec in CATALOG:
+        fixable = "yes" if spec.fixable else "no"
+        lines.append(
+            f"| [`{spec.code}`](#{spec.code.lower()}) | {spec.title} "
+            f"| `{spec.level}` | {fixable} | {spec.since} |"
+        )
+
+    lines.extend(["", "## Details", ""])
+    for spec in CATALOG:
+        fix_flag = "true" if spec.fixable else "false"
+        lines.extend(
+            [
+                f"### {spec.code} {{#{spec.code.lower()}}}",
+                "",
+                f"**{spec.title}** (`{spec.level}`, since `{spec.since}`, "
+                f"auto-fixable: `{fix_flag}`)",
+                "",
+                f"- **Cause:** {spec.cause}",
+                f"- **Example:** `{spec.example}`",
+                f"- **Fix:** {spec.fix}",
+                "",
+            ]
+        )
+
+    return "\n".join(lines).rstrip() + "\n"

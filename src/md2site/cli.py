@@ -184,6 +184,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="Handle agent post-edit hook JSON payload on stdin.",
     )
 
+    # md2site explain [CODE] [--list] [--json]
+    explain_parser = subparsers.add_parser(
+        "explain",
+        help="Explain a diagnostic code (cause, example, fix).",
+    )
+    explain_parser.add_argument(
+        "code",
+        nargs="?",
+        default=None,
+        help="Diagnostic code to explain (e.g. MD2S005).",
+    )
+    explain_parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List all valid diagnostic codes.",
+    )
+    explain_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit machine-readable JSON output.",
+    )
+
     return parser
 
 
@@ -384,6 +407,26 @@ def _handle_watch(args: argparse.Namespace) -> int:
         return 2
 
 
+def _handle_explain(args: argparse.Namespace) -> int:
+    from md2site.explain import explain_code, list_codes
+
+    if args.list:
+        print(list_codes(as_json=args.json_output), file=sys.stdout)
+        return 0
+    if not args.code:
+        print(
+            "md2site explain: provide a diagnostic code (e.g. MD2S005) or --list",
+            file=sys.stderr,
+        )
+        return 2
+    rc, output = explain_code(args.code, as_json=args.json_output)
+    if rc != 0:
+        print(output, file=sys.stderr)
+        return rc
+    print(output, file=sys.stdout)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a process exit code."""
     parser = build_parser()
@@ -404,6 +447,8 @@ def main(argv: list[str] | None = None) -> int:
         if err_msg:
             print(err_msg, file=sys.stderr)
         return rc
+    if args.command == "explain":
+        return _handle_explain(args)
 
     print(f"md2site {args.command}: not implemented yet", file=sys.stderr)
     return 2

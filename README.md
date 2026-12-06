@@ -185,20 +185,23 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 
 ### Diagnostics codes
 
-| Code | Meaning |
-|---|---|
-| `MD2S001` | Broken Markdown link (target page not found or missing explicit `nav` target) |
-| `MD2S002` | Broken file/asset link |
-| `MD2S003` | Ambiguous wikilink (resolved to nearest) |
-| `MD2S004` | Unresolved wikilink |
-| `MD2S005` | Broken `#anchor` heading fragment |
-| `MD2S006` | Case mismatch (works on case-insensitive FS, breaks on Linux) |
-| `MD2S007` | Target escapes `repo_root` |
-| `MD2S008` | Output path or asset collision |
-| `MD2S009` | Bad front matter or invalid UTF-8 bytes |
-| `MD2S010` | `remote`/`auto` mode without `remote_repo_url` |
-| `MD2S011` | Cross-filesystem `relative` repo-file fallback when `--out` cannot reach `repo_root` |
-| `MD2S012` | Ambiguous clean link (both `file.md` and `file/index.md` exist) |
+| Code | Meaning | Fixable | Since |
+|---|---|---|---|
+| `MD2S001` | broken Markdown link (target .md not found) | yes | 0.1.0 |
+| `MD2S002` | broken file/asset link | yes | 0.1.0 |
+| `MD2S003` | ambiguous wikilink (resolved to nearest) | no | 0.1.0 |
+| `MD2S004` | unresolved wikilink | no | 0.1.0 |
+| `MD2S005` | broken anchor | yes | 0.1.0 |
+| `MD2S006` | case mismatch (works here, breaks on case-sensitive FS) | yes | 0.1.0 |
+| `MD2S007` | target escapes repo_root | no | 0.1.0 |
+| `MD2S008` | output path / slug collision | no | 0.1.0 |
+| `MD2S009` | bad front matter | no | 0.1.0 |
+| `MD2S010` | remote/auto mode without remote_repo_url | no | 0.1.0 |
+| `MD2S011` | relative source_link_mode fell back across filesystems | no | 0.2.0 |
+| `MD2S012` | ambiguous clean link (both file and directory index exist) | no | 0.3.0 |
+| `MD2S013` | duplicate explicit heading id ({#id} used twice on one page) | no | 0.3.0 |
+| `MD2S014` | math expression exceeds math.max_length (left as literal text) | no | 0.3.0 |
+| `MD2S015` | unterminated container/admonition/tab block (auto-closed at end of document) | no | 0.3.0 |
 
 ## Works offline, from `file://`
 

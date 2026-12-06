@@ -18,6 +18,7 @@ from md2site.assets import MANIFEST_FILENAME, write_if_changed
 from md2site.build import BuildResult, run_pipeline
 from md2site.config import Config, ConfigError, load_config
 from md2site.diagnostics import format_diagnostics
+from md2site.diagnostics_catalog import MD2S008
 from md2site.frontmatter import split_front_matter
 from md2site.links import SiteIndex, build_index, resolve_site_with_index
 from md2site.markdown import make_engine, parse, render
@@ -290,7 +291,7 @@ class WatchSession:
         site = self.last_result.site
         target_file = target_page.rel.as_posix()
         preserved_diags = [
-            d for d in site.diagnostics if d.file != target_file or d.code == "MD2S008"
+            d for d in site.diagnostics if d.file != target_file or d.code == MD2S008
         ]
         single_site = Site(
             config=site.config,

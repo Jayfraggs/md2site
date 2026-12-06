@@ -6,41 +6,55 @@ import difflib
 import json
 from collections.abc import Sequence
 
+from md2site.diagnostics_catalog import (
+    CODE_DESCRIPTIONS as CODE_DESCRIPTIONS,
+)
+from md2site.diagnostics_catalog import (
+    MD2S001 as MD2S001,
+)
+from md2site.diagnostics_catalog import (
+    MD2S002 as MD2S002,
+)
+from md2site.diagnostics_catalog import (
+    MD2S003 as MD2S003,
+)
+from md2site.diagnostics_catalog import (
+    MD2S004 as MD2S004,
+)
+from md2site.diagnostics_catalog import (
+    MD2S005 as MD2S005,
+)
+from md2site.diagnostics_catalog import (
+    MD2S006 as MD2S006,
+)
+from md2site.diagnostics_catalog import (
+    MD2S007 as MD2S007,
+)
+from md2site.diagnostics_catalog import (
+    MD2S008 as MD2S008,
+)
+from md2site.diagnostics_catalog import (
+    MD2S009 as MD2S009,
+)
+from md2site.diagnostics_catalog import (
+    MD2S010 as MD2S010,
+)
+from md2site.diagnostics_catalog import (
+    MD2S011 as MD2S011,
+)
+from md2site.diagnostics_catalog import (
+    MD2S012 as MD2S012,
+)
+from md2site.diagnostics_catalog import (
+    MD2S013 as MD2S013,
+)
+from md2site.diagnostics_catalog import (
+    MD2S014 as MD2S014,
+)
+from md2site.diagnostics_catalog import (
+    MD2S015 as MD2S015,
+)
 from md2site.model import Diagnostic
-
-MD2S001 = "MD2S001"  # broken Markdown link (target .md not found)
-MD2S002 = "MD2S002"  # broken file/asset link
-MD2S003 = "MD2S003"  # ambiguous wikilink (resolved to nearest)
-MD2S004 = "MD2S004"  # unresolved wikilink
-MD2S005 = "MD2S005"  # broken anchor
-MD2S006 = "MD2S006"  # case mismatch (works here, breaks on case-sensitive FS)
-MD2S007 = "MD2S007"  # target escapes repo_root
-MD2S008 = "MD2S008"  # output path / slug collision
-MD2S009 = "MD2S009"  # bad front matter
-MD2S010 = "MD2S010"  # remote/auto mode without remote_repo_url
-MD2S011 = "MD2S011"  # cross-filesystem relative repo_file fallback
-MD2S012 = "MD2S012"  # ambiguous clean link (both P.md and P/index.md exist)
-MD2S013 = "MD2S013"  # duplicate explicit heading id ({#id} used twice on one page)
-MD2S014 = "MD2S014"  # math expression exceeds math.max_length (left as literal text)
-MD2S015 = "MD2S015"  # unterminated container/admonition/tab block (auto-closed at EOF)
-
-CODE_DESCRIPTIONS: dict[str, str] = {
-    MD2S001: "broken Markdown link (target .md not found)",
-    MD2S002: "broken file/asset link",
-    MD2S003: "ambiguous wikilink (resolved to nearest)",
-    MD2S004: "unresolved wikilink",
-    MD2S005: "broken anchor",
-    MD2S006: "case mismatch (works here, breaks on case-sensitive FS)",
-    MD2S007: "target escapes repo_root",
-    MD2S008: "output path / slug collision",
-    MD2S009: "bad front matter",
-    MD2S010: "remote/auto mode without remote_repo_url",
-    MD2S011: "relative source_link_mode fell back across filesystems",
-    MD2S012: "ambiguous clean link (both file and directory index exist)",
-    MD2S013: "duplicate explicit heading id ({#id} used twice on one page)",
-    MD2S014: "math expression exceeds math.max_length (left as literal text)",
-    MD2S015: "unterminated container/admonition/tab block (auto-closed at end of document)",
-}
 
 
 def sort_key(diag: Diagnostic) -> tuple[str, int, str, str, str]:
