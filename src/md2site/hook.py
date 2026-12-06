@@ -125,5 +125,21 @@ def run_hook(
         return 0, ""
 
     if result.diagnostics:
-        return 2, format_diagnostics(result.diagnostics)
+        from md2site.patches import generate_patches
+
+        diags = result.diagnostics
+        lines = [format_diagnostics(diags)]
+        patches = generate_patches(result.site, diags, max_patches=10)
+        if patches:
+            hints = ", ".join(
+                f"{p.file}:{p.line} ({p.old_dest} -> {p.new_dest})" for p in patches[:3]
+            )
+            lines.append(f"Suggested patch hints: {hints} (run `md2site fix --write` to apply)")
+        codes = sorted({d.code for d in diags})
+        explain_targets = " ".join(codes[:3])
+        lines.append(
+            f"Run `md2site explain {codes[0]}` for details "
+            f"(codes: {explain_targets}; use `md2site check --suggest-patch` for full diff)."
+        )
+        return 2, "\n".join(lines)
     return 0, ""

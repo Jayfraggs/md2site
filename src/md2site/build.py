@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -16,7 +18,7 @@ from md2site.assets import (
     write_if_changed,
 )
 from md2site.config import Config
-from md2site.links import resolve_site
+from md2site.links import resolve_site_with_index
 from md2site.llms import build_llms_outputs, is_llms_eligible
 from md2site.markdown import make_engine, parse, render
 from md2site.model import Diagnostic, Site
@@ -47,6 +49,42 @@ class BuildResult:
     generated_landing: bool = False
 
 
+def _clear_type_conflict(out_dir: Path, dest: Path) -> None:
+    """Remove stale file-vs-directory conflicts inside ``out_dir`` on rebuild."""
+    resolved_out = out_dir.resolve()
+    if dest.is_dir() and not dest.is_symlink():
+        if resolved_out in dest.resolve().parents:
+            shutil.rmtree(dest)
+        return
+    cur = dest.parent
+    while cur != resolved_out and cur != cur.parent:
+        if cur.is_file() or cur.is_symlink():
+            if resolved_out in cur.parent.resolve().parents or cur.parent.resolve() == resolved_out:
+                cur.unlink()
+            return
+        cur = cur.parent
+
+
+def _write_site_file(
+    out_dir: Path,
+    dest: Path | str,
+    data: bytes,
+    *,
+    created_dirs: set[str] | None = None,
+    check_existing: bool = True,
+) -> bool:
+    try:
+        return write_if_changed(
+            dest, data, created_dirs=created_dirs, check_existing=check_existing
+        )
+    except (FileExistsError, IsADirectoryError, NotADirectoryError):
+        dest_path = dest if isinstance(dest, Path) else Path(dest)
+        _clear_type_conflict(out_dir, dest_path)
+        if created_dirs is not None:
+            created_dirs.clear()
+        return write_if_changed(dest, data, created_dirs=created_dirs, check_existing=True)
+
+
 def run_pipeline(
     config: Config,
     *,
@@ -68,7 +106,7 @@ def run_pipeline(
     raw_bodies: dict[PurePosixPath, str] | None = {} if (write and config.llms.enabled) else None
     for page in pages:
         if page._body is not None:
-            if raw_bodies is not None and is_llms_eligible(page):
+            if raw_bodies is not None and len(page._body) <= 131_072 and is_llms_eligible(page):
                 raw_bodies[page.rel] = page._body
             parse(page, page._body, engine, body_line_offset=page._body_line_offset)
             page._body = None
@@ -87,7 +125,7 @@ def run_pipeline(
         assets=[],
         diagnostics=[*scan_diags, *nav_diags],
     )
-    resolve_site(site)
+    site_index = resolve_site_with_index(site)
 
     if not write:
         duration_ms = int((time.perf_counter() - t0) * 1000)
@@ -102,6 +140,7 @@ def run_pipeline(
 
     out_dir = config.output_dir
     validate_safe_output_dir(out_dir, config)
+    cold_out = not out_dir.exists()
 
     has_mermaid = any(bool(config.mermaid and p.meta.get("_has_mermaid")) for p in site.pages)
     has_math = any(bool(config.math.enabled and p.meta.get("_has_math")) for p in site.pages)
@@ -141,7 +180,9 @@ def run_pipeline(
 
     expected_rel_paths: list[PurePosixPath] = [*static_expected, *(a.dest_rel for a in site.assets)]
     has_root_index = False
-    created_dirs: set[Path] = {out_dir}
+    out_dir_str = str(out_dir)
+    sep = os.sep
+    created_dirs: set[str] = {out_dir_str}
     root_index_rel = PurePosixPath("index.html")
 
     for page in site.pages:
@@ -149,19 +190,33 @@ def run_pipeline(
             has_root_index = True
         body_html = render(page, engine)
         full_html = render_page(site, page, body_html, session=session)
-        dest_html = out_dir / page.out_rel
+        rel_str = page.out_rel.as_posix()
+        dest_str = f"{out_dir_str}{sep}{rel_str.replace('/', sep) if sep != '/' else rel_str}"
         expected_rel_paths.append(page.out_rel)
-        if write_if_changed(dest_html, full_html.encode("utf-8"), created_dirs=created_dirs):
-            written.append(dest_html)
+        if _write_site_file(
+            out_dir,
+            dest_str,
+            full_html.encode("utf-8"),
+            created_dirs=created_dirs,
+            check_existing=not cold_out,
+        ):
+            written.append(Path(dest_str))
         else:
             skipped += 1
 
     for syn_out_rel, dir_node in session.synthetic_dirs:
         syn_html = render_synthetic_dir_index(site, syn_out_rel, dir_node, session=session)
-        syn_dest = out_dir / syn_out_rel
+        rel_str = syn_out_rel.as_posix()
+        syn_dest_str = f"{out_dir_str}{sep}{rel_str.replace('/', sep) if sep != '/' else rel_str}"
         expected_rel_paths.append(syn_out_rel)
-        if write_if_changed(syn_dest, syn_html.encode("utf-8"), created_dirs=created_dirs):
-            written.append(syn_dest)
+        if _write_site_file(
+            out_dir,
+            syn_dest_str,
+            syn_html.encode("utf-8"),
+            created_dirs=created_dirs,
+            check_existing=not cold_out,
+        ):
+            written.append(Path(syn_dest_str))
         else:
             skipped += 1
 
@@ -170,7 +225,9 @@ def run_pipeline(
         landing_html = render_landing(site, session=session)
         landing_dest = out_dir / root_index_rel
         expected_rel_paths.append(root_index_rel)
-        if write_if_changed(landing_dest, landing_html.encode("utf-8"), created_dirs=created_dirs):
+        if _write_site_file(
+            out_dir, landing_dest, landing_html.encode("utf-8"), created_dirs=created_dirs
+        ):
             written.append(landing_dest)
         else:
             skipped += 1
@@ -182,8 +239,8 @@ def run_pipeline(
         not_found_html = render_404(site, session=session)
         not_found_dest = out_dir / not_found_rel
         expected_rel_paths.append(not_found_rel)
-        if write_if_changed(
-            not_found_dest, not_found_html.encode("utf-8"), created_dirs=created_dirs
+        if _write_site_file(
+            out_dir, not_found_dest, not_found_html.encode("utf-8"), created_dirs=created_dirs
         ):
             written.append(not_found_dest)
         else:
@@ -207,7 +264,9 @@ def run_pipeline(
         sitemap_rel = PurePosixPath("sitemap.xml")
         sitemap_dest = out_dir / sitemap_rel
         expected_rel_paths.append(sitemap_rel)
-        if write_if_changed(sitemap_dest, sitemap_xml.encode("utf-8"), created_dirs=created_dirs):
+        if _write_site_file(
+            out_dir, sitemap_dest, sitemap_xml.encode("utf-8"), created_dirs=created_dirs
+        ):
             written.append(sitemap_dest)
         else:
             skipped += 1
@@ -218,8 +277,8 @@ def run_pipeline(
             if robots_txt is not None:
                 robots_dest = out_dir / robots_rel
                 expected_rel_paths.append(robots_rel)
-                if write_if_changed(
-                    robots_dest, robots_txt.encode("utf-8"), created_dirs=created_dirs
+                if _write_site_file(
+                    out_dir, robots_dest, robots_txt.encode("utf-8"), created_dirs=created_dirs
                 ):
                     written.append(robots_dest)
                 else:
@@ -229,20 +288,20 @@ def run_pipeline(
         nojekyll_rel = PurePosixPath(".nojekyll")
         nojekyll_dest = out_dir / nojekyll_rel
         expected_rel_paths.append(nojekyll_rel)
-        if write_if_changed(nojekyll_dest, b"", created_dirs=created_dirs):
+        if _write_site_file(out_dir, nojekyll_dest, b"", created_dirs=created_dirs):
             written.append(nojekyll_dest)
         else:
             skipped += 1
 
-    llms_outputs = build_llms_outputs(site, raw_bodies=raw_bodies)
+    llms_outputs = build_llms_outputs(site, raw_bodies=raw_bodies, index=site_index)
     if raw_bodies is not None:
         raw_bodies.clear()
     if llms_outputs is not None:
         llms_rel = PurePosixPath("llms.txt")
         llms_dest = out_dir / llms_rel
         expected_rel_paths.append(llms_rel)
-        if write_if_changed(
-            llms_dest, llms_outputs.llms_txt.encode("utf-8"), created_dirs=created_dirs
+        if _write_site_file(
+            out_dir, llms_dest, llms_outputs.llms_txt.encode("utf-8"), created_dirs=created_dirs
         ):
             written.append(llms_dest)
         else:
@@ -252,18 +311,30 @@ def run_pipeline(
             full_rel = PurePosixPath("llms-full.txt")
             full_dest = out_dir / full_rel
             expected_rel_paths.append(full_rel)
-            if write_if_changed(
-                full_dest, llms_outputs.llms_full_txt.encode("utf-8"), created_dirs=created_dirs
+            if _write_site_file(
+                out_dir,
+                full_dest,
+                llms_outputs.llms_full_txt.encode("utf-8"),
+                created_dirs=created_dirs,
             ):
                 written.append(full_dest)
             else:
                 skipped += 1
 
         for md_rel, md_text in llms_outputs.md_copies:
-            md_dest = out_dir / md_rel
+            rel_str = md_rel.as_posix()
+            md_dest_str = (
+                f"{out_dir_str}{sep}{rel_str.replace('/', sep) if sep != '/' else rel_str}"
+            )
             expected_rel_paths.append(md_rel)
-            if write_if_changed(md_dest, md_text.encode("utf-8"), created_dirs=created_dirs):
-                written.append(md_dest)
+            if _write_site_file(
+                out_dir,
+                md_dest_str,
+                md_text.encode("utf-8"),
+                created_dirs=created_dirs,
+                check_existing=not cold_out,
+            ):
+                written.append(Path(md_dest_str))
             else:
                 skipped += 1
 

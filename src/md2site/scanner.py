@@ -184,6 +184,8 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                     entry.is_symlink() and _is_inside_output(entry_path, output_dir)
                 ):
                     continue
+                if os.path.exists(os.path.join(entry.path, ".md2site-manifest.json")):
+                    continue
                 if matcher.matches_dir(entry_rel):
                     continue
                 _walk(entry_path, entry_rel)

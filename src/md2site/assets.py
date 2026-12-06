@@ -18,30 +18,34 @@ MANIFEST_FILENAME = ".md2site-manifest.json"
 
 
 def write_if_changed(
-    dest: Path,
+    dest: Path | str,
     data: bytes,
     *,
-    created_dirs: set[Path] | None = None,
+    created_dirs: set[str] | set[Path] | None = None,
+    check_existing: bool = True,
 ) -> bool:
     """Atomically write ``data`` to ``dest`` only if missing or byte-different.
 
     Returns ``True`` if the file was written, ``False`` if skipped.
     """
-    with contextlib.suppress(OSError), open(dest, "rb") as existing:
-        if existing.read() == data:
-            return False
+    dest_str = os.fspath(dest)
+    if check_existing:
+        with contextlib.suppress(OSError), open(dest_str, "rb") as existing:
+            if existing.read() == data:
+                return False
 
-    parent = dest.parent
-    if created_dirs is None or parent not in created_dirs:
-        parent.mkdir(parents=True, exist_ok=True)
+    parent_str = os.path.dirname(dest_str)
+    if created_dirs is None or parent_str not in created_dirs:
+        if parent_str:
+            os.makedirs(parent_str, exist_ok=True)
         if created_dirs is not None:
-            created_dirs.add(parent)
+            created_dirs.add(parent_str)  # type: ignore[arg-type]
 
-    tmp_path = os.path.join(str(parent), f".tmp.{os.getpid()}.{threading.get_ident()}")
+    tmp_path = f"{parent_str}{os.sep}.tmp.{os.getpid()}.{threading.get_ident()}"
     try:
         with open(tmp_path, "wb") as handle:
             handle.write(data)
-        os.replace(tmp_path, dest)
+        os.replace(tmp_path, dest_str)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)

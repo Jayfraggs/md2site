@@ -55,20 +55,4 @@ Headings ending with `{#custom-id}` reserve their explicit ID before automatic G
 
 ## Diagnostics Codes
 
-Implemented in [`diagnostics.py`](../src/md2site/diagnostics.py):
-
-| Code | Meaning |
-|---|---|
-| `MD2S001` | Broken Markdown link (target page not found or directory lacks index) |
-| `MD2S002` | Broken file or asset link |
-| `MD2S003` | Ambiguous wikilink (resolved to nearest candidate) |
-| `MD2S004` | Unresolved wikilink |
-| `MD2S005` | Broken `#anchor` heading fragment |
-| `MD2S006` | Case mismatch (works on case-insensitive FS, fails on Linux) |
-| `MD2S007` | Target escapes `repo_root` |
-| `MD2S008` | Output path or asset collision |
-| `MD2S009` | Malformed front matter or invalid UTF-8 bytes |
-| `MD2S010` | `remote` or `auto` mode used without `remote_repo_url` |
-| `MD2S011` | Cross-filesystem `relative` repo-file fallback when `--out` cannot reach `repo_root` |
-| `MD2S012` | Ambiguous clean link (both `file.md` and `file/index.md` exist) |
-| `MD2S013` | Duplicate explicit heading ID (`{#id}` used twice on one page) |
+Defined in [`diagnostics_catalog.py`](../src/md2site/diagnostics_catalog.py) and documented with examples and fixes in the [Diagnostics Reference](./diagnostics.md) (or via `md2site explain <CODE>`).

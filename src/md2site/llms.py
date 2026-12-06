@@ -107,10 +107,9 @@ def _rewrite_dest_for_llms(
     if kind in ("external", "mailto_tel", "anchor", "empty", "scheme_ignored"):
         return raw_dest
 
-    page_copy_rel = _md_copy_rel(source_page)
-    copy_dir = (
-        "." if page_copy_rel.parent == PurePosixPath(".") else page_copy_rel.parent.as_posix()
-    )
+    page_copy_str = source_page.out_rel.as_posix().removesuffix(".html") + ".md"
+    slash_idx = page_copy_str.rfind("/")
+    copy_dir = "." if slash_idx == -1 else page_copy_str[:slash_idx]
 
     res = resolve_relative(
         source_page,
@@ -126,11 +125,16 @@ def _rewrite_dest_for_llms(
         include_broken_target=False,
     )
     if res.kind == "page" and res.page is not None and not is_image:
-        target_rel = (
-            _md_copy_rel(res.page) if res.page.out_rel in eligible_out_rels else res.page.out_rel
+        if res.page.out_rel in eligible_out_rels:
+            target_str = res.page.out_rel.as_posix().removesuffix(".html") + ".md"
+        else:
+            target_str = res.page.out_rel.as_posix()
+        rel_str = target_str if copy_dir == "." else posixpath.relpath(target_str, start=copy_dir)
+        quoted = (
+            quote_posix_path(PurePosixPath(rel_str))
+            if ("/" in rel_str and not rel_str.isascii())
+            else rel_str
         )
-        rel_str = posixpath.relpath(target_rel.as_posix(), start=copy_dir)
-        quoted = quote_posix_path(PurePosixPath(rel_str)) if "/" in rel_str else rel_str
         url = quoted
         if res.query:
             url += f"?{res.query}"
@@ -158,8 +162,9 @@ def _rewrite_line_links(
     index: SiteIndex,
     config: Config,
     eligible_out_rels: set[PurePosixPath],
+    dest_cache: dict[tuple[bool, str], str],
 ) -> str:
-    """Single-pass linear scanner rewriting Markdown links and wikilinks outside code spans."""
+    """Single-pass O(N) linear scanner rewriting links and wikilinks outside code spans."""
     if "[" not in line:
         return line
 
@@ -170,6 +175,10 @@ def _rewrite_line_links(
     copy_dir = (
         "." if page_copy_rel.parent == PurePosixPath(".") else page_copy_rel.parent.as_posix()
     )
+    last_open_br = -1
+    no_more_wiki = False
+    no_more_paren = False
+    no_backtick_ticks: set[int] = set()
 
     while i < n:
         ch = line[i]
@@ -178,25 +187,29 @@ def _rewrite_line_links(
             i += 2
             continue
 
-        # Skip inline code spans untouched
+        # Skip inline code spans untouched (O(N) bounded on unmatched backticks)
         if ch == "`":
             ticks = 0
             while i + ticks < n and line[i + ticks] == "`":
                 ticks += 1
-            closer = line.find("`" * ticks, i + ticks)
-            if closer != -1:
-                out.append(line[i : closer + ticks])
-                i = closer + ticks
-                continue
+            if ticks not in no_backtick_ticks:
+                closer = line.find("`" * ticks, i + ticks)
+                if closer != -1:
+                    out.append(line[i : closer + ticks])
+                    i = closer + ticks
+                    continue
+                no_backtick_ticks.add(ticks)
             out.append(line[i : i + ticks])
             i += ticks
             continue
 
         # Wikilink [[...]] or embed ![[...]]
-        if ch == "[" and i + 1 < n and line[i + 1] == "[":
+        if ch == "[" and i + 1 < n and line[i + 1] == "[" and not no_more_wiki:
             is_embed = i > 0 and line[i - 1] == "!"
             end_wiki = line.find("]]", i + 2)
-            if end_wiki != -1:
+            if end_wiki == -1:
+                no_more_wiki = True
+            else:
                 inner = line[i + 2 : end_wiki]
                 target_raw, _, alias = inner.partition("|")
                 target_path_part, _, frag_part = target_raw.strip().partition("#")
@@ -231,16 +244,16 @@ def _rewrite_line_links(
                         i = end_wiki + 2
                         continue
 
-        # Standard [text](dest) or ![alt](dest)
-        if ch == "]" and i + 1 < n and line[i + 1] == "(":
-            is_image = False
-            # Scan backwards slightly inside out for matching '[' preceded by '!'
-            open_br = line.rfind("[", 0, i)
-            if open_br > 0 and line[open_br - 1] == "!":
-                is_image = True
+        if ch == "[":
+            last_open_br = i
 
+        # Standard [text](dest) or ![alt](dest)
+        if ch == "]" and i + 1 < n and line[i + 1] == "(" and not no_more_paren:
+            is_image = last_open_br > 0 and line[last_open_br - 1] == "!"
             close_paren = line.find(")", i + 2)
-            if close_paren != -1:
+            if close_paren == -1:
+                no_more_paren = True
+            else:
                 raw_inner = line[i + 2 : close_paren]
                 stripped = raw_inner.strip()
                 if stripped.startswith("<") and ">" in stripped:
@@ -254,14 +267,18 @@ def _rewrite_line_links(
                     tail_part = f" {parts[1]}" if len(parts) > 1 else ""
                     wrapped = False
 
-                rewritten_dest = _rewrite_dest_for_llms(
-                    dest_part,
-                    is_image=is_image,
-                    source_page=source_page,
-                    index=index,
-                    config=config,
-                    eligible_out_rels=eligible_out_rels,
-                )
+                cache_key = (is_image, dest_part)
+                rewritten_dest = dest_cache.get(cache_key)
+                if rewritten_dest is None:
+                    rewritten_dest = _rewrite_dest_for_llms(
+                        dest_part,
+                        is_image=is_image,
+                        source_page=source_page,
+                        index=index,
+                        config=config,
+                        eligible_out_rels=eligible_out_rels,
+                    )
+                    dest_cache[cache_key] = rewritten_dest
                 formatted_dest = f"<{rewritten_dest}>" if wrapped else rewritten_dest
                 out.append(f"]({formatted_dest}{tail_part})")
                 i = close_paren + 1
@@ -289,6 +306,7 @@ def rewrite_markdown_for_llms(
     out: list[str] = []
     fence_char: str | None = None
     fence_len = 0
+    dest_cache: dict[tuple[bool, str], str] = {}
 
     for raw_line in lines:
         stripped = raw_line.lstrip(" ")
@@ -322,6 +340,7 @@ def rewrite_markdown_for_llms(
                 index=index,
                 config=config,
                 eligible_out_rels=eligible_out_rels,
+                dest_cache=dest_cache,
             )
         )
 
@@ -332,6 +351,7 @@ def build_llms_outputs(
     site: Site,
     *,
     raw_bodies: dict[PurePosixPath, str] | None = None,
+    index: SiteIndex | None = None,
 ) -> LlmsOutputs | None:
     """Build ``llms.txt``, optional ``llms-full.txt``, and stripped ``<page>.md`` copies."""
     config = site.config
@@ -341,7 +361,8 @@ def build_llms_outputs(
     sections = _collect_eligible_sections(site)
     eligible_pages = [p for _, sec_pages in sections for p in sec_pages]
     eligible_out_rels = {p.out_rel for p in eligible_pages}
-    index = build_index(site)
+    if index is None:
+        index = build_index(site)
 
     # 1. Build llms.txt
     summary = " ".join(config.description.split())
@@ -366,6 +387,9 @@ def build_llms_outputs(
     md_copies: list[tuple[PurePosixPath, str]] = []
     full_chunks: list[str] = []
     want_full = config.llms.full != "false"
+    auto_limit = config.llms.max_full_bytes if config.llms.full == "auto" else None
+    full_bytes_est = 0
+    full_exceeded = False
 
     for page in eligible_pages:
         if raw_bodies is not None and page.rel in raw_bodies:
@@ -389,20 +413,27 @@ def build_llms_outputs(
         md_rel = _md_copy_rel(page)
         md_copies.append((md_rel, rewritten))
 
-        if want_full:
+        if want_full and not full_exceeded:
             url = _llms_url(config, md_rel)
             chunk_body = rewritten.strip()
-            if chunk_body:
-                full_chunks.append(f"# {page.title}\nSource: {url}\n\n{chunk_body}")
-            else:
-                full_chunks.append(f"# {page.title}\nSource: {url}")
+            chunk = (
+                f"# {page.title}\nSource: {url}\n\n{chunk_body}"
+                if chunk_body
+                else f"# {page.title}\nSource: {url}"
+            )
+            if auto_limit is not None:
+                full_bytes_est += len(chunk.encode("utf-8")) + 7
+                if full_bytes_est > auto_limit:
+                    full_exceeded = True
+                    full_chunks.clear()
+                    continue
+            full_chunks.append(chunk)
 
     llms_full_txt: str | None = None
-    if want_full:
+    if want_full and not full_exceeded:
         candidate_full = "\n\n---\n\n".join(full_chunks).rstrip() + "\n" if full_chunks else ""
         if config.llms.full == "true" or (
-            config.llms.full == "auto"
-            and len(candidate_full.encode("utf-8")) <= config.llms.max_full_bytes
+            auto_limit is not None and len(candidate_full.encode("utf-8")) <= auto_limit
         ):
             llms_full_txt = candidate_full
 

@@ -37,6 +37,7 @@ order: 3
   "toc_marker": true,
   "toc_depth": [2, 3],
   "math": { "enabled": true, "max_length": 4000, "macros": {} },
+  "llms": { "enabled": true, "full": "auto", "max_full_bytes": 2000000 },
   "max_highlight_bytes": 262144,
   "max_front_matter_bytes": 262144,
   "max_diagnostics_shown": 200,
@@ -77,6 +78,7 @@ order: 3
 - `emoji`: Replace built-in `:shortcode:` markers outside code with Unicode emoji (`true` default).
 - `toc_marker` / `toc_depth`: Expand standalone `[TOC]` (and fallback `[[toc]]`) into `<nav class="toc-inline">` containing headings whose level is listed in `toc_depth` (`true` and `[2, 3]` by default).
 - `math`: Object `{enabled, max_length, macros}` enabling TeX math (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`, ```` ```math ````) rendered client-side via vendored KaTeX MathML (`true`, `4000`, `{}` by default). Formulas longer than `max_length` stay literal text with `MD2S014`.
+- `llms`: Object `{enabled, full, max_full_bytes}` generating `llms.txt` (`llmstxt.org`), optional `llms-full.txt` (`"auto"` emits when UTF-8 byte size `<= max_full_bytes`, `2000000` default; or `true`/`false`), and front-matter-stripped `<page>.md` copies (excluding drafts, `hidden`, synthetic dir indexes, and `llms: false` pages).
 - `max_highlight_bytes`: Maximum UTF-8 byte size for an individual fenced code block to receive Pygments highlighting (default `262144`, i.e. 256 KiB; `0` disables the limit). Oversized fences fall back to escaped `<pre><code>` blocks.
 - `max_front_matter_bytes`: Maximum UTF-8 byte size scanned line-by-line for opening YAML front matter before emitting `MD2S009` and stopping (`262144` default; `0` disables the cap).
 - `max_diagnostics_shown`: Maximum distinct diagnostic groups printed per diagnostic code in terminal output (`200` default; `0` shows all). `--json` output is always complete and untruncated.

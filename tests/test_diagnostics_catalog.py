@@ -15,6 +15,7 @@ from md2site.diagnostics_catalog import (
     CATALOG_BY_CODE,
     render_diagnostics_markdown,
     render_readme_diagnostics_table,
+    render_skill_diagnostics_table,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +62,9 @@ def test_docs_diagnostics_and_readme_in_sync_with_catalog() -> None:
 
     readme_text = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert render_readme_diagnostics_table() in readme_text
+
+    skill_text = (_SRC_DIR / "skill" / "SKILL.md").read_text(encoding="utf-8")
+    assert render_skill_diagnostics_table() in skill_text
 
 
 @pytest.mark.parametrize("code", ALL_CODES)

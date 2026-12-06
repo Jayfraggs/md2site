@@ -24,9 +24,10 @@ For projects or tools that do not load skills, copy this block into `AGENTS.md` 
 ```markdown
 ## Documentation (`md2site`)
 - Markdown files under `docs/` are the single source of truth; never hand-edit or commit `_site/`.
-- After creating or editing any `.md` file, run `md2site check docs --json` and fix every diagnostic (`MD2S001`–`MD2S010`) using the reported `file`, `line`, and `suggestion`.
-- Run `md2site build docs` when finished so local `_site/` stays up to date.
-- Use relative `.md` links between doc pages and relative paths (with `#L42`) to repo source files.
+- After creating or editing any `.md` file, run `md2site check docs --json --suggest-patch`.
+- Apply high-confidence link fixes with `md2site fix docs --write`, or inspect any code via `md2site explain <CODE>`.
+- Run `md2site build docs` when finished (emits HTML, `llms.txt`, `llms-full.txt`, and stripped `<page>.md` copies).
+- Prefer relative `.md` links (or clean links under `link_style: "auto"`) between doc pages and relative paths (`#L42`) to repo files.
 ```
 
 ## Option 3: Post-Edit Hook (`md2site hook`)
@@ -57,17 +58,12 @@ How `md2site hook` works:
 2. Exits `0` silently for non-Markdown files, malformed JSON, or files outside a configured `docs` directory.
 3. For Markdown files inside a docs project, runs `check` + quiet `build`:
    - Clean docs → prints nothing and exits `0`.
-   - Diagnostics present → prints compact diagnostics to `stderr` and exits `2` so the agent receives the errors immediately and can fix them.
+   - Diagnostics present → prints compact diagnostics (`→ did you mean ...`), high-confidence patch hints, and `md2site explain <CODE>` hints to `stderr`, and exits `2` so the agent sees and fixes them immediately.
 
 > [!NOTE]
-> The Claude Code `PostToolUse` schema (`hooks.PostToolUse[].matcher`, `hooks[].type: "command"`, `tool_input.file_path` on `stdin`, and exit code `2` feeding `stderr` back to the model) was verified against the official Claude Code documentation at https://code.claude.com/docs/en/hooks-guide and https://code.claude.com/docs/en/hooks (verified 2026-12-05).
+> The Claude Code `PostToolUse` schema (`hooks.PostToolUse[].matcher` supporting `|`-separated tool names `Edit|Write|MultiEdit`, `hooks[].type: "command"`, `tool_input.file_path` on `stdin`, and exit code `2` feeding `stderr` back to the model) was re-verified against the official Claude Code documentation at https://code.claude.com/docs/en/hooks (verified 2026-12-06).
 
-## Option 4: Leave `md2site watch` Running
+## Option 4: Agent-Readable Outputs (`llms.txt`) & `md2site watch`
 
-If you prefer live browser previews while editing, leave the watcher running in a terminal:
-
-```bash
-md2site watch docs --open
-```
-
-The browser reloads automatically via SSE after each edit and diagnostics are reprinted in the terminal.
+- Every `md2site build` emits `llms.txt` (nav-ordered index following `llmstxt.org`), optional `llms-full.txt` (`llms.full: "auto"` up to `max_full_bytes`), and clean front-matter-stripped `<page>.md` copies with links rewritten to `.md`. See [Configuration](./configuration.md) and [Diagnostics Reference](./diagnostics.md).
+- For live browser previews while editing, leave `md2site watch docs --open` running in a terminal; the browser reloads via SSE after each edit.

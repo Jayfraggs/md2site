@@ -135,3 +135,23 @@ def test_llms_full_auto_threshold_and_disabled(tmp_path: Path) -> None:
     _write_cfg(tmp_path, docs, llms={"full": "invalid"})
     with pytest.raises(ConfigError, match="llms.full"):
         load_config(docs, config_file=cfg_path)
+
+
+def test_llms_copies_in_default_site_dir_ignored_by_custom_out_build(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.md").write_text("# Home\n", encoding="utf-8")
+
+    # Build once into default docs/_site (creates docs/_site/index.md + .md2site-manifest.json)
+    cfg1 = load_config(docs)
+    run_pipeline(cfg1)
+    assert (docs / "_site" / "index.md").is_file()
+
+    # Build again to an external --out directory: must NOT pick up docs/_site/index.md
+    from dataclasses import replace
+
+    other_out = tmp_path / "alt_site"
+    res2 = run_pipeline(replace(cfg1, output_dir=other_out))
+    assert not res2.diagnostics
+    assert len(res2.site.pages) == 1
+    assert not (other_out / "_site").exists()

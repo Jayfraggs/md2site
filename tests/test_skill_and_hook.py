@@ -24,9 +24,13 @@ def test_packaged_skill_md_frontmatter_length_and_codes() -> None:
     assert meta["name"] == "md2site"
     assert isinstance(meta.get("description"), str) and len(meta["description"]) > 20
     assert len(body.splitlines()) <= 120
-    for code_num in range(1, 11):
+    for code_num in range(1, 16):
         assert f"MD2S{code_num:03d}" in body
     assert "md2site check --json" in body
+    assert "md2site check --json --suggest-patch" in body
+    assert "md2site fix --write" in body
+    assert "md2site explain" in body
+    assert "llms.txt" in body
     assert "md2site build" in body
 
 
@@ -96,13 +100,15 @@ def test_hook_payload_cases(tmp_path: Path) -> None:
     rc, msg = run_hook(json.dumps({"file_path": str(clean_md.resolve())}), cwd=repo)
     assert rc == 0 and msg == ""
 
-    # 5. Broken link in Markdown -> exit 2 + stderr contains code and file:line
+    # 5. Broken link in Markdown -> exit 2 + stderr contains code, file:line, patch & explain hint
     broken_md = docs / "a.md"
     broken_md.write_text("# A\n\nSee [Missing](./clen.md).\n", encoding="utf-8")
     rc, msg = run_hook(json.dumps({"tool_input": {"file_path": "docs/a.md"}}), cwd=repo)
     assert rc == 2
     assert "a.md:3" in msg
     assert "MD2S001" in msg
+    assert "md2site explain MD2S001" in msg
+    assert "clean.md" in msg
 
 
 def test_hook_cli_subprocess_pipe(tmp_path: Path) -> None:

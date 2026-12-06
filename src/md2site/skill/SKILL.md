@@ -1,50 +1,51 @@
 ---
 name: md2site
-description: "Use when creating or editing Markdown files in a repository that contains md2site.config.json or a docs/ directory, or when the user asks to check, build, or preview documentation as static HTML."
+description: "Use when creating or editing Markdown files in a repository that contains md2site.config.json or a docs/ directory, or when the user asks to check, fix, build, or preview documentation as static HTML."
 ---
 
 # md2site Agent Skill
 
-Use `md2site` to keep Markdown as the single source of truth, catch broken
-references immediately, and emit an offline `file://`-ready HTML site.
+Keep Markdown as the single source of truth, catch broken references early, and emit an offline `file://`-ready HTML site plus clean `llms.txt` / `llms-full.txt` outputs for agents.
 
-## Workflow
+## Agent Loop
 
-1. Create or edit `.md` / `.markdown` source files (never hand-edit `_site/`).
-2. Run `md2site check --json` (or `md2site check <docs_dir> --json`).
-3. Fix every reported diagnostic using `file`, `line`, `code`, and `suggestion`.
-4. Run `md2site build` to regenerate `_site/`.
-5. Never commit `_site/` (keep it in `.gitignore`).
+1. Edit `.md` / `.markdown` files under `docs/` (never hand-edit or commit `_site/`).
+2. Run `md2site check --json --suggest-patch` (or `md2site fix` to preview diffs).
+3. Apply safe link fixes with `md2site fix --write`, or inspect any code via `md2site explain <CODE>`.
+4. Run `md2site build` (emits HTML, `llms.txt`, optional `llms-full.txt`, and stripped `<page>.md` copies).
 
-## Writing Link-Safe Docs
+## Writing Docs & Supported Syntax
 
-- **Page links:** use relative `.md` links (`[Setup](./setup.md#install)`, `[API](../api/tools.md)`).
-- **Wikilinks:** use `[[Note]]`, `[[Note#Heading|Label]]`, or `![[img.png]]` only if the repo already uses wikilinks.
-- **Repo source files:** link with relative paths and optional line refs (`[server](../src/server.py#L42)` or `:42`).
-- **Images & assets:** store next to the doc or under `docs/assets/`; reference with relative paths.
-- **Diagrams & alerts:** use fenced ```` ```mermaid ```` blocks and GitHub alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`).
-- **Front matter:** optional YAML subset keys `title`, `order`, `hidden`, `draft`, `aliases`, `tags`, `search`.
+- **Links:** Prefer relative `.md` links (`./setup.md#install`). Clean links (`/guide/quick-start`, `.html`, `/guide/`) also resolve under default `"link_style": "auto"`; qualify ambiguous `foo.md` vs `foo/index.md` cleanly.
+- **Wikilinks & files:** `[[Note]]`, `[[Note#Heading|Label]]`, `![[img.png]]`; link repo files relatively (`../src/app.py#L42`).
+- **Blocks & math:** Callouts (`> [!NOTE]`, `!!! note`, `??? tip`, `::: warning`), tabs (`=== "Label"`), TeX math (`$...$`, `$$...$$`, ```` ```math ````), heading IDs (`## Setup {#cfg}`), `[TOC]`, code meta (`title="x" {1-3} showLineNumbers`).
+- **Front matter:** `title`, `description`, `lang`, `order`, `hidden`, `draft`, `noindex`, `llms`, `aliases`, `tags`, `date`/`updated`, `image`, `canonical`.
 
 ## Diagnostics Cheat-Sheet
 
 | Code | Meaning | Usual fix |
 |---|---|---|
-| `MD2S001` | Broken Markdown link | Fix relative `.md` path (check `suggestion`) |
-| `MD2S002` | Broken file/asset link | Fix asset/source path or add missing file |
-| `MD2S003` | Ambiguous wikilink | Qualify with folder path (`[[folder/Note]]`) |
-| `MD2S004` | Unresolved wikilink | Create target note or fix spelling/alias |
-| `MD2S005` | Broken `#anchor` | Match heading slug (check `suggestion`) |
-| `MD2S006` | Case mismatch | Match exact filename casing on disk |
-| `MD2S007` | Target escapes `repo_root` | Keep links inside repo or set `repo_root` |
-| `MD2S008` | Output path collision | Rename colliding file or `index.md`/`README.md` |
-| `MD2S009` | Bad front matter / UTF-8 | Fix YAML subset syntax (`key: value`, lists) |
-| `MD2S010` | Missing `remote_repo_url` | Set `remote_repo_url` or use `relative` mode |
+| `MD2S001` | Broken Markdown link | Update the link destination to an existing page (check `suggestion`), or create the missing Markdown file. |
+| `MD2S002` | Broken file or asset link | Correct the relative file/asset path (check `suggestion`) or add the missing file. |
+| `MD2S003` | Ambiguous wikilink | Qualify the wikilink with its folder path (for example `[[guide/Overview]]`). |
+| `MD2S004` | Unresolved wikilink | Create the target page or asset, or correct the wikilink spelling. |
+| `MD2S005` | Broken heading anchor | Match the target heading's generated slug or explicit `{#id}` (check `suggestion`). |
+| `MD2S006` | Filename case mismatch | Match the exact filename and directory casing on disk (check `suggestion`). |
+| `MD2S007` | Target escapes repo_root | Keep relative links inside `repo_root`, or configure `repo_root` or an `https://` URL. |
+| `MD2S008` | Output path collision | Rename or remove one of the colliding files so every output path is unique. |
+| `MD2S009` | Invalid front matter or UTF-8 | Fix the YAML front-matter delimiters/subset syntax (`key: value`, lists) and UTF-8 encoding. |
+| `MD2S010` | Remote URL missing for source links | Set `remote_repo_url` in `md2site.config.json`, or switch `source_link_mode` to `relative`. |
+| `MD2S011` | Cross-filesystem repo link fallback | Pass `--mode remote` with `remote_repo_url` set, or keep `output_dir` on the same drive. |
+| `MD2S012` | Ambiguous clean link | Link explicitly to `./guide.md` or `./guide/` to remove ambiguity. |
+| `MD2S013` | Duplicate explicit heading ID | Assign a distinct `{#id}` to each heading on the page. |
+| `MD2S014` | Math expression exceeds max_length | Split or shorten the expression, or increase `math.max_length` in config. |
+| `MD2S015` | Unterminated container or nesting limit | Add a closing `:::` line for every opened container and keep nesting bounded. |
 
 ## Commands
 
-- `md2site init [PATH] [--with-skill]` — create config, `custom.css`, `_site/`, `.gitignore` entry
-- `md2site check [PATH] --json` — validate all links and anchors without writing files
-- `md2site build [PATH] [--strict] [--drafts]` — build static HTML site into `_site/`
-- `md2site watch [PATH] [--open]` — serve locally with live reload on edits
-- `md2site hook` — post-edit agent hook reading JSON on stdin (exit `2` + stderr on diagnostics)
-- Zero-install (once published): `uvx --from md2site-cli md2site check --json`
+- `md2site init [PATH] [--with-skill]` — scaffold config, `custom.css`, `.gitignore`, and optional `SKILL.md`
+- `md2site check [PATH] [--json] [--suggest-patch]` — validate links/anchors/front matter and propose unified diffs
+- `md2site fix [PATH] [--write] [--force]` — dry-run or apply high-confidence link fixes cleanly and re-check
+- `md2site explain <CODE|--list> [--json]` — print catalog explanation, example, and fix for any code
+- `md2site build [PATH] [--strict] [--drafts]` — emit HTML + `llms.txt` / `llms-full.txt` / stripped `.md` copies
+- `md2site watch [PATH] [--open]` — serve locally with SSE live reload; `md2site hook` — post-edit validator
