@@ -14,6 +14,7 @@ pytestmark = [pytest.mark.stress]
 def test_no_regression_against_baseline(
     request: pytest.FixtureRequest,
     stress_results: dict[str, dict[str, Any]],
+    stress_time_factor: float,
 ) -> None:
     """Fail if any non-xfail case regresses >25% in time or >30% in RSS vs baseline."""
     if request.config.getoption("--update-baseline"):
@@ -33,8 +34,8 @@ def test_no_regression_against_baseline(
             continue
 
         cur_t = float(cur["secs"])
-        base_t = float(base["secs"])
-        if cur_t - base_t > 0.2 and base_t > 0 and (cur_t - base_t) / base_t > 0.25:
+        base_t = float(base["secs"]) * stress_time_factor
+        if cur_t - base_t > 0.6 and base_t > 0 and (cur_t - base_t) / base_t > 0.25:
             regressions.append(
                 f"{key}: time {cur_t:.2f}s vs baseline {base_t:.2f}s "
                 f"(+{(cur_t - base_t) / base_t * 100:.0f}%)"

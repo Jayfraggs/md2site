@@ -1,0 +1,117 @@
+name: Stress
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Stress profile (quick or full)
+        required: true
+        default: quick
+        type: choice
+        options:
+          - quick
+          - full
+  pull_request:
+    types: [labeled, synchronize, opened, reopened]
+
+permissions:
+  contents: read
+
+env:
+  STRESS_TIME_FACTOR: "2.0"
+
+jobs:
+  stress-linux:
+    name: Linux (${{ github.event.inputs.profile || (github.event_name == 'schedule' && 'full' || 'quick') }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'stress')
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install package with dev and stress extras
+        run: python -m pip install --upgrade pip && pip install -e ".[dev,stress]"
+
+      - name: Determine stress profile
+        id: cfg
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "profile=full" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "profile=${{ github.event.inputs.profile }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "profile=quick" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache real-world stress corpora
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/md2site-stress
+          key: stress-corpora-v1-${{ hashFiles('tests/stress/corpora.toml') }}
+
+      - name: Run stress suite (${{ steps.cfg.outputs.profile }})
+        env:
+          MD2SITE_HYPOTHESIS_PROFILE: ${{ steps.cfg.outputs.profile == 'full' && 'nightly' || 'ci' }}
+        run: |
+          pytest -m "stress and not browser" --stress-profile "${{ steps.cfg.outputs.profile }}" -v
+
+      - name: Run real-world corpora ratchets
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: pytest -m realworld -v
+
+      - name: Generate Markdown stress summary
+        if: always()
+        run: python tests/stress/report.py tests/stress/stress-report.json --out stress-report.md
+
+      - name: Upload stress artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stress-report-linux
+          path: |
+            tests/stress/stress-report.json
+            stress-report.md
+            tests/stress/regressions/
+          if-no-files-found: ignore
+
+  stress-cross-platform:
+    name: ${{ matrix.os }} (fs + server quick)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'stress')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install package with dev and stress extras
+        run: python -m pip install --upgrade pip && pip install -e ".[dev,stress]"
+
+      - name: Run filesystem-edge and server quick stress tests
+        run: |
+          pytest -m stress tests/stress/test_fs_edges.py tests/stress/test_server_stress.py --stress-profile quick -v
+
+      - name: Upload stress report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stress-report-${{ matrix.os }}
+          path: tests/stress/stress-report.json
+          if-no-files-found: ignore

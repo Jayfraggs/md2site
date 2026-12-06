@@ -14,10 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Classification of protocol-relative (`//cdn/x`) URLs as external links and `javascript:` / `data:` URIs as ignored non-local schemes, plus top-of-page `#` anchors without false `MD2S005` warnings.
 - Verbatim regression corpora (`vitepress_links`, `mkdocs_syntax`), `tests/implemented_features.txt` feature gate, and pytest manifest runner (`tests/test_fixture_manifests.py`).
 - Opt-in subprocess stress & adversarial test suite (`tests/stress/`, `pip install -e ".[dev,stress]"`) covering data-driven TOML budgets (`budgets.toml`), scaling benchmarks (250–8,000 pages + log-log slope checks), hostile Markdown catalog, AST-audited ReDoS linearity checks, SIGKILL/concurrency/mutation chaos tests, filesystem edge cases, baseline regression guard, and `docs/stress-testing.md`.
+- Property-based Hypothesis fuzz suite (`tests/stress/test_fuzz_properties.py`, 10 parser/linker/search/determinism invariants across `ci` and `nightly` profiles) plus `tests/stress/regressions/`.
+- Hostile HTTP dev-server & live-reload SSE stress suite (`tests/stress/test_server_stress.py`) and 500-page `watch` storm stress suite (`tests/stress/test_watch_stress.py`).
+- Pinned real-world OSS documentation regression ratchet (`tests/stress/corpora.toml`, `tests/stress/test_realworld.py`) with site crawler and rendered-article syntax-leak oracle.
+- Optional Playwright `file://` headless browser smoke suite (`pip install -e ".[browser]"`, `tests/stress/test_browser_smoke.py`), Markdown summary renderer (`tests/stress/report.py`), and `.github/workflows/stress.yml`.
 
 ### Fixed
 
 - Detect Unicode NFC/NFD filename normalization collisions (e.g., `café.md` vs `cafe\u0301.md`) in `assign_out_rels()` and emit `MD2S008` instead of risking silent overwrites on macOS/APFS.
+- Forward directory `created`, `deleted`, and `moved` filesystem events in `_WatchdogHandler` (`src/md2site/watcher.py`) so folder renames and removals trigger watcher rebuilds cleanly.
 
 ### Performance
 

@@ -47,6 +47,9 @@ stress = [
     "pytest-timeout>=2.3",
     "psutil>=5.9",
 ]
+browser = [
+    "playwright>=1.45",
+]
 
 [project.scripts]
 md2site = "md2site.cli:main"

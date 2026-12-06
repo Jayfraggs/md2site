@@ -24,6 +24,7 @@ htmlcov/
 # Generated docs output & stress reports
 _site/
 tests/stress/stress-report.json
+stress-report.md
 
 # Editors / OS
 .vscode/
