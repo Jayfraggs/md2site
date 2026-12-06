@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from markdown_it import MarkdownIt
 from markdown_it.rules_core import StateCore
+from markdown_it.rules_inline.state_inline import Delimiter, StateInline
 from markdown_it.token import Token
 
 _MAX_LINKIFY_CANDIDATE_LEN = 2000
@@ -248,4 +250,72 @@ def linkify_core_rule(state: StateCore) -> None:
             token.children = new_children
 
 
-__all__ = ["linkify_core_rule"]
+_EQUAL_ORD = ord("=")
+
+
+def _mark_tokenize(state: StateInline, silent: bool) -> bool:
+    """Tokenize ``==`` mark delimiters without consuming single ``=`` or 3+ runs."""
+    if silent or state.src[state.pos] != "=":
+        return False
+
+    scanned = state.scanDelims(state.pos, True)
+    length = scanned.length
+    if length < 2:
+        return False
+    if length > 2:
+        token = state.push("text", "", 0)
+        token.content = "=" * length
+        state.pos += length
+        return True
+
+    token = state.push("text", "", 0)
+    token.content = "=="
+    state.delimiters.append(
+        Delimiter(
+            marker=_EQUAL_ORD,
+            length=0,
+            token=len(state.tokens) - 1,
+            end=-1,
+            open=scanned.can_open,
+            close=scanned.can_close,
+        )
+    )
+    state.pos += 2
+    return True
+
+
+def _mark_process_delimiters(state: StateInline, delimiters: list[Delimiter]) -> None:
+    for start_delim in delimiters:
+        if start_delim.marker != _EQUAL_ORD or start_delim.end == -1:
+            continue
+        end_delim = delimiters[start_delim.end]
+
+        open_tok = state.tokens[start_delim.token]
+        open_tok.type = "mark_open"
+        open_tok.tag = "mark"
+        open_tok.nesting = 1
+        open_tok.markup = "=="
+        open_tok.content = ""
+
+        close_tok = state.tokens[end_delim.token]
+        close_tok.type = "mark_close"
+        close_tok.tag = "mark"
+        close_tok.nesting = -1
+        close_tok.markup = "=="
+        close_tok.content = ""
+
+
+def _mark_post_process(state: StateInline) -> None:
+    _mark_process_delimiters(state, state.delimiters)
+    for meta in state.tokens_meta:
+        if meta and "delimiters" in meta:
+            _mark_process_delimiters(state, meta["delimiters"])
+
+
+def mark_plugin(md: MarkdownIt) -> None:
+    """Enable Pandoc/MkDocs-style ``==mark==`` highlighting."""
+    md.inline.ruler.before("emphasis", "mark", _mark_tokenize)
+    md.inline.ruler2.after("balance_pairs", "mark", _mark_post_process)
+
+
+__all__ = ["linkify_core_rule", "mark_plugin"]

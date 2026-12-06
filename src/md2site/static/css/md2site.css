@@ -415,6 +415,29 @@ body.drawer-open {
   text-underline-offset: 0.2em;
 }
 
+.doc-article mark {
+  background-color: rgba(250, 204, 21, 0.35);
+  color: inherit;
+  padding: 0.05em 0.25em;
+  border-radius: 0.2em;
+}
+
+.doc-article sub,
+.doc-article sup {
+  font-size: 0.75em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.doc-article sup {
+  top: -0.45em;
+}
+
+.doc-article sub {
+  bottom: -0.25em;
+}
+
 .doc-article .anchor {
   margin-left: 0.35rem;
   opacity: 0;

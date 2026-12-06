@@ -124,7 +124,7 @@ def test_tasklists_footnotes_and_tables() -> None:
     assert "</table>\n</div>" in html_out
     assert 'class="footnote-ref"' in html_out
     assert "Footnote body." in html_out
-    assert "<s>old</s>" in html_out
+    assert "<del>old</del>" in html_out
 
 
 def test_fences_pygments_unknown_mermaid_and_tilde() -> None:

@@ -200,6 +200,11 @@ def test_registered_regex_is_linearish(key: str) -> None:
         ("linkify_http_repeat", lambda n: "http://x " * max(1, n // 9)),
         ("linkify_www_repeat", lambda n: "www." * max(1, n // 4)),
         ("linkify_at_repeat", lambda n: "@" * n),
+        ("mark_eq_repeat", lambda n: "=" * n),
+        ("mark_eq_spaced", lambda n: "==a " * max(1, n // 4)),
+        ("sub_tilde_spaced", lambda n: "~ " * max(1, n // 2)),
+        ("sup_caret_spaced", lambda n: "^ " * max(1, n // 2)),
+        ("sub_sup_alt", lambda n: "~a ^b " * max(1, n // 6)),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:

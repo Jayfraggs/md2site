@@ -3,3 +3,4 @@
 # listed here are skipped by tests/test_fixture_manifests.py.
 clean_links
 bare_urls
+inline_extras

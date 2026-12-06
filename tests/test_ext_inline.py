@@ -84,3 +84,66 @@ def test_bare_url_candidate_cap_and_config_toggle(tmp_path: Path) -> None:
     cfg_file.write_text('{"linkify": false}', encoding="utf-8")
     loaded = load_config(tmp_path, config_file=cfg_file)
     assert loaded.linkify is False
+
+
+def test_inline_extras_mark_sub_sup_escapes_and_toggle(tmp_path: Path) -> None:
+    def _render_extras(body: str, *, enabled: bool = True) -> str:
+        cfg = Config(
+            docs_dir=tmp_path,
+            output_dir=tmp_path / "_site",
+            repo_root=tmp_path,
+            inline_extras=enabled,
+        )
+        engine = make_engine(cfg)
+        page = Page(
+            src=tmp_path / "p.md",
+            rel=PurePosixPath("p.md"),
+            out_rel=PurePosixPath("p.html"),
+            title="P",
+            order=None,
+            hidden=False,
+            draft=False,
+            aliases=(),
+            tags=(),
+            meta={},
+        )
+        parse(page, body, engine)
+        return render(page, engine)
+
+    md = (
+        "Mark ==highlighted== and ==**bold mark**== and == spaced == and ===triple===.\n\n"
+        "Escapes: \\==esc==, \\~sub~, \\^sup^, `==code==`, `~sub~`, `^sup^`.\n\n"
+        "Chemistry: H~2~O, x^2^, ~~strike~~, ~~H~2~O~~, 2 ~ 3 ~ literal.\n\n"
+        "> Quoted ==alert mark== and [link ==text==](a.md).\n\n"
+        "- List item H~2~O\n\n"
+        "| Col |\n|---|\n| x^n^ |\n"
+    )
+    out = _render_extras(md)
+    assert "<mark>highlighted</mark>" in out
+    assert "<mark><strong>bold mark</strong></mark>" in out
+    assert "== spaced ==" in out
+    assert "===triple===" in out
+    assert "==esc==" in out
+    assert "<mark>esc</mark>" not in out
+    assert "~sub~" in out and "<sub>sub</sub>" not in out
+    assert "^sup^" in out and "<sup>sup</sup>" not in out
+    assert "<code>==code==</code>" in out
+    assert "H<sub>2</sub>O" in out
+    assert "x<sup>2</sup>" in out
+    assert "<del>strike</del>" in out
+    assert "<del>H<sub>2</sub>O</del>" in out
+    assert "2 ~ 3 ~ literal" in out
+    assert "<mark>alert mark</mark>" in out
+    assert "<mark>text</mark>" in out
+    assert "x<sup>n</sup>" in out
+
+    # Disabled toggle keeps ==, ~, ^ literal while keeping ~~strike~~
+    off = _render_extras("==m== H~2~O x^2^ ~~gone~~", enabled=False)
+    assert "<mark>" not in off
+    assert "<sub>" not in off
+    assert "<sup>" not in off
+    assert "<del>gone</del>" in off
+
+    cfg_file = tmp_path / "extras.json"
+    cfg_file.write_text('{"inline_extras": false}', encoding="utf-8")
+    assert load_config(tmp_path, config_file=cfg_file).inline_extras is False

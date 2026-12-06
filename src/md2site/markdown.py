@@ -13,6 +13,8 @@ from markdown_it.rules_core import StateCore
 from markdown_it.token import Token
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.front_matter import front_matter_plugin
+from mdit_py_plugins.subscript import sub_plugin
+from mdit_py_plugins.superscript import superscript_plugin
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexer import Lexer
@@ -21,7 +23,7 @@ from pygments.styles import get_all_styles, get_style_by_name
 from pygments.util import ClassNotFound
 
 from md2site.config import Config, ConfigError
-from md2site.ext_inline import linkify_core_rule
+from md2site.ext_inline import linkify_core_rule, mark_plugin
 from md2site.frontmatter import split_front_matter
 from md2site.model import Heading, Page
 from md2site.slug import Slugger
@@ -314,6 +316,10 @@ def make_engine(config: Config) -> MarkdownIt:
     _wrap_fast_helpers(md)
     if config.wikilinks:
         md.use(wikilinks_plugin)
+    if config.inline_extras:
+        md.use(mark_plugin)
+        md.use(sub_plugin)
+        md.use(superscript_plugin)
     if config.linkify:
         md.core.ruler.after("inline", "md2site_linkify", linkify_core_rule)
 
@@ -404,6 +410,8 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["table_open"] = _render_table_open
     md.renderer.rules["table_close"] = _render_table_close
     md.renderer.rules["fence"] = _render_fence_rule
+    md.renderer.rules["s_open"] = lambda _t, _i, _o, _e: "<del>"
+    md.renderer.rules["s_close"] = lambda _t, _i, _o, _e: "</del>"
 
     return md
 
