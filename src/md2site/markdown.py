@@ -37,6 +37,7 @@ from md2site.ext_inline import (
     strip_heading_custom_id,
     toc_marker_core_rule,
 )
+from md2site.ext_math import math_plugin
 from md2site.frontmatter import split_front_matter
 from md2site.model import Diagnostic, Heading, Page
 from md2site.slug import Slugger
@@ -159,7 +160,7 @@ def _extract_heading_text(inline_token: Token) -> str:
         return inline_token.content.strip()
     parts: list[str] = []
     for child in inline_token.children:
-        if child.type in ("text", "code_inline"):
+        if child.type in ("text", "code_inline", "math_inline"):
             parts.append(child.content)
         elif child.type in ("softbreak", "hardbreak"):
             parts.append(" ")
@@ -287,6 +288,7 @@ def _alerts_core_rule(state: StateCore) -> None:
 def _make_fence_renderer(
     *,
     mermaid_enabled: bool = True,
+    math_enabled: bool = True,
     max_highlight_bytes: int = 262144,
 ) -> Any:
     """Build a stateful-per-engine fence renderer with a local lexer cache."""
@@ -375,6 +377,10 @@ def _make_fence_renderer(
             escaped = html.escape(token.content, quote=True)
             return f'<pre class="mermaid" data-src="{escaped}">{escaped}</pre>\n'
 
+        if math_enabled and lang_lower == "math" and not (token.meta or {}).get("math_over_limit"):
+            escaped_tex = html.escape(token.content.rstrip("\n"), quote=False)
+            return f'<div class="math math-display">{escaped_tex}</div>\n'
+
         escaped_lang = html.escape(lang, quote=True)
         within_highlight_budget = (
             max_highlight_bytes == 0 or len(token.content.encode("utf-8")) <= max_highlight_bytes
@@ -442,6 +448,7 @@ def make_engine(config: Config) -> MarkdownIt:
         {
             "html": config.allow_html,
             "md2site_mermaid": config.mermaid,
+            "md2site_math": config.math.enabled,
             "md2site_max_front_matter_bytes": config.max_front_matter_bytes,
             "md2site_toc_depth": config.toc_depth,
         },
@@ -450,6 +457,8 @@ def make_engine(config: Config) -> MarkdownIt:
     md.use(footnote_plugin)
     md.use(deflist_plugin)
     md.use(admonitions_and_containers_plugin)
+    if config.math.enabled:
+        md.use(math_plugin, max_length=config.math.max_length)
     md.core.ruler.after("inline", "github-tasklists", _fast_tasklists_core_rule)
     _wrap_fast_helpers(md)
     if config.wikilinks:
@@ -622,6 +631,7 @@ def make_engine(config: Config) -> MarkdownIt:
 
     fence_renderer = _make_fence_renderer(
         mermaid_enabled=config.mermaid,
+        math_enabled=config.math.enabled,
         max_highlight_bytes=config.max_highlight_bytes,
     )
 
@@ -637,6 +647,19 @@ def make_engine(config: Config) -> MarkdownIt:
             env.get("headings", ()),
             env.get("toc_depth", options.get("md2site_toc_depth", (2, 3))),
         )
+
+    def _render_math_inline(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return (
+            f'<span class="math math-inline">{html.escape(tokens[idx].content, quote=False)}</span>'
+        )
+
+    def _render_math_display(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        tex_html = html.escape(tokens[idx].content, quote=False)
+        return f'<div class="math math-display">{tex_html}</div>\n'
 
     md.renderer.rules["heading_open"] = _render_heading_open
     md.renderer.rules["heading_close"] = _render_heading_close
@@ -655,6 +678,8 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["table_close"] = _render_table_close
     md.renderer.rules["fence"] = _render_fence_rule
     md.renderer.rules["toc_inline"] = _render_toc_inline
+    md.renderer.rules["math_inline"] = _render_math_inline
+    md.renderer.rules["math_display"] = _render_math_display
     md.renderer.rules["s_open"] = lambda _t, _i, _o, _e: "<del>"
     md.renderer.rules["s_close"] = lambda _t, _i, _o, _e: "</del>"
 
@@ -775,6 +800,10 @@ def parse(
         page.meta["_has_mermaid"] = True
     else:
         page.meta.pop("_has_mermaid", None)
+    if env.get("_md2s_has_valid_math") and bool(engine.options.get("md2site_math", True)):
+        page.meta["_has_math"] = True
+    else:
+        page.meta.pop("_has_math", None)
 
 
 def render(page: Page, engine: MarkdownIt) -> str:

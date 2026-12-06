@@ -20,6 +20,16 @@ class ConfigError(ValueError):
 DEFAULT_MAX_HIGHLIGHT_BYTES = 262144
 DEFAULT_MAX_FRONT_MATTER_BYTES = 262144
 DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES = 400000
+DEFAULT_MATH_MAX_LENGTH = 4000
+
+
+@dataclass(frozen=True)
+class MathConfig:
+    """Client-side KaTeX MathML configuration."""
+
+    enabled: bool = True
+    max_length: int = DEFAULT_MATH_MAX_LENGTH
+    macros: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -105,6 +115,7 @@ class Config:
     emoji: bool = True
     toc_marker: bool = True
     toc_depth: tuple[int, ...] = (2, 3)
+    math: MathConfig = field(default_factory=MathConfig)
     max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
     max_front_matter_bytes: int = DEFAULT_MAX_FRONT_MATTER_BYTES
     max_diagnostics_shown: int = 200
@@ -140,6 +151,11 @@ def default_config_dict() -> dict[str, Any]:
         "emoji": True,
         "toc_marker": True,
         "toc_depth": [2, 3],
+        "math": {
+            "enabled": True,
+            "max_length": DEFAULT_MATH_MAX_LENGTH,
+            "macros": {},
+        },
         "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
         "max_front_matter_bytes": DEFAULT_MAX_FRONT_MATTER_BYTES,
         "max_diagnostics_shown": 200,
@@ -202,9 +218,12 @@ def _deep_merge_and_collect_unknown(
                     f"Invalid type for '{dotted}': expected object, "
                     f"got {type(override_val).__name__}"
                 )
-            merged[key] = _deep_merge_and_collect_unknown(
-                default_val, override_val, dotted, warnings
-            )
+            if not default_val:
+                merged[key] = dict(override_val)
+            else:
+                merged[key] = _deep_merge_and_collect_unknown(
+                    default_val, override_val, dotted, warnings
+                )
         else:
             merged[key] = override_val
     return merged
@@ -457,6 +476,23 @@ def load_config(
         shard_threshold_bytes=search_shard_threshold,
     )
 
+    math_dict = merged["math"]
+    math_enabled = _require_bool(math_dict, "enabled", "math")
+    math_max_length = _require_int(math_dict, "max_length", "math")
+    if math_max_length < 0:
+        raise ConfigError("Invalid value for 'math.max_length': must be >= 0")
+    raw_macros = math_dict["macros"]
+    if not isinstance(raw_macros, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in raw_macros.items()
+    ):
+        raise ConfigError("Invalid value for 'math.macros': expected object mapping string->string")
+    math_macros = tuple(sorted(raw_macros.items()))
+    math_cfg = MathConfig(
+        enabled=math_enabled,
+        max_length=math_max_length,
+        macros=math_macros,
+    )
+
     theme_dict = merged["theme"]
     default_mode = _require_str(theme_dict, "default_mode", "theme")
     if default_mode not in THEME_MODES:
@@ -522,6 +558,7 @@ def load_config(
         emoji=emoji,
         toc_marker=toc_marker,
         toc_depth=toc_depth,
+        math=math_cfg,
         max_highlight_bytes=max_highlight_bytes,
         max_front_matter_bytes=max_front_matter_bytes,
         max_diagnostics_shown=max_diagnostics_shown,
