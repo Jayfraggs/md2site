@@ -428,21 +428,37 @@ def collect_passthrough_files(config: Config) -> list[AssetCopy]:
     return items
 
 
-def _extract_lastmod(meta: dict[str, Any]) -> str | None:
+def extract_page_updated(meta: dict[str, Any]) -> tuple[str, str] | None:
+    """Return ``(iso_value, display_date)`` from ``updated``, ``date``, or ``_git_updated``."""
     import datetime as _dt
 
-    raw = meta.get("updated") or meta.get("date")
+    raw = meta.get("updated") or meta.get("date") or meta.get("_git_updated")
     if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, _dt.datetime):
-        return raw.date().isoformat()
+        return raw.isoformat(), raw.date().isoformat()
     if isinstance(raw, _dt.date):
-        return raw.isoformat()
+        iso = raw.isoformat()
+        return iso, iso
     if isinstance(raw, str):
         cleaned = raw.strip()
-        if cleaned:
-            return cleaned
+        if not cleaned:
+            return None
+        display = (
+            cleaned[:10]
+            if len(cleaned) >= 10
+            and cleaned[:4].isdigit()
+            and cleaned[4] == "-"
+            and cleaned[7] == "-"
+            else cleaned
+        )
+        return cleaned, display
     return None
+
+
+def _extract_lastmod(meta: dict[str, Any]) -> str | None:
+    extracted = extract_page_updated(meta)
+    return extracted[0] if extracted is not None else None
 
 
 def build_sitemap_xml(config: Config, pages: list[Page]) -> str | None:

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from md2site.model import Site
+from md2site.tags import build_tag_index
 
 SHARD_TARGET_BYTES = 200_000
 
@@ -33,14 +34,38 @@ def build_index(site: Site) -> list[dict[str, Any]]:
         if page.meta.get("search") is False:
             continue
 
-        entries.append(
-            {
-                "t": page.title,
-                "u": page.out_rel.as_posix(),
-                "h": [[h.text, h.id] for h in page.headings],
-                "b": page.text[:body_chars],
-            }
-        )
+        entry: dict[str, Any] = {
+            "t": page.title,
+            "u": page.out_rel.as_posix(),
+            "h": [[h.text, h.id] for h in page.headings],
+            "b": page.text[:body_chars],
+        }
+        if site.config.tags and page.tags:
+            entry["k"] = [t.strip() for t in page.tags if t.strip()]
+        entries.append(entry)
+
+    if site.config.tags:
+        tag_index = build_tag_index(site.pages, site.config, [])
+        if tag_index.tags:
+            if tag_index.index_out_rel is not None:
+                entries.append(
+                    {
+                        "t": "Tags",
+                        "u": tag_index.index_out_rel.as_posix(),
+                        "h": [],
+                        "b": " ".join(info.name for info in tag_index.tags)[:body_chars],
+                    }
+                )
+            for info in tag_index.tags:
+                entries.append(
+                    {
+                        "t": f"Tag: {info.name}",
+                        "u": info.out_rel.as_posix(),
+                        "h": [],
+                        "b": " ".join(p.title for p in info.pages)[:body_chars],
+                        "k": [info.name],
+                    }
+                )
 
     return entries
 
@@ -168,7 +193,10 @@ def build_search_payloads(site: Site) -> SearchPayloads:
         return SearchPayloads(sharded=False, index_js=full_js, meta_js=None, body_shards=())
 
     shards = _pack_body_shards(bounded, target_bytes=SHARD_TARGET_BYTES)
-    meta_entries = [{"t": e["t"], "u": e["u"], "h": e["h"]} for e in bounded]
+    meta_entries = [
+        {"t": e["t"], "u": e["u"], "h": e["h"], **({"k": e["k"]} if "k" in e else {})}
+        for e in bounded
+    ]
     meta_obj = {"shards": len(shards), "entries": meta_entries}
     meta_js = f"window.__MD2SITE_META__={_safe_js_json(meta_obj)};"
     return SearchPayloads(

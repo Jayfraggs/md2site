@@ -2,8 +2,52 @@
 
 {% block content %}
   {% include "partials/breadcrumbs.html" %}
-  <article class="doc-article">
+  <article class="doc-article" data-lightbox="{{ 'true' if lightbox_enabled else 'false' }}">
     {{ body_html }}
+    {% if tag_chips or last_updated or edit_href %}
+    <footer class="doc-article-footer">
+      {% if tag_chips %}
+      <ul class="tag-chips" aria-label="Tags">
+        {% for chip in tag_chips %}
+        <li><a class="tag-chip" href="{{ chip.href }}">{{ chip.label }}</a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if last_updated or edit_href %}
+      <div class="doc-meta-row">
+        {% if last_updated %}
+        <span class="doc-updated">Last updated <time datetime="{{ last_updated.iso }}">{{ last_updated.display }}</time></span>
+        {% endif %}
+        {% if edit_href %}
+        <a class="edit-page-link" href="{{ edit_href }}" target="_blank" rel="noopener">Edit this page</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    </footer>
+    {% endif %}
+    {% if backlinks %}
+    <section class="backlinks-panel" aria-labelledby="backlinks-heading">
+      <h2 id="backlinks-heading" class="backlinks-title">Backlinks ({{ backlinks.total }})</h2>
+      <ul class="backlinks-list">
+        {% for item in backlinks.inline %}
+        <li><a href="{{ item.href }}">{{ item.title }}</a></li>
+        {% endfor %}
+      </ul>
+      {% if backlinks.more %}
+      <details class="backlinks-more">
+        <summary>Show {{ backlinks.more_count }} more backlink{{ '' if backlinks.more_count == 1 else 's' }}</summary>
+        <ul class="backlinks-list">
+          {% for item in backlinks.more %}
+          <li><a href="{{ item.href }}">{{ item.title }}</a></li>
+          {% endfor %}
+        </ul>
+        {% if backlinks.truncated %}
+        <p class="backlinks-truncated">Showing first 120 of {{ backlinks.total }} backlinks.</p>
+        {% endif %}
+      </details>
+      {% endif %}
+    </section>
+    {% endif %}
   </article>
   {% include "partials/prevnext.html" %}
 {% endblock %}

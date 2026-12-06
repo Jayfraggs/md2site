@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import quote
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, Undefined
 from markupsafe import Markup
@@ -23,10 +24,19 @@ from md2site.paths import quote_posix_path, rel_url, root_prefix
 from md2site.site_files import (
     FaviconSpec,
     extract_meta_description,
+    extract_page_updated,
     page_lang_and_dir,
     resolve_favicon,
     resolve_page_social_asset,
     resolve_social_image_url,
+)
+from md2site.tags import (
+    TagIndex,
+    TagInfo,
+    build_tag_index,
+    page_tag_links,
+    render_tag_detail_body,
+    render_tags_index_body,
 )
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -154,6 +164,9 @@ class RenderSession:
     large_index_children: dict[PurePosixPath, list[NavNode]] = field(default_factory=dict)
     favicon_spec: FaviconSpec | None = None
     site_social_dest: PurePosixPath | None = None
+    tag_index: TagIndex | None = None
+    pages_by_rel: dict[PurePosixPath, Page] = field(default_factory=dict)
+    repo_root_resolved: Path | None = None
 
     @classmethod
     def create(
@@ -162,11 +175,19 @@ class RenderSession:
         *,
         strict: bool = False,
         search_sharded: bool = False,
+        tag_index: TagIndex | None = None,
     ) -> RenderSession:
         flat_nav = flatten(site.nav)
         flat_index = {p.rel: i for i, p in enumerate(flat_nav)}
         trails_map = build_nav_breadcrumbs_map(site.nav)
         quoted_out_rels = {p.out_rel: quote_posix_path(p.out_rel) for p in site.pages}
+        pages_by_rel = {p.rel: p for p in site.pages}
+        repo_root_resolved = site.config.repo_root.resolve()
+        resolved_tags = (
+            tag_index
+            if tag_index is not None
+            else build_tag_index(site.pages, site.config, site.diagnostics)
+        )
         windowed = is_windowed_nav(site)
         env = get_jinja_env(strict=strict)
         fav_spec, _ = resolve_favicon(site.config)
@@ -191,6 +212,9 @@ class RenderSession:
             page_template=env.get_template("page.html"),
             favicon_spec=fav_spec,
             site_social_dest=site_social[1] if site_social is not None else None,
+            tag_index=resolved_tags,
+            pages_by_rel=pages_by_rel,
+            repo_root_resolved=repo_root_resolved,
         )
         if windowed:
             session._init_windowed_tables()
@@ -632,6 +656,96 @@ def _base_context(
         "has_custom_css": session.has_custom_css if session is not None else _has_custom_css(site),
         "search_enabled": site.config.search.enabled,
         "search_sharded": session.search_sharded if session is not None else False,
+        "lightbox_enabled": site.config.lightbox,
+        "edit_href": None,
+        "last_updated": None,
+        "tag_chips": [],
+        "backlinks": None,
+    }
+
+
+_BACKLINKS_INLINE_LIMIT = 20
+_BACKLINKS_DETAILS_LIMIT = 100
+
+
+def _resolve_edit_href(
+    site: Site,
+    page: Page,
+    *,
+    repo_root_resolved: Path | None = None,
+) -> str | None:
+    if page.meta.get("edit") is False:
+        return None
+    raw_edit = site.config.edit_url.strip()
+    if raw_edit:
+        if raw_edit.lower() == "false":
+            return None
+        tmpl = raw_edit
+    elif site.config.remote_repo_url.strip():
+        base = site.config.remote_repo_url.strip().rstrip("/")
+        branch = site.config.remote_branch.strip() or "main"
+        tmpl = f"{base}/edit/{branch}/{{path}}"
+    else:
+        return None
+
+    low = tmpl.lower()
+    if not low.startswith(("http://", "https://")):
+        return None
+
+    root_res = (
+        repo_root_resolved if repo_root_resolved is not None else site.config.repo_root.resolve()
+    )
+    rel_posix: str
+    try:
+        rel_posix = page.src.relative_to(root_res).as_posix()
+    except ValueError:
+        try:
+            rel_posix = page.src.resolve().relative_to(root_res).as_posix()
+        except ValueError:
+            rel_posix = page.rel.as_posix()
+
+    quoted_rel = quote(rel_posix, safe="/")
+    if "{path}" in tmpl:
+        return tmpl.replace("{path}", quoted_rel)
+    return f"{tmpl.rstrip('/')}/{quoted_rel}"
+
+
+def _build_backlinks_context(
+    site: Site,
+    page: Page,
+    *,
+    by_rel: dict[PurePosixPath, Page] | None = None,
+) -> dict[str, Any] | None:
+    if not site.config.backlinks or site.graph is None:
+        return None
+    inbound_rels = site.graph.inbound_for(page.rel)
+    if not inbound_rels:
+        return None
+
+    lookup = by_rel if by_rel is not None else (site.by_rel or {p.rel: p for p in site.pages})
+    resolved_pages = [lookup[r] for r in inbound_rels if r in lookup and not lookup[r].draft]
+    if not resolved_pages:
+        return None
+
+    total = len(resolved_pages)
+    inline_items = [
+        {"title": src_p.title or src_p.rel.as_posix(), "href": rel_url(page.out_rel, src_p.out_rel)}
+        for src_p in resolved_pages[:_BACKLINKS_INLINE_LIMIT]
+    ]
+    rest = resolved_pages[
+        _BACKLINKS_INLINE_LIMIT : _BACKLINKS_INLINE_LIMIT + _BACKLINKS_DETAILS_LIMIT
+    ]
+    more_items = [
+        {"title": src_p.title or src_p.rel.as_posix(), "href": rel_url(page.out_rel, src_p.out_rel)}
+        for src_p in rest
+    ]
+    truncated = max(0, total - (_BACKLINKS_INLINE_LIMIT + _BACKLINKS_DETAILS_LIMIT))
+    return {
+        "total": total,
+        "inline": inline_items,
+        "more": more_items,
+        "more_count": max(0, total - _BACKLINKS_INLINE_LIMIT),
+        "truncated": truncated,
     }
 
 
@@ -703,6 +817,25 @@ def render_page(
         og_type="website" if is_root_index else "article",
         session=session,
     )
+    edit_href = _resolve_edit_href(
+        site,
+        page,
+        repo_root_resolved=session.repo_root_resolved if session is not None else None,
+    )
+    upd = extract_page_updated(page.meta)
+    last_updated = {"iso": upd[0], "display": upd[1]} if upd is not None else None
+    tag_index = (
+        session.tag_index
+        if session is not None and session.tag_index is not None
+        else build_tag_index(site.pages, site.config, site.diagnostics)
+    )
+    tag_chips = page_tag_links(page, tag_index) if site.config.tags else []
+    backlinks = _build_backlinks_context(
+        site,
+        page,
+        by_rel=session.pages_by_rel if session is not None else None,
+    )
+
     ctx.update(
         {
             "page": page,
@@ -712,6 +845,10 @@ def render_page(
             "next": next_ctx,
             "toc": toc,
             "is_landing": False,
+            "edit_href": edit_href,
+            "last_updated": last_updated,
+            "tag_chips": tag_chips,
+            "backlinks": backlinks,
         }
     )
     return str(template.render(**ctx))
@@ -862,6 +999,102 @@ def render_404(
         {
             "page": {"title": "Page not found", "headings": []},
             "breadcrumbs": [],
+            "prev": None,
+            "next": None,
+            "toc": [],
+            "is_landing": False,
+        }
+    )
+    return str(template.render(**ctx))
+
+
+def render_tags_index_page(
+    site: Site,
+    tag_index: TagIndex,
+    *,
+    strict: bool = False,
+    session: RenderSession | None = None,
+) -> str:
+    """Render the synthetic ``tags/index.html`` listing all tags on ``site``."""
+    out_rel = tag_index.index_out_rel or PurePosixPath("tags/index.html")
+    template = (
+        session.page_template
+        if session is not None and session.page_template is not None and not strict
+        else get_jinja_env(strict=strict).get_template("page.html")
+    )
+    body_html = render_tags_index_body(tag_index, out_rel)
+    crumb_items = [
+        ("Home", rel_url(out_rel, PurePosixPath("index.html"))),
+        ("Tags", None),
+    ]
+    ctx = _base_context(
+        site,
+        from_out=out_rel,
+        current_rel=None,
+        has_mermaid=False,
+        has_math=False,
+        page_meta=None,
+        meta_description=f"All tags on {site.config.site_title}.",
+        og_title="Tags",
+        og_type="website",
+        session=session,
+    )
+    ctx.update(
+        {
+            "page": {"title": "Tags", "headings": [], "synthetic": True},
+            "body_html": Markup(body_html),
+            "breadcrumbs": crumb_items,
+            "prev": None,
+            "next": None,
+            "toc": [],
+            "is_landing": False,
+        }
+    )
+    return str(template.render(**ctx))
+
+
+def render_tag_detail_page(
+    site: Site,
+    tag_info: TagInfo,
+    tag_index: TagIndex,
+    *,
+    strict: bool = False,
+    session: RenderSession | None = None,
+) -> str:
+    """Render a synthetic ``tags/<slug>.html`` page listing pages matching ``tag_info``."""
+    out_rel = tag_info.out_rel
+    template = (
+        session.page_template
+        if session is not None and session.page_template is not None and not strict
+        else get_jinja_env(strict=strict).get_template("page.html")
+    )
+    body_html = render_tag_detail_body(tag_info, out_rel, tag_index.index_out_rel)
+    crumb_items: list[tuple[str, str | None]] = [
+        ("Home", rel_url(out_rel, PurePosixPath("index.html"))),
+    ]
+    if tag_index.index_out_rel is not None:
+        crumb_items.append(("Tags", rel_url(out_rel, tag_index.index_out_rel)))
+    else:
+        crumb_items.append(("Tags", None))
+    crumb_items.append((tag_info.name, None))
+
+    ctx = _base_context(
+        site,
+        from_out=out_rel,
+        current_rel=None,
+        has_mermaid=False,
+        has_math=False,
+        page_meta=None,
+        meta_description=f"Pages tagged {tag_info.name}.",
+        og_title=f"Tag: {tag_info.name}",
+        og_type="website",
+        session=session,
+    )
+    ctx.update(
+        {
+            "page": {"title": f"Tag: {tag_info.name}", "headings": [], "synthetic": True},
+            "body_html": Markup(body_html),
+            "breadcrumbs": crumb_items,
             "prev": None,
             "next": None,
             "toc": [],

@@ -18,6 +18,7 @@ from md2site.assets import (
     write_if_changed,
 )
 from md2site.config import Config
+from md2site.gitdates import apply_git_dates
 from md2site.links import resolve_site_with_index
 from md2site.llms import build_llms_outputs, is_llms_eligible
 from md2site.markdown import make_engine, parse, render
@@ -30,10 +31,13 @@ from md2site.render import (
     render_landing,
     render_page,
     render_synthetic_dir_index,
+    render_tag_detail_page,
+    render_tags_index_page,
 )
 from md2site.scanner import scan
 from md2site.search import build_search_payloads
 from md2site.site_files import build_robots_txt, build_sitemap_xml, collect_passthrough_files
+from md2site.tags import build_tag_index
 
 
 @dataclass
@@ -126,6 +130,16 @@ def run_pipeline(
         diagnostics=[*scan_diags, *nav_diags],
     )
     site_index = resolve_site_with_index(site)
+    tag_index = build_tag_index(site.pages, config, site.diagnostics)
+    if site.diagnostics:
+        site.diagnostics.sort(
+            key=lambda d: (
+                d.file,
+                d.line if d.line is not None else 0,
+                d.code,
+                d.message,
+            )
+        )
 
     if not write:
         duration_ms = int((time.perf_counter() - t0) * 1000)
@@ -141,12 +155,14 @@ def run_pipeline(
     out_dir = config.output_dir
     validate_safe_output_dir(out_dir, config)
     cold_out = not out_dir.exists()
+    if config.git_dates:
+        apply_git_dates(config, site.pages)
 
     has_mermaid = any(bool(config.mermaid and p.meta.get("_has_mermaid")) for p in site.pages)
     has_math = any(bool(config.math.enabled and p.meta.get("_has_math")) for p in site.pages)
     search_payloads = build_search_payloads(site) if config.search.enabled else None
     search_sharded = bool(search_payloads and search_payloads.sharded)
-    session = RenderSession.create(site, search_sharded=search_sharded)
+    session = RenderSession.create(site, search_sharded=search_sharded, tag_index=tag_index)
     nav_data_js = build_nav_data_js(session) if session.nav_windowed else None
 
     written: list[Path] = []
@@ -219,6 +235,43 @@ def run_pipeline(
             written.append(Path(syn_dest_str))
         else:
             skipped += 1
+
+    if tag_index.tags:
+        if tag_index.index_out_rel is not None:
+            site.synthetic_out_rels.add(tag_index.index_out_rel)
+            tags_idx_html = render_tags_index_page(site, tag_index, session=session)
+            rel_str = tag_index.index_out_rel.as_posix()
+            tags_idx_dest = (
+                f"{out_dir_str}{sep}{rel_str.replace('/', sep) if sep != '/' else rel_str}"
+            )
+            expected_rel_paths.append(tag_index.index_out_rel)
+            if _write_site_file(
+                out_dir,
+                tags_idx_dest,
+                tags_idx_html.encode("utf-8"),
+                created_dirs=created_dirs,
+                check_existing=not cold_out,
+            ):
+                written.append(Path(tags_idx_dest))
+            else:
+                skipped += 1
+
+        for tag_info in tag_index.tags:
+            site.synthetic_out_rels.add(tag_info.out_rel)
+            tag_html = render_tag_detail_page(site, tag_info, tag_index, session=session)
+            rel_str = tag_info.out_rel.as_posix()
+            tag_dest = f"{out_dir_str}{sep}{rel_str.replace('/', sep) if sep != '/' else rel_str}"
+            expected_rel_paths.append(tag_info.out_rel)
+            if _write_site_file(
+                out_dir,
+                tag_dest,
+                tag_html.encode("utf-8"),
+                created_dirs=created_dirs,
+                check_existing=not cold_out,
+            ):
+                written.append(Path(tag_dest))
+            else:
+                skipped += 1
 
     generated_landing = False
     if not has_root_index:
