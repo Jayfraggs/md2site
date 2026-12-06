@@ -205,6 +205,8 @@ def test_registered_regex_is_linearish(key: str) -> None:
         ("sub_tilde_spaced", lambda n: "~ " * max(1, n // 2)),
         ("sup_caret_spaced", lambda n: "^ " * max(1, n // 2)),
         ("sub_sup_alt", lambda n: "~a ^b " * max(1, n // 6)),
+        ("emoji_colon_repeat", lambda n: ":" * n),
+        ("emoji_near_miss", lambda n: ":not_an_emoji " * max(1, n // 14)),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:

@@ -7,6 +7,8 @@ from markdown_it.rules_core import StateCore
 from markdown_it.rules_inline.state_inline import Delimiter, StateInline
 from markdown_it.token import Token
 
+from md2site.emoji_data import EMOJI_SHORTCODES
+
 _MAX_LINKIFY_CANDIDATE_LEN = 2000
 _MAX_EMAIL_LOCAL_LEN = 256
 _LINKIFY_PRECEDING = frozenset("(*_~>")
@@ -318,4 +320,65 @@ def mark_plugin(md: MarkdownIt) -> None:
     md.inline.ruler2.after("balance_pairs", "mark", _mark_post_process)
 
 
-__all__ = ["linkify_core_rule", "mark_plugin"]
+_MAX_EMOJI_NAME_LEN = 32
+
+
+def _replace_emojis_in_text(text: str) -> str:
+    """Replace ``:shortcode:`` occurrences in ``text`` in a single O(N) pass."""
+    if ":" not in text:
+        return text
+
+    n = len(text)
+    pos = 0
+    last_emit = 0
+    parts: list[str] | None = None
+
+    while pos < n:
+        open_idx = text.find(":", pos)
+        if open_idx == -1:
+            break
+        close_idx = text.find(":", open_idx + 1, open_idx + 1 + _MAX_EMOJI_NAME_LEN + 1)
+        if close_idx == -1:
+            pos = open_idx + 1
+            continue
+        name = text[open_idx + 1 : close_idx]
+        glyph = EMOJI_SHORTCODES.get(name) if name else None
+        if glyph is None:
+            pos = open_idx + 1
+            continue
+        if parts is None:
+            parts = []
+        if open_idx > last_emit:
+            parts.append(text[last_emit:open_idx])
+        parts.append(glyph)
+        last_emit = close_idx + 1
+        pos = last_emit
+
+    if parts is None:
+        return text
+    if last_emit < n:
+        parts.append(text[last_emit:])
+    return "".join(parts)
+
+
+def emoji_core_rule(state: StateCore) -> None:
+    """Core rule replacing known ``:shortcode:`` tokens outside code and autolinks."""
+    for token in state.tokens:
+        if token.type != "inline" or not token.children:
+            continue
+
+        auto_link_depth = 0
+        for child in token.children:
+            if child.type == "link_open":
+                if child.markup in ("linkify", "autolink"):
+                    auto_link_depth += 1
+            elif child.type == "link_close":
+                if child.markup in ("linkify", "autolink"):
+                    auto_link_depth = max(0, auto_link_depth - 1)
+            elif child.type == "text" and auto_link_depth == 0:
+                replaced = _replace_emojis_in_text(child.content)
+                if replaced != child.content:
+                    child.content = replaced
+
+
+__all__ = ["emoji_core_rule", "linkify_core_rule", "mark_plugin"]

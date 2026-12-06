@@ -147,3 +147,76 @@ def test_inline_extras_mark_sub_sup_escapes_and_toggle(tmp_path: Path) -> None:
     cfg_file = tmp_path / "extras.json"
     cfg_file.write_text('{"inline_extras": false}', encoding="utf-8")
     assert load_config(tmp_path, config_file=cfg_file).inline_extras is False
+
+
+def test_emoji_shortcodes_and_toggle(tmp_path: Path) -> None:
+    from md2site.emoji_data import EMOJI_SHORTCODES
+
+    assert len(EMOJI_SHORTCODES) >= 140
+    for required in (
+        "warning",
+        "tada",
+        "rocket",
+        "white_check_mark",
+        "x",
+        "bulb",
+        "memo",
+        "books",
+        "construction",
+        "fire",
+        "eyes",
+        "thumbsup",
+        "+1",
+        "-1",
+        "heart",
+        "star",
+        "sparkles",
+    ):
+        assert required in EMOJI_SHORTCODES
+
+    def _render_emoji(body: str, *, enabled: bool = True) -> tuple[str, str]:
+        cfg = Config(
+            docs_dir=tmp_path,
+            output_dir=tmp_path / "_site",
+            repo_root=tmp_path,
+            emoji=enabled,
+        )
+        engine = make_engine(cfg)
+        page = Page(
+            src=tmp_path / "e.md",
+            rel=PurePosixPath("e.md"),
+            out_rel=PurePosixPath("e.html"),
+            title="E",
+            order=None,
+            hidden=False,
+            draft=False,
+            aliases=(),
+            tags=(),
+            meta={},
+        )
+        parse(page, body, engine)
+        return render(page, engine), page.text
+
+    html_out, plain_text = _render_emoji(
+        "# Release :rocket:\n\n"
+        "Status: :tada: :warning: :+1: :-1: :unknown_xyz: `:fire:` "
+        "[Go :sparkles:](next.md) https://example.com/:x:/path\n"
+    )
+    assert "🚀" in html_out
+    assert "🎉" in html_out
+    assert "⚠️" in html_out
+    assert "👍" in html_out
+    assert "👎" in html_out
+    assert ":unknown_xyz:" in html_out
+    assert "<code>:fire:</code>" in html_out
+    assert "✨" in html_out
+    assert 'href="https://example.com/:x:/path"' in html_out
+    assert "🎉" in plain_text
+
+    off_html, _ = _render_emoji(":tada: :rocket:", enabled=False)
+    assert ":tada: :rocket:" in off_html
+    assert "🎉" not in off_html
+
+    cfg_file = tmp_path / "emoji.json"
+    cfg_file.write_text('{"emoji": false}', encoding="utf-8")
+    assert load_config(tmp_path, config_file=cfg_file).emoji is False
