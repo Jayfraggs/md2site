@@ -1711,6 +1711,44 @@ def resolve_site_with_index(
         parse_diags = page.meta.get("_parse_diagnostics")
         if parse_diags:
             collector.extend(parse_diags)
+
+        if config.toc_marker and len(page.tokens) >= 3:
+            replaced_tokens: list[Token] | None = None
+            t_idx = 0
+            t_total = len(page.tokens)
+            while t_idx < t_total:
+                if (
+                    t_idx + 2 < t_total
+                    and page.tokens[t_idx].type == "paragraph_open"
+                    and page.tokens[t_idx + 1].type == "inline"
+                    and page.tokens[t_idx + 2].type == "paragraph_close"
+                ):
+                    kids = page.tokens[t_idx + 1].children or []
+                    if (
+                        len(kids) == 3
+                        and kids[0].type == "link_open"
+                        and kids[1].type == "text"
+                        and kids[2].type == "link_close"
+                    ):
+                        wl = kids[0].meta.get("wikilink")
+                        if wl is not None and str(wl.get("raw", "")).strip().lower() == "toc":
+                            target_p, _, _ = resolve_wikilink_page(
+                                page, str(wl.get("target", "")), index.wikilinks
+                            )
+                            if target_p is None:
+                                if replaced_tokens is None:
+                                    replaced_tokens = list(page.tokens[:t_idx])
+                                toc_tok = Token("toc_inline", "nav", 0)
+                                toc_tok.map = page.tokens[t_idx].map
+                                replaced_tokens.append(toc_tok)
+                                t_idx += 3
+                                continue
+                if replaced_tokens is not None:
+                    replaced_tokens.append(page.tokens[t_idx])
+                t_idx += 1
+            if replaced_tokens is not None:
+                page.tokens = replaced_tokens
+
         fallback_line = 1
 
         for token in page.tokens:

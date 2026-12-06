@@ -26,10 +26,12 @@ from pygments.util import ClassNotFound
 from md2site.config import Config, ConfigError
 from md2site.diagnostics import MD2S013
 from md2site.ext_inline import (
+    build_inline_toc_html,
     emoji_core_rule,
     linkify_core_rule,
     mark_plugin,
     strip_heading_custom_id,
+    toc_marker_core_rule,
 )
 from md2site.frontmatter import split_front_matter
 from md2site.model import Diagnostic, Heading, Page
@@ -332,6 +334,7 @@ def make_engine(config: Config) -> MarkdownIt:
             "html": config.allow_html,
             "md2site_mermaid": config.mermaid,
             "md2site_max_front_matter_bytes": config.max_front_matter_bytes,
+            "md2site_toc_depth": config.toc_depth,
         },
     ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
@@ -350,6 +353,8 @@ def make_engine(config: Config) -> MarkdownIt:
     if config.emoji:
         anchor_rule = "md2site_linkify" if config.linkify else "inline"
         md.core.ruler.after(anchor_rule, "md2site_emoji", emoji_core_rule)
+    if config.toc_marker:
+        md.core.ruler.push("md2site_toc_marker", toc_marker_core_rule)
 
     md.core.ruler.push("md2site_alerts", _alerts_core_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
@@ -431,6 +436,14 @@ def make_engine(config: Config) -> MarkdownIt:
     ) -> str:
         return str(fence_renderer(md.renderer, tokens, idx, options, env))
 
+    def _render_toc_inline(
+        _tokens: Sequence[Token], _idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return build_inline_toc_html(
+            env.get("headings", ()),
+            env.get("toc_depth", options.get("md2site_toc_depth", (2, 3))),
+        )
+
     md.renderer.rules["heading_open"] = _render_heading_open
     md.renderer.rules["heading_close"] = _render_heading_close
     md.renderer.rules["callout_open"] = _render_callout_open
@@ -438,6 +451,7 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["table_open"] = _render_table_open
     md.renderer.rules["table_close"] = _render_table_close
     md.renderer.rules["fence"] = _render_fence_rule
+    md.renderer.rules["toc_inline"] = _render_toc_inline
     md.renderer.rules["s_open"] = lambda _t, _i, _o, _e: "<del>"
     md.renderer.rules["s_close"] = lambda _t, _i, _o, _e: "</del>"
 
@@ -533,7 +547,10 @@ def parse(
 
 def render(page: Page, engine: MarkdownIt) -> str:
     """Render ``page.tokens`` to HTML without mutating tokens or page state."""
-    env: dict[str, Any] = {}
+    env: dict[str, Any] = {
+        "headings": page.headings,
+        "toc_depth": engine.options.get("md2site_toc_depth", (2, 3)),
+    }
     return str(engine.renderer.render(page.tokens, engine.options, env))
 
 

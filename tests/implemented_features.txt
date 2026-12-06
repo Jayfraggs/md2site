@@ -7,3 +7,4 @@ inline_extras
 emoji
 deflist
 custom_ids
+toc_marker

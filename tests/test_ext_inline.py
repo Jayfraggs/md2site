@@ -304,3 +304,97 @@ def test_custom_heading_ids_reservation_escapes_and_md2s013(tmp_path: Path) -> N
     assert len(md2s013) == 1
     assert md2s013[0].line == 9
     assert md2s013[0].target == "dup:id_1.0"
+
+
+def test_toc_marker_wikilink_fallback_and_depth(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir(parents=True, exist_ok=True)
+
+    # Page with [TOC], [[toc]] fallback (no toc.md exists), custom id, and code fence
+    body = (
+        "# Top\n\n"
+        "[toc]\n\n"
+        "[[TOC]]\n\n"
+        "## Alpha {#alpha-id}\n\n"
+        "### Alpha Sub\n\n"
+        "## Beta\n\n"
+        "```text\n[TOC]\n```\n\n"
+        "`[TOC]`\n"
+    )
+    src = docs / "guide.md"
+    src.write_text(body, encoding="utf-8")
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    engine = make_engine(cfg)
+    page = Page(
+        src=src,
+        rel=PurePosixPath("guide.md"),
+        out_rel=PurePosixPath("guide.html"),
+        title="Guide",
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=(),
+        tags=(),
+        meta={},
+    )
+    parse(page, body, engine)
+    site = Site(
+        config=cfg, pages=[page], nav=[], by_rel={page.rel: page}, assets=[], diagnostics=[]
+    )
+    resolve_site(site)
+    html_out = render(page, engine)
+
+    assert not site.diagnostics  # No MD2S004 for [[TOC]]
+    assert html_out.count('class="toc-inline"') == 2
+    assert 'href="#alpha-id"' in html_out
+    assert 'href="#alpha-sub"' in html_out
+    assert 'href="#beta"' in html_out
+    assert html_out.count("[TOC]") == 2  # fenced + inline code only
+
+    # When a real toc.md page exists, [[toc]] resolves to toc.md instead of TOC marker
+    toc_src = docs / "toc.md"
+    toc_src.write_text("# Terms of Content\n", encoding="utf-8")
+    toc_page = Page(
+        src=toc_src,
+        rel=PurePosixPath("toc.md"),
+        out_rel=PurePosixPath("toc.html"),
+        title="TOC Page",
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=(),
+        tags=(),
+        meta={},
+    )
+    parse(page, body, engine)
+    parse(toc_page, "# Terms of Content\n", engine)
+    site2 = Site(
+        config=cfg,
+        pages=[page, toc_page],
+        nav=[],
+        by_rel={page.rel: page, toc_page.rel: toc_page},
+        assets=[],
+        diagnostics=[],
+    )
+    resolve_site(site2)
+    html_with_toc_page = render(page, engine)
+    assert html_with_toc_page.count('class="toc-inline"') == 1
+    assert 'href="./toc.html"' in html_with_toc_page
+
+    # Custom toc_depth and empty headings -> no nav emitted
+    cfg_d2 = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path, toc_depth=(2,))
+    eng_d2 = make_engine(cfg_d2)
+    parse(page, "# Top\n\n[TOC]\n\n## Section\n\n### Excluded\n", eng_d2)
+    out_d2 = render(page, eng_d2)
+    nav_part = out_d2.split("</nav>")[0]
+    assert 'href="#section">Section' in nav_part
+    assert "#excluded" not in nav_part
+
+    parse(page, "# Only H1\n\n[TOC]\n", eng_d2)
+    assert "toc-inline" not in render(page, eng_d2)
+
+    cfg_file = tmp_path / "toc.json"
+    cfg_file.write_text('{"toc_marker": false, "toc_depth": [2, 3, 4]}', encoding="utf-8")
+    loaded = load_config(tmp_path, config_file=cfg_file)
+    assert loaded.toc_marker is False
+    assert loaded.toc_depth == (2, 3, 4)

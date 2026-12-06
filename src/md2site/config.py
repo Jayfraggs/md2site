@@ -103,6 +103,8 @@ class Config:
     linkify: bool = True
     inline_extras: bool = True
     emoji: bool = True
+    toc_marker: bool = True
+    toc_depth: tuple[int, ...] = (2, 3)
     max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
     max_front_matter_bytes: int = DEFAULT_MAX_FRONT_MATTER_BYTES
     max_diagnostics_shown: int = 200
@@ -136,6 +138,8 @@ def default_config_dict() -> dict[str, Any]:
         "linkify": True,
         "inline_extras": True,
         "emoji": True,
+        "toc_marker": True,
+        "toc_depth": [2, 3],
         "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
         "max_front_matter_bytes": DEFAULT_MAX_FRONT_MATTER_BYTES,
         "max_diagnostics_shown": 200,
@@ -414,6 +418,15 @@ def load_config(
     linkify = _require_bool(merged, "linkify")
     inline_extras = _require_bool(merged, "inline_extras")
     emoji = _require_bool(merged, "emoji")
+    toc_marker = _require_bool(merged, "toc_marker")
+    raw_toc_depth = merged["toc_depth"]
+    if not isinstance(raw_toc_depth, list) or not all(
+        isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= 6 for x in raw_toc_depth
+    ):
+        raise ConfigError(
+            "Invalid value for 'toc_depth': expected list of heading levels in range 1..6"
+        )
+    toc_depth = tuple(raw_toc_depth)
     max_highlight_bytes = _require_int(merged, "max_highlight_bytes")
     if max_highlight_bytes < 0:
         raise ConfigError("Invalid value for 'max_highlight_bytes': must be >= 0")
@@ -507,6 +520,8 @@ def load_config(
         linkify=linkify,
         inline_extras=inline_extras,
         emoji=emoji,
+        toc_marker=toc_marker,
+        toc_depth=toc_depth,
         max_highlight_bytes=max_highlight_bytes,
         max_front_matter_bytes=max_front_matter_bytes,
         max_diagnostics_shown=max_diagnostics_shown,

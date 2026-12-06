@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import html
+from collections.abc import Sequence
+
 from markdown_it import MarkdownIt
 from markdown_it.rules_core import StateCore
 from markdown_it.rules_inline.state_inline import Delimiter, StateInline
 from markdown_it.token import Token
 
 from md2site.emoji_data import EMOJI_SHORTCODES
+from md2site.model import Heading
 
 _MAX_LINKIFY_CANDIDATE_LEN = 2000
 _MAX_EMAIL_LOCAL_LEN = 256
@@ -440,10 +444,88 @@ def strip_heading_custom_id(inline_token: Token) -> str | None:
     return raw_hid
 
 
+def toc_marker_core_rule(state: StateCore) -> None:
+    """Replace standalone ``[TOC]`` paragraphs with ``toc_inline`` block tokens."""
+    tokens = state.tokens
+    n = len(tokens)
+    if n < 3:
+        return
+
+    new_tokens: list[Token] | None = None
+    idx = 0
+    while idx < n:
+        if (
+            idx + 2 < n
+            and tokens[idx].type == "paragraph_open"
+            and tokens[idx + 1].type == "inline"
+            and tokens[idx + 2].type == "paragraph_close"
+        ):
+            inl = tokens[idx + 1]
+            children = inl.children or []
+            if (
+                len(children) == 1
+                and children[0].type == "text"
+                and children[0].content.strip().lower() == "[toc]"
+            ):
+                if new_tokens is None:
+                    new_tokens = tokens[:idx]
+                toc_tok = Token("toc_inline", "nav", 0)
+                toc_tok.map = tokens[idx].map
+                new_tokens.append(toc_tok)
+                idx += 3
+                continue
+        if new_tokens is not None:
+            new_tokens.append(tokens[idx])
+        idx += 1
+
+    if new_tokens is not None:
+        state.tokens = new_tokens
+
+
+def build_inline_toc_html(headings: Sequence[Heading], toc_depth: Sequence[int]) -> str:
+    """Render nested ``<nav class="toc-inline"><ul>...</ul></nav>`` for matching headings."""
+    allowed = frozenset(toc_depth)
+    filtered = [h for h in headings if h.level in allowed]
+    if not filtered:
+        return ""
+
+    parts: list[str] = ['<nav class="toc-inline" aria-label="Table of contents">\n']
+    level_stack: list[int] = []
+
+    for heading in filtered:
+        href = html.escape(heading.id, quote=True)
+        label = html.escape(heading.text)
+        item = f'<a href="#{href}">{label}</a>'
+
+        if not level_stack or heading.level > level_stack[-1]:
+            level_stack.append(heading.level)
+            parts.append(f"<ul>\n<li>{item}")
+        elif heading.level == level_stack[-1]:
+            parts.append(f"</li>\n<li>{item}")
+        else:
+            while level_stack and level_stack[-1] > heading.level:
+                level_stack.pop()
+                parts.append("</li>\n</ul>")
+            if level_stack and level_stack[-1] == heading.level:
+                parts.append(f"</li>\n<li>{item}")
+            else:
+                level_stack.append(heading.level)
+                parts.append(f"<ul>\n<li>{item}")
+
+    while level_stack:
+        level_stack.pop()
+        parts.append("</li>\n</ul>\n")
+
+    parts.append("</nav>\n")
+    return "".join(parts)
+
+
 __all__ = [
+    "build_inline_toc_html",
     "emoji_core_rule",
     "extract_trailing_custom_id",
     "linkify_core_rule",
     "mark_plugin",
     "strip_heading_custom_id",
+    "toc_marker_core_rule",
 ]

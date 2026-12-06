@@ -209,6 +209,7 @@ def test_registered_regex_is_linearish(key: str) -> None:
         ("emoji_near_miss", lambda n: ":not_an_emoji " * max(1, n // 14)),
         ("deflist_colons", lambda n: ":   item\n" * max(1, n // 9)),
         ("customid_open_heading", lambda n: "# " + ("{#" * max(1, n // 2))),
+        ("toc_open_repeat", lambda n: "[TOC" * max(1, n // 4)),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:
