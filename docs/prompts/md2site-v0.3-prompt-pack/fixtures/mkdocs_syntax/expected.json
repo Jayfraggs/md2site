@@ -1,0 +1,398 @@
+{
+ "name": "mkdocs_syntax",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "html",
+     "feature": "bare_urls",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "bare-url-query",
+     "contains": [
+      "href=\"https://example.com/path?x=1&amp;y=2\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "bare_urls",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "bare-url-parens",
+     "contains": [
+      "href=\"https://example.com/in-parens\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "bare_urls",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "bare-url-trailing-dot",
+     "contains": [
+      "href=\"https://example.com/dot\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "bare_urls",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "bare-www",
+     "regex": [
+      "href=\"https?://www\\.example\\.org/page\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "bare_urls",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "bare-email",
+     "contains": [
+      "href=\"mailto:someone@example.com\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "bare_urls",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "bare-not-in-code",
+     "not_contains": [
+      "href=\"https://example.com/in-code\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "inline_extras",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "mark-sub-sup",
+     "contains": [
+      "<mark>highlighted</mark>",
+      "H<sub>2</sub>O",
+      "x<sup>2</sup>",
+      "<del>gone</del>",
+      "2 ~ 3 ~ not sub"
+     ],
+     "not_contains": [
+      "<mark>not mark"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "emoji",
+     "page": "inline.md",
+     "scope": "article",
+     "id": "emoji",
+     "contains": [
+      "🎉",
+      ":not_an_emoji_xyz:"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "deflist",
+     "page": "deflist.md",
+     "scope": "article",
+     "id": "deflist",
+     "contains": [
+      "<dt>Apple</dt>",
+      "<dt>Orange</dt>"
+     ],
+     "count": {
+      "<dd": 3
+     }
+    },
+    {
+     "type": "html",
+     "feature": "custom_ids",
+     "page": "custom_ids.md",
+     "scope": "article",
+     "id": "custom-ids",
+     "contains": [
+      "id=\"top-title\"",
+      "id=\"install\"",
+      "id=\"install-steps\"",
+      "id=\"install-steps-1\""
+     ],
+     "not_contains": [
+      "{#install}",
+      "{#top-title}"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "custom_ids",
+     "id": "custom-ids-no-diagnostics",
+     "only_files": [
+      "custom_ids.md"
+     ],
+     "exact": true,
+     "expect": []
+    },
+    {
+     "type": "html",
+     "feature": "toc_marker",
+     "page": "toc_marker.md",
+     "scope": "article",
+     "id": "toc-marker",
+     "contains": [
+      "class=\"toc-inline\"",
+      "href=\"#one\"",
+      "href=\"#one-a\"",
+      "href=\"#two\""
+     ],
+     "not_contains": [],
+     "count": {
+      "[TOC]": 1
+     }
+    },
+    {
+     "type": "html",
+     "feature": "code_meta",
+     "page": "code_meta.md",
+     "scope": "article",
+     "id": "code-meta",
+     "regex": [
+      "class=\"code-title\"[^>]*>app\\.py<",
+      "class=\"code-title\"[^>]*>x\\.js<"
+     ],
+     "count": {
+      "class=\"hll\"": 4,
+      "data-line-numbers=\"true\"": 1,
+      "data-lang=\"python\"": 2
+     },
+     "not_contains": [
+      "title=&quot;",
+      "unknownmeta"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "admonitions",
+     "page": "admonitions.md",
+     "scope": "article",
+     "id": "admonition-types",
+     "regex": [
+      "class=\"callout callout-note\"[^>]*>\\s*<p class=\"callout-title\">Custom Title</p>",
+      "callout-warning\"[^>]*>\\s*<p class=\"callout-title\">Warning</p>",
+      "<details class=\"callout callout-info\"[^>]*>\\s*<summary class=\"callout-title\">Collapsed</summary>",
+      "<details class=\"callout callout-caution\"[^>]*\\sopen",
+      "Nested:.*callout-tip.*Inner body"
+     ],
+     "contains": [
+      "data-callout=\"unknowntype\"",
+      "data-callout=\"danger\"",
+      "<strong>bold</strong>"
+     ],
+     "not_contains": [
+      "!!!",
+      "???"
+     ],
+     "count": {
+      "class=\"callout-title\"": 7
+     }
+    },
+    {
+     "type": "html",
+     "feature": "containers",
+     "page": "containers.md",
+     "scope": "article",
+     "id": "container-types",
+     "regex": [
+      "callout-tip\"[^>]*>\\s*<p class=\"callout-title\">Tip</p>",
+      "<p class=\"callout-title\">Custom Warning Title</p>",
+      "callout-caution\"[^>]*data-callout=\"danger\"|data-callout=\"danger\"[^>]*callout-caution",
+      "<details class=\"callout callout-note\"[^>]*data-callout=\"details\"[^>]*>\\s*<summary class=\"callout-title\">Click me</summary>",
+      "Outer text.*callout-warning.*Inner text"
+     ],
+     "not_contains": [
+      "::: "
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "containers",
+     "id": "unterminated-container",
+     "only_files": [
+      "unterminated.md"
+     ],
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S015",
+       "file": "unterminated.md",
+       "line": 1
+      }
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "tabs",
+     "page": "tabs.md",
+     "scope": "article",
+     "id": "tabs-markup",
+     "contains": [
+      "role=\"tablist\""
+     ],
+     "count": {
+      "role=\"tab\"": 3,
+      "class=\"tabs\"": 2,
+      "aria-selected=\"true\"": 2,
+      "data-lang=\"bash\"": 2
+     },
+     "not_contains": [
+      "=== \""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "code_group",
+     "page": "code_group.md",
+     "scope": "article",
+     "id": "code-group",
+     "regex": [
+      "role=\"tab\"[^>]*>npm<",
+      "role=\"tab\"[^>]*>pnpm<"
+     ],
+     "not_contains": [
+      "::: code-group"
+     ],
+     "tier": "could"
+    },
+    {
+     "type": "html",
+     "feature": "math",
+     "page": "math.md",
+     "scope": "article",
+     "id": "math-inline",
+     "regex": [
+      "class=\"math math-inline\"[^>]*>E = mc\\^2<"
+     ],
+     "contains": [
+      "$5 and $10 total",
+      "<code>$code$ stays</code>",
+      "$inside fence$"
+     ],
+     "count": {
+      "class=\"math math-display\"": 2
+     },
+     "not_contains": [
+      "\\$not"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "math",
+     "page": "math.md",
+     "scope": "page",
+     "id": "math-loads-katex",
+     "contains": [
+      "katex"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "math",
+     "page": "inline.md",
+     "scope": "page",
+     "id": "no-katex-without-math",
+     "not_contains": [
+      "katex"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "site-meta",
+   "config": {
+    "site_url": "https://docs.example.com/proj/",
+    "favicon": "🧪",
+    "lang": "en"
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "metadata",
+     "page": "metadata.md",
+     "scope": "page",
+     "id": "meta-description",
+     "contains": [
+      "<meta name=\"description\" content=\"A custom description for SEO.\">",
+      "<html lang=\"fr\"",
+      "property=\"og:title\"",
+      "property=\"og:image\"",
+      "<link rel=\"canonical\" href=\"https://docs.example.com/proj/metadata.html\">"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "metadata",
+     "page": "metadata_fallback.md",
+     "scope": "page",
+     "id": "meta-fallback",
+     "regex": [
+      "<meta name=\"description\" content=\"This first paragraph, with bold text and a link, becomes the meta description(?:(?!Second paragraph)[^\"])*\">"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "metadata",
+     "page": "index.md",
+     "scope": "page",
+     "id": "favicon",
+     "regex": [
+      "<link rel=\"icon\"[^>]*href=\"data:image/svg\\+xml[^\"]*\""
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "sitemap",
+     "id": "site-files",
+     "exists": [
+      "sitemap.xml",
+      "robots.txt",
+      "404.html",
+      ".nojekyll"
+     ]
+    },
+    {
+     "type": "sitemap",
+     "feature": "sitemap",
+     "id": "sitemap-valid",
+     "base": "https://docs.example.com/proj/",
+     "must_include": [
+      "metadata.html",
+      "index.html"
+     ],
+     "must_exclude": [
+      "404.html"
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "llms",
+     "id": "llms-files",
+     "exists": [
+      "llms.txt"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "notfound",
+     "id": "404-absolute-assets",
+     "page": "404.html",
+     "scope": "page",
+     "contains": [
+      "https://docs.example.com/proj/assets/md2site.css"
+     ]
+    }
+   ]
+  }
+ ]
+}

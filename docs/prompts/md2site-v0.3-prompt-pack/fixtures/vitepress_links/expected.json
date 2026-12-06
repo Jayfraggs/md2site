@@ -1,0 +1,270 @@
+{
+ "name": "vitepress_links",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "auto",
+   "config": {
+    "link_style": "auto"
+   },
+   "cases": [
+    {
+     "id": "seeded-diagnostics",
+     "type": "diagnostics",
+     "feature": "clean_links",
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S001",
+       "file": "broken.md",
+       "line": 3
+      },
+      {
+       "code": "MD2S005",
+       "file": "broken.md",
+       "line": 4
+      },
+      {
+       "code": "MD2S001",
+       "file": "broken.md",
+       "line": 5
+      },
+      {
+       "code": "MD2S001",
+       "file": "broken.md",
+       "line": 6
+      },
+      {
+       "code": "MD2S001",
+       "file": "broken.md",
+       "line": 7,
+       "suggestion_contains": "quick-start"
+      },
+      {
+       "code": "MD2S012",
+       "file": "ambiguous/links.md",
+       "line": 3
+      }
+     ]
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "index.md",
+     "text": "Guide root",
+     "target": "guide/index.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "index.md",
+     "text": "Quick start",
+     "target": "guide/quick-start.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "index.md",
+     "text": "API root",
+     "target": "api/index.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "index.md",
+     "text": "Team",
+     "target": "about/team.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "index.md",
+     "text": "FAQ anchor",
+     "target": "about/faq.html",
+     "fragment": "why-md"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "index.md",
+     "text": "License file",
+     "target": "LICENSE"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "index.md",
+     "text": "External",
+     "external_href": "https://example.com/guide/quick-start"
+    },
+    {
+     "type": "html",
+     "feature": "clean_links",
+     "id": "code-untouched",
+     "page": "index.md",
+     "scope": "article",
+     "contains": [
+      "[not a link]"
+     ],
+     "not_contains": [
+      "href=\"/guide/nope\""
+     ]
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/index.md",
+     "text": "Quick start from here",
+     "target": "guide/quick-start.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/index.md",
+     "text": "Application",
+     "target": "guide/essentials/application.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/index.md",
+     "text": "Team from guide",
+     "target": "about/team.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/index.md",
+     "text": "Home",
+     "target": "index.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/quick-start.md",
+     "text": "Application page",
+     "target": "guide/essentials/application.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/quick-start.md",
+     "text": "Application html",
+     "target": "guide/essentials/application.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/quick-start.md",
+     "text": "Tooling anchor",
+     "target": "guide/scaling-up/tooling.html",
+     "fragment": "note-on-in-browser-template-compilation"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/quick-start.md",
+     "text": "Self anchor",
+     "target": "guide/quick-start.html",
+     "fragment": "creating-the-app"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/quick-start.md",
+     "text": "Query link",
+     "target": "guide/quick-start.html",
+     "fragment": "creating-the-app",
+     "query": "foo=bar"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/essentials/application.md",
+     "text": "Back to quick start",
+     "target": "guide/quick-start.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/essentials/application.md",
+     "text": "Back with anchor",
+     "target": "guide/quick-start.html",
+     "fragment": "creating-the-app"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "guide/essentials/application.md",
+     "text": "Sibling dir index",
+     "target": "guide/index.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "api/index.md",
+     "text": "Guide dir",
+     "target": "guide/index.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "api/index.md",
+     "text": "Up and html",
+     "target": "guide/quick-start.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "api/index.md",
+     "text": "Dotted version",
+     "target": "api/v1.2.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "tutorial/step-1.md",
+     "text": "Tooling note",
+     "target": "guide/scaling-up/tooling.html",
+     "fragment": "note-on-in-browser-template-compilation"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "tutorial/step-1.md",
+     "text": "Next step",
+     "target": "tutorial/step-2.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "tutorial/step-2.md",
+     "text": "Prev",
+     "target": "tutorial/step-1.html"
+    },
+    {
+     "type": "link",
+     "feature": "clean_links",
+     "page": "ambiguous/links.md",
+     "text": "Ambiguous foo",
+     "target": "ambiguous/foo.html"
+    }
+   ]
+  },
+  {
+   "id": "strict",
+   "config": {
+    "link_style": "strict"
+   },
+   "cases": [
+    {
+     "id": "strict-mode-flags-clean-links",
+     "type": "diagnostics",
+     "feature": "clean_links",
+     "min_count": 15,
+     "contains_code": "MD2S001"
+    }
+   ]
+  }
+ ]
+}
