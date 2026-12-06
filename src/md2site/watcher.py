@@ -172,12 +172,14 @@ class WatchSession:
         self._page_by_src: dict[Path, Page] = {}
         self._site_index: SiteIndex | None = None
         self._render_session: RenderSession | None = None
+        self._lock = threading.Lock()
 
     def initial_build(self) -> BuildResult:
-        result = run_pipeline(self.config, drafts=self.drafts, write=True)
-        self.last_result = result
-        self._refresh_outgoing_cache(result.site)
-        return result
+        with self._lock:
+            result = run_pipeline(self.config, drafts=self.drafts, write=True)
+            self.last_result = result
+            self._refresh_outgoing_cache(result.site)
+            return result
 
     def _refresh_outgoing_cache(self, site: Site) -> None:
         self._outgoing_by_rel = {p.rel: _extract_outgoing_targets(p.tokens) for p in site.pages}
@@ -198,6 +200,12 @@ class WatchSession:
         config/syntax errors, keeps the last good build intact and returns an
         error string instead of raising.
         """
+        with self._lock:
+            return self._handle_changes_locked(changed_paths)
+
+    def _handle_changes_locked(
+        self, changed_paths: set[Path]
+    ) -> tuple[BuildResult | None, bool, str | None]:
         t0 = time.perf_counter()
         resolved_changes = {p.resolve() for p in changed_paths}
 
