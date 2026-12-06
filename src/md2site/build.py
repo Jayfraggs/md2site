@@ -17,6 +17,7 @@ from md2site.assets import (
 )
 from md2site.config import Config
 from md2site.links import resolve_site
+from md2site.llms import build_llms_outputs, is_llms_eligible
 from md2site.markdown import make_engine, parse, render
 from md2site.model import Diagnostic, Site
 from md2site.nav import resolve_nav
@@ -64,8 +65,11 @@ def run_pipeline(
 
     # Pass 2a: parse (reuse one MarkdownIt engine per run)
     engine = make_engine(config)
+    raw_bodies: dict[PurePosixPath, str] | None = {} if (write and config.llms.enabled) else None
     for page in pages:
         if page._body is not None:
+            if raw_bodies is not None and is_llms_eligible(page):
+                raw_bodies[page.rel] = page._body
             parse(page, page._body, engine, body_line_offset=page._body_line_offset)
             page._body = None
         else:
@@ -229,6 +233,39 @@ def run_pipeline(
             written.append(nojekyll_dest)
         else:
             skipped += 1
+
+    llms_outputs = build_llms_outputs(site, raw_bodies=raw_bodies)
+    if raw_bodies is not None:
+        raw_bodies.clear()
+    if llms_outputs is not None:
+        llms_rel = PurePosixPath("llms.txt")
+        llms_dest = out_dir / llms_rel
+        expected_rel_paths.append(llms_rel)
+        if write_if_changed(
+            llms_dest, llms_outputs.llms_txt.encode("utf-8"), created_dirs=created_dirs
+        ):
+            written.append(llms_dest)
+        else:
+            skipped += 1
+
+        if llms_outputs.llms_full_txt is not None:
+            full_rel = PurePosixPath("llms-full.txt")
+            full_dest = out_dir / full_rel
+            expected_rel_paths.append(full_rel)
+            if write_if_changed(
+                full_dest, llms_outputs.llms_full_txt.encode("utf-8"), created_dirs=created_dirs
+            ):
+                written.append(full_dest)
+            else:
+                skipped += 1
+
+        for md_rel, md_text in llms_outputs.md_copies:
+            md_dest = out_dir / md_rel
+            expected_rel_paths.append(md_rel)
+            if write_if_changed(md_dest, md_text.encode("utf-8"), created_dirs=created_dirs):
+                written.append(md_dest)
+            else:
+                skipped += 1
 
     removed_files = clean_stale_files(out_dir, expected_rel_paths, config)
     duration_ms = int((time.perf_counter() - t0) * 1000)

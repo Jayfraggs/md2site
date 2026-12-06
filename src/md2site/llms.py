@@ -1,0 +1,413 @@
+"""Generate ``llms.txt``, ``llms-full.txt``, and stripped clean Markdown page copies."""
+
+from __future__ import annotations
+
+import os
+import posixpath
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from urllib.parse import quote, unquote
+
+from md2site.config import Config
+from md2site.frontmatter import split_front_matter
+from md2site.links import SiteIndex, build_index, classify, resolve_relative
+from md2site.model import NavNode, Page, Site
+from md2site.paths import quote_posix_path
+from md2site.site_files import extract_meta_description
+from md2site.wikilinks import resolve_wikilink_embed, resolve_wikilink_page
+
+
+@dataclass(frozen=True)
+class LlmsOutputs:
+    """Generated ``llms.txt``, optional ``llms-full.txt``, and per-page ``.md`` copies."""
+
+    llms_txt: str
+    llms_full_txt: str | None
+    md_copies: tuple[tuple[PurePosixPath, str], ...]
+
+
+def is_llms_eligible(page: Page) -> bool:
+    """Return True if ``page`` should be included in ``llms.txt`` and ``llms-full.txt``."""
+    if page.draft or page.hidden:
+        return False
+    if page.meta.get("llms") is False:
+        return False
+    return page.out_rel != PurePosixPath("404.html")
+
+
+def _collect_eligible_sections(site: Site) -> list[tuple[str, list[Page]]]:
+    """Return ``[(section_title, [pages...])]`` strictly in sidebar nav order."""
+    root_pages: list[Page] = []
+    sections: list[tuple[str, list[Page]]] = []
+    seen_rels: set[PurePosixPath] = set()
+
+    def _collect_subtree(nodes: list[NavNode], out: list[Page]) -> None:
+        for node in nodes:
+            if node.page is not None and node.page.rel not in seen_rels:
+                if is_llms_eligible(node.page):
+                    out.append(node.page)
+                seen_rels.add(node.page.rel)
+            if node.children:
+                _collect_subtree(node.children, out)
+
+    for top in site.nav:
+        if top.is_dir:
+            sec_pages: list[Page] = []
+            if top.page is not None and top.page.rel not in seen_rels:
+                if is_llms_eligible(top.page):
+                    sec_pages.append(top.page)
+                seen_rels.add(top.page.rel)
+            if top.children:
+                _collect_subtree(top.children, sec_pages)
+            if sec_pages:
+                sections.append((top.label, sec_pages))
+        else:
+            if top.page is not None and top.page.rel not in seen_rels:
+                if is_llms_eligible(top.page):
+                    root_pages.append(top.page)
+                seen_rels.add(top.page.rel)
+
+    unlisted: list[Page] = []
+    for page in site.pages:
+        if page.rel not in seen_rels and is_llms_eligible(page):
+            unlisted.append(page)
+            seen_rels.add(page.rel)
+    if unlisted:
+        root_pages.extend(unlisted)
+
+    result: list[tuple[str, list[Page]]] = []
+    if root_pages:
+        result.append(("Docs", root_pages))
+    result.extend(sections)
+    return result
+
+
+def _md_copy_rel(page: Page) -> PurePosixPath:
+    return page.out_rel.with_suffix(".md")
+
+
+def _llms_url(config: Config, rel: PurePosixPath) -> str:
+    quoted = quote_posix_path(rel)
+    if config.site_url:
+        return f"{config.site_url}{quoted}"
+    return quoted
+
+
+def _rewrite_dest_for_llms(
+    raw_dest: str,
+    *,
+    is_image: bool,
+    source_page: Page,
+    index: SiteIndex,
+    config: Config,
+    eligible_out_rels: set[PurePosixPath],
+) -> str:
+    """Rewrite a Markdown link or image destination to its output ``.md`` copy or asset path."""
+    kind = classify(raw_dest)
+    if kind in ("external", "mailto_tel", "anchor", "empty", "scheme_ignored"):
+        return raw_dest
+
+    page_copy_rel = _md_copy_rel(source_page)
+    copy_dir = (
+        "." if page_copy_rel.parent == PurePosixPath(".") else page_copy_rel.parent.as_posix()
+    )
+
+    res = resolve_relative(
+        source_page,
+        raw_dest,
+        docs_dir=index.docs_dir,
+        repo_root=index.repo_root,
+        pages_by_rel=index.pages_by_rel,
+        exists=index.exists,
+        is_dir=index.is_dir,
+        case_lookup=index.case_lookup,
+        link_style=config.link_style,
+        tables=index.clean_tables,
+        include_broken_target=False,
+    )
+    if res.kind == "page" and res.page is not None and not is_image:
+        target_rel = (
+            _md_copy_rel(res.page) if res.page.out_rel in eligible_out_rels else res.page.out_rel
+        )
+        rel_str = posixpath.relpath(target_rel.as_posix(), start=copy_dir)
+        quoted = quote_posix_path(PurePosixPath(rel_str)) if "/" in rel_str else rel_str
+        url = quoted
+        if res.query:
+            url += f"?{res.query}"
+        if res.fragment:
+            url += f"#{quote(unquote(res.fragment), safe='')}"
+        return url
+
+    if res.kind == "doc_asset" and res.target is not None:
+        dest_rel = PurePosixPath(os.path.relpath(res.target, index.docs_dir).replace("\\", "/"))
+        rel_str = posixpath.relpath(dest_rel.as_posix(), start=copy_dir)
+        url = rel_str
+        if res.query:
+            url += f"?{res.query}"
+        if res.fragment:
+            url += f"#{quote(unquote(res.fragment), safe='')}"
+        return url
+
+    return raw_dest
+
+
+def _rewrite_line_links(
+    line: str,
+    *,
+    source_page: Page,
+    index: SiteIndex,
+    config: Config,
+    eligible_out_rels: set[PurePosixPath],
+) -> str:
+    """Single-pass linear scanner rewriting Markdown links and wikilinks outside code spans."""
+    if "[" not in line:
+        return line
+
+    n = len(line)
+    out: list[str] = []
+    i = 0
+    page_copy_rel = _md_copy_rel(source_page)
+    copy_dir = (
+        "." if page_copy_rel.parent == PurePosixPath(".") else page_copy_rel.parent.as_posix()
+    )
+
+    while i < n:
+        ch = line[i]
+        if ch == "\\":
+            out.append(line[i : i + 2])
+            i += 2
+            continue
+
+        # Skip inline code spans untouched
+        if ch == "`":
+            ticks = 0
+            while i + ticks < n and line[i + ticks] == "`":
+                ticks += 1
+            closer = line.find("`" * ticks, i + ticks)
+            if closer != -1:
+                out.append(line[i : closer + ticks])
+                i = closer + ticks
+                continue
+            out.append(line[i : i + ticks])
+            i += ticks
+            continue
+
+        # Wikilink [[...]] or embed ![[...]]
+        if ch == "[" and i + 1 < n and line[i + 1] == "[":
+            is_embed = i > 0 and line[i - 1] == "!"
+            end_wiki = line.find("]]", i + 2)
+            if end_wiki != -1:
+                inner = line[i + 2 : end_wiki]
+                target_raw, _, alias = inner.partition("|")
+                target_path_part, _, frag_part = target_raw.strip().partition("#")
+                if not is_embed:
+                    w_page, _, _ = resolve_wikilink_page(
+                        source_page, target_path_part, index.wikilinks
+                    )
+                    if w_page is not None:
+                        dest_rel = (
+                            _md_copy_rel(w_page)
+                            if w_page.out_rel in eligible_out_rels
+                            else w_page.out_rel
+                        )
+                        rel_href = posixpath.relpath(dest_rel.as_posix(), start=copy_dir)
+                        if frag_part:
+                            rel_href += f"#{quote(frag_part.strip(), safe='')}"
+                        label = alias.strip() if alias.strip() else w_page.title
+                        out.append(f"[{label}]({rel_href})")
+                        i = end_wiki + 2
+                        continue
+                else:
+                    asset_rel, _, _ = resolve_wikilink_embed(
+                        source_page,
+                        target_path_part,
+                        index.docs_non_md_files,
+                        embed_index=index.embed_index,
+                    )
+                    if asset_rel is not None:
+                        rel_href = posixpath.relpath(asset_rel.as_posix(), start=copy_dir)
+                        alt = alias.strip() if alias.strip() else asset_rel.name
+                        out.append(f"[{alt}]({rel_href})")
+                        i = end_wiki + 2
+                        continue
+
+        # Standard [text](dest) or ![alt](dest)
+        if ch == "]" and i + 1 < n and line[i + 1] == "(":
+            is_image = False
+            # Scan backwards slightly inside out for matching '[' preceded by '!'
+            open_br = line.rfind("[", 0, i)
+            if open_br > 0 and line[open_br - 1] == "!":
+                is_image = True
+
+            close_paren = line.find(")", i + 2)
+            if close_paren != -1:
+                raw_inner = line[i + 2 : close_paren]
+                stripped = raw_inner.strip()
+                if stripped.startswith("<") and ">" in stripped:
+                    gt = stripped.find(">")
+                    dest_part = stripped[1:gt]
+                    tail_part = stripped[gt + 1 :]
+                    wrapped = True
+                else:
+                    parts = stripped.split(None, 1)
+                    dest_part = parts[0] if parts else ""
+                    tail_part = f" {parts[1]}" if len(parts) > 1 else ""
+                    wrapped = False
+
+                rewritten_dest = _rewrite_dest_for_llms(
+                    dest_part,
+                    is_image=is_image,
+                    source_page=source_page,
+                    index=index,
+                    config=config,
+                    eligible_out_rels=eligible_out_rels,
+                )
+                formatted_dest = f"<{rewritten_dest}>" if wrapped else rewritten_dest
+                out.append(f"]({formatted_dest}{tail_part})")
+                i = close_paren + 1
+                continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def rewrite_markdown_for_llms(
+    body: str,
+    *,
+    page: Page,
+    index: SiteIndex,
+    config: Config,
+    eligible_out_rels: set[PurePosixPath],
+) -> str:
+    """Rewrite internal links inside stripped Markdown ``body`` to point at ``.md`` copies."""
+    if "[" not in body:
+        return body
+
+    lines = body.splitlines(keepends=True)
+    out: list[str] = []
+    fence_char: str | None = None
+    fence_len = 0
+
+    for raw_line in lines:
+        stripped = raw_line.lstrip(" ")
+        indent = len(raw_line) - len(stripped)
+        if fence_char is None:
+            if indent <= 3 and stripped.startswith(("```", "~~~")):
+                ch = stripped[0]
+                run = 0
+                while run < len(stripped) and stripped[run] == ch:
+                    run += 1
+                if not (ch == "`" and "`" in stripped[run:]):
+                    fence_char = ch
+                    fence_len = run
+                    out.append(raw_line)
+                    continue
+        else:
+            out.append(raw_line)
+            if indent <= 3 and stripped.startswith(fence_char):
+                run = 0
+                while run < len(stripped) and stripped[run] == fence_char:
+                    run += 1
+                if run >= fence_len and stripped[run:].strip() == "":
+                    fence_char = None
+                    fence_len = 0
+            continue
+
+        out.append(
+            _rewrite_line_links(
+                raw_line,
+                source_page=page,
+                index=index,
+                config=config,
+                eligible_out_rels=eligible_out_rels,
+            )
+        )
+
+    return "".join(out)
+
+
+def build_llms_outputs(
+    site: Site,
+    *,
+    raw_bodies: dict[PurePosixPath, str] | None = None,
+) -> LlmsOutputs | None:
+    """Build ``llms.txt``, optional ``llms-full.txt``, and stripped ``<page>.md`` copies."""
+    config = site.config
+    if not config.llms.enabled:
+        return None
+
+    sections = _collect_eligible_sections(site)
+    eligible_pages = [p for _, sec_pages in sections for p in sec_pages]
+    eligible_out_rels = {p.out_rel for p in eligible_pages}
+    index = build_index(site)
+
+    # 1. Build llms.txt
+    summary = " ".join(config.description.split())
+    if not summary:
+        summary = f"Documentation for {config.site_title}."
+
+    txt_lines: list[str] = [f"# {config.site_title}", "", f"> {summary}"]
+    for sec_title, sec_pages in sections:
+        txt_lines.extend(["", f"## {sec_title}", ""])
+        for page in sec_pages:
+            md_rel = _md_copy_rel(page)
+            url = _llms_url(config, md_rel)
+            desc = extract_meta_description(page, "")
+            if desc:
+                txt_lines.append(f"- [{page.title}]({url}): {desc}")
+            else:
+                txt_lines.append(f"- [{page.title}]({url})")
+
+    llms_txt = "\n".join(txt_lines).rstrip() + "\n"
+
+    # 2. Build clean stripped & rewritten <page>.md copies + llms-full.txt sections
+    md_copies: list[tuple[PurePosixPath, str]] = []
+    full_chunks: list[str] = []
+    want_full = config.llms.full != "false"
+
+    for page in eligible_pages:
+        if raw_bodies is not None and page.rel in raw_bodies:
+            body_text = raw_bodies[page.rel]
+        else:
+            raw_text = page.src.read_bytes().decode("utf-8-sig", errors="replace")
+            _, body_text, _, _ = split_front_matter(
+                raw_text, max_bytes=config.max_front_matter_bytes
+            )
+
+        rewritten = rewrite_markdown_for_llms(
+            body_text,
+            page=page,
+            index=index,
+            config=config,
+            eligible_out_rels=eligible_out_rels,
+        )
+        if rewritten and not rewritten.endswith("\n"):
+            rewritten += "\n"
+
+        md_rel = _md_copy_rel(page)
+        md_copies.append((md_rel, rewritten))
+
+        if want_full:
+            url = _llms_url(config, md_rel)
+            chunk_body = rewritten.strip()
+            if chunk_body:
+                full_chunks.append(f"# {page.title}\nSource: {url}\n\n{chunk_body}")
+            else:
+                full_chunks.append(f"# {page.title}\nSource: {url}")
+
+    llms_full_txt: str | None = None
+    if want_full:
+        candidate_full = "\n\n---\n\n".join(full_chunks).rstrip() + "\n" if full_chunks else ""
+        if config.llms.full == "true" or (
+            config.llms.full == "auto"
+            and len(candidate_full.encode("utf-8")) <= config.llms.max_full_bytes
+        ):
+            llms_full_txt = candidate_full
+
+    return LlmsOutputs(
+        llms_txt=llms_txt,
+        llms_full_txt=llms_full_txt,
+        md_copies=tuple(md_copies),
+    )

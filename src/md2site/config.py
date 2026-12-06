@@ -34,6 +34,16 @@ DEFAULT_MAX_HIGHLIGHT_BYTES = 262144
 DEFAULT_MAX_FRONT_MATTER_BYTES = 262144
 DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES = 400000
 DEFAULT_MATH_MAX_LENGTH = 4000
+DEFAULT_LLMS_MAX_FULL_BYTES = 2_000_000
+
+
+@dataclass(frozen=True)
+class LlmsConfig:
+    """Machine-readable ``llms.txt`` and ``llms-full.txt`` generation settings."""
+
+    enabled: bool = True
+    full: str = "auto"
+    max_full_bytes: int = DEFAULT_LLMS_MAX_FULL_BYTES
 
 
 @dataclass(frozen=True)
@@ -135,6 +145,7 @@ class Config:
     toc_marker: bool = True
     toc_depth: tuple[int, ...] = (2, 3)
     math: MathConfig = field(default_factory=MathConfig)
+    llms: LlmsConfig = field(default_factory=LlmsConfig)
     max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
     max_front_matter_bytes: int = DEFAULT_MAX_FRONT_MATTER_BYTES
     max_diagnostics_shown: int = 200
@@ -180,6 +191,11 @@ def default_config_dict() -> dict[str, Any]:
             "enabled": True,
             "max_length": DEFAULT_MATH_MAX_LENGTH,
             "macros": {},
+        },
+        "llms": {
+            "enabled": True,
+            "full": "auto",
+            "max_full_bytes": DEFAULT_LLMS_MAX_FULL_BYTES,
         },
         "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
         "max_front_matter_bytes": DEFAULT_MAX_FRONT_MATTER_BYTES,
@@ -539,6 +555,26 @@ def load_config(
         macros=math_macros,
     )
 
+    llms_dict = merged["llms"]
+    llms_enabled = _require_bool(llms_dict, "enabled", "llms")
+    raw_llms_full = llms_dict["full"]
+    if isinstance(raw_llms_full, bool):
+        llms_full = "true" if raw_llms_full else "false"
+    elif isinstance(raw_llms_full, str) and raw_llms_full in ("auto", "true", "false"):
+        llms_full = raw_llms_full
+    else:
+        raise ConfigError(
+            "Invalid value for 'llms.full': expected 'auto', 'true', 'false', or boolean"
+        )
+    llms_max_full_bytes = _require_int(llms_dict, "max_full_bytes", "llms")
+    if llms_max_full_bytes < 0:
+        raise ConfigError("Invalid value for 'llms.max_full_bytes': must be >= 0")
+    llms_cfg = LlmsConfig(
+        enabled=llms_enabled,
+        full=llms_full,
+        max_full_bytes=llms_max_full_bytes,
+    )
+
     theme_dict = merged["theme"]
     default_mode = _require_str(theme_dict, "default_mode", "theme")
     if default_mode not in THEME_MODES:
@@ -611,6 +647,7 @@ def load_config(
         toc_marker=toc_marker,
         toc_depth=toc_depth,
         math=math_cfg,
+        llms=llms_cfg,
         max_highlight_bytes=max_highlight_bytes,
         max_front_matter_bytes=max_front_matter_bytes,
         max_diagnostics_shown=max_diagnostics_shown,
