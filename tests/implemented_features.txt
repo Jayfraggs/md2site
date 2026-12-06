@@ -5,3 +5,4 @@ clean_links
 bare_urls
 inline_extras
 emoji
+deflist

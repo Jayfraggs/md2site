@@ -11,6 +11,7 @@ from typing import Any
 from markdown_it import MarkdownIt
 from markdown_it.rules_core import StateCore
 from markdown_it.token import Token
+from mdit_py_plugins.deflist import deflist_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.front_matter import front_matter_plugin
 from mdit_py_plugins.subscript import sub_plugin
@@ -312,6 +313,7 @@ def make_engine(config: Config) -> MarkdownIt:
     ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
     md.use(footnote_plugin)
+    md.use(deflist_plugin)
     md.core.ruler.after("inline", "github-tasklists", _fast_tasklists_core_rule)
     _wrap_fast_helpers(md)
     if config.wikilinks:

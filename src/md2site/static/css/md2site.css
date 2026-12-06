@@ -438,6 +438,19 @@ body.drawer-open {
   bottom: -0.25em;
 }
 
+.doc-article dl {
+  margin: 0 0 1em;
+}
+
+.doc-article dt {
+  font-weight: 700;
+  margin-top: 0.75rem;
+}
+
+.doc-article dd {
+  margin: 0.25rem 0 0.5rem 1.5rem;
+}
+
 .doc-article .anchor {
   margin-left: 0.35rem;
   opacity: 0;

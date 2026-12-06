@@ -220,3 +220,20 @@ def test_emoji_shortcodes_and_toggle(tmp_path: Path) -> None:
     cfg_file = tmp_path / "emoji.json"
     cfg_file.write_text('{"emoji": false}', encoding="utf-8")
     assert load_config(tmp_path, config_file=cfg_file).emoji is False
+
+
+def test_deflist_rendering(tmp_path: Path) -> None:
+    md = (
+        "Term One\r\n"
+        ":   Definition with ==mark== and :rocket:.\r\n"
+        ":   Second definition.\r\n\r\n"
+        "Term Two\r\n"
+        ":   Another definition.\r\n"
+    )
+    out = _render_resolved(tmp_path, md)
+    assert "<dl>" in out
+    assert "<dt>Term One</dt>" in out
+    assert "<dt>Term Two</dt>" in out
+    assert out.count("<dd>") == 3
+    assert "<mark>mark</mark>" in out
+    assert "🚀" in out
