@@ -100,6 +100,7 @@ class Config:
     wikilinks: bool = True
     allow_html: bool = True
     mermaid: bool = True
+    linkify: bool = True
     max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
     max_front_matter_bytes: int = DEFAULT_MAX_FRONT_MATTER_BYTES
     max_diagnostics_shown: int = 200
@@ -130,6 +131,7 @@ def default_config_dict() -> dict[str, Any]:
         "wikilinks": True,
         "allow_html": True,
         "mermaid": True,
+        "linkify": True,
         "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
         "max_front_matter_bytes": DEFAULT_MAX_FRONT_MATTER_BYTES,
         "max_diagnostics_shown": 200,
@@ -405,6 +407,7 @@ def load_config(
     wikilinks = _require_bool(merged, "wikilinks")
     allow_html = _require_bool(merged, "allow_html")
     mermaid = _require_bool(merged, "mermaid")
+    linkify = _require_bool(merged, "linkify")
     max_highlight_bytes = _require_int(merged, "max_highlight_bytes")
     if max_highlight_bytes < 0:
         raise ConfigError("Invalid value for 'max_highlight_bytes': must be >= 0")
@@ -495,6 +498,7 @@ def load_config(
         wikilinks=wikilinks,
         allow_html=allow_html,
         mermaid=mermaid,
+        linkify=linkify,
         max_highlight_bytes=max_highlight_bytes,
         max_front_matter_bytes=max_front_matter_bytes,
         max_diagnostics_shown=max_diagnostics_shown,

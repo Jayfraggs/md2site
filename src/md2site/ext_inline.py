@@ -1,0 +1,251 @@
+"""Inline Markdown extension rules (bare-URL linkify, mark, emoji, custom IDs, TOC, fence meta)."""
+
+from __future__ import annotations
+
+from markdown_it.rules_core import StateCore
+from markdown_it.token import Token
+
+_MAX_LINKIFY_CANDIDATE_LEN = 2000
+_MAX_EMAIL_LOCAL_LEN = 256
+_LINKIFY_PRECEDING = frozenset("(*_~>")
+_URL_TRAILING_PUNCT = frozenset("?!.,:*_~'\"")
+_EMAIL_LOCAL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-")
+_EMAIL_DOMAIN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+
+
+def _is_valid_host(host: str, *, require_two_dots: bool = False) -> bool:
+    """Validate an ASCII/Unicode domain host without regex backtracking."""
+    if not host:
+        return False
+    # Strip optional :port suffix if numeric
+    if ":" in host and not host.startswith("["):
+        host_only, _, port = host.rpartition(":")
+        if port and port.isdigit():
+            host = host_only
+        elif not port:
+            return False
+
+    dot_count = host.count(".")
+    if dot_count < (2 if require_two_dots else 1):
+        return False
+    if host.startswith(".") or host.endswith("."):
+        return False
+    parts = host.split(".")
+    if any(not part or part.startswith("-") or part.endswith("-") for part in parts):
+        return False
+    if any("_" in part for part in parts[-2:]):
+        return False
+    return any(ch.isalpha() for ch in parts[-1]) or parts[-1].isdigit()
+
+
+def _extract_url_host(cand: str, prefix_len: int) -> str:
+    """Extract the authority/host portion from a URL candidate starting at ``prefix_len``."""
+    rest = cand[prefix_len:]
+    end = len(rest)
+    for sep in ("/", "?", "#"):
+        idx = rest.find(sep)
+        if idx != -1 and idx < end:
+            end = idx
+    host = rest[:end]
+    if "@" in host:
+        host = host.rpartition("@")[2]
+    return host
+
+
+def _trim_trailing_url(cand: str, min_len: int) -> str:
+    """Apply GFM trailing punctuation, balanced-parens, and trailing-entity rules."""
+    end = len(cand)
+    while end > min_len:
+        ch = cand[end - 1]
+        if ch in _URL_TRAILING_PUNCT:
+            end -= 1
+            continue
+        if ch == ")":
+            sub = cand[:end]
+            if sub.count(")") > sub.count("("):
+                end -= 1
+                continue
+        if ch == ";":
+            amp = cand.rfind("&", max(min_len, end - 34), end - 1)
+            if amp != -1 and amp + 1 < end - 1:
+                body = cand[amp + 1 : end - 1]
+                if all(c.isalnum() or c == "#" for c in body):
+                    end = amp
+                    continue
+        break
+    return cand[:end]
+
+
+def _find_next_trigger(text: str, pos: int) -> tuple[int, str]:
+    """Find earliest bare URL or email trigger in ``text`` at/after ``pos``."""
+    best_idx = -1
+    best_kind = ""
+    for marker, kind in (
+        ("https://", "https"),
+        ("http://", "http"),
+        ("www.", "www"),
+        ("@", "at"),
+    ):
+        idx = text.find(marker, pos)
+        if idx != -1 and (best_idx == -1 or idx < best_idx):
+            best_idx = idx
+            best_kind = kind
+    return best_idx, best_kind
+
+
+def _linkify_text_to_tokens(text: str, level: int) -> list[Token] | None:
+    """Split ``text`` into text and link_open/text/link_close tokens, or None if unchanged."""
+    if "://" not in text and "www." not in text and "@" not in text:
+        return None
+
+    n = len(text)
+    pos = 0
+    last_emit = 0
+    out: list[Token] = []
+
+    def _emit_plain(chunk: str) -> None:
+        if chunk:
+            tok = Token("text", "", 0)
+            tok.content = chunk
+            tok.level = level
+            out.append(tok)
+
+    def _emit_link(href: str, label: str) -> None:
+        t_open = Token("link_open", "a", 1, markup="linkify")
+        t_open.attrSet("href", href)
+        t_open.level = level
+        t_txt = Token("text", "", 0)
+        t_txt.content = label
+        t_txt.level = level + 1
+        t_close = Token("link_close", "a", -1, markup="linkify")
+        t_close.level = level
+        out.extend((t_open, t_txt, t_close))
+
+    while pos < n:
+        idx, kind = _find_next_trigger(text, pos)
+        if idx == -1:
+            break
+
+        if kind in ("https", "http", "www"):
+            if idx > last_emit:
+                prev = text[idx - 1]
+                if not (prev.isspace() or prev in _LINKIFY_PRECEDING):
+                    pos = idx + 1
+                    continue
+
+            end = idx
+            while end < n and not text[end].isspace() and text[end] != "<":
+                end += 1
+            if end - idx > _MAX_LINKIFY_CANDIDATE_LEN:
+                pos = end
+                continue
+
+            prefix_len = 8 if kind == "https" else (7 if kind == "http" else 4)
+            trimmed = _trim_trailing_url(text[idx:end], prefix_len)
+            if len(trimmed) <= prefix_len:
+                pos = end
+                continue
+
+            host = _extract_url_host(trimmed, 0 if kind == "www" else prefix_len)
+            if not _is_valid_host(host, require_two_dots=(kind == "www")):
+                pos = idx + prefix_len
+                continue
+
+            _emit_plain(text[last_emit:idx])
+            href = f"https://{trimmed}" if kind == "www" else trimmed
+            _emit_link(href, trimmed)
+            last_emit = idx + len(trimmed)
+            pos = last_emit
+            continue
+
+        # kind == "at": email candidate
+        local_start = idx
+        floor = max(last_emit, idx - _MAX_EMAIL_LOCAL_LEN)
+        while local_start > floor and text[local_start - 1] in _EMAIL_LOCAL_CHARS:
+            local_start -= 1
+
+        local = text[local_start:idx]
+        if (
+            not local
+            or (local_start == last_emit and idx - local_start >= _MAX_EMAIL_LOCAL_LEN)
+            or local.startswith(".")
+            or local.endswith(".")
+        ):
+            pos = idx + 1
+            continue
+
+        if local_start > 0:
+            prev = text[local_start - 1]
+            if not (prev.isspace() or prev in _LINKIFY_PRECEDING):
+                pos = idx + 1
+                continue
+
+        dom_end = idx + 1
+        limit = min(n, local_start + _MAX_LINKIFY_CANDIDATE_LEN + 1)
+        while dom_end < limit and text[dom_end] in _EMAIL_DOMAIN_CHARS:
+            dom_end += 1
+
+        if dom_end - local_start > _MAX_LINKIFY_CANDIDATE_LEN:
+            pos = dom_end
+            continue
+
+        # Strip trailing domain punctuation like '.' or '-' or '_'
+        while dom_end > idx + 1 and text[dom_end - 1] in ".-_":
+            dom_end -= 1
+
+        domain = text[idx + 1 : dom_end]
+        if not domain or not _is_valid_host(domain, require_two_dots=False):
+            pos = idx + 1
+            continue
+
+        # Must terminate cleanly (end, whitespace, <, or delimiter punctuation)
+        if dom_end < n:
+            nxt = text[dom_end]
+            if not (nxt.isspace() or nxt == "<" or nxt in _URL_TRAILING_PUNCT or nxt in ")>]"):
+                pos = idx + 1
+                continue
+
+        email = text[local_start:dom_end]
+        _emit_plain(text[last_emit:local_start])
+        _emit_link(f"mailto:{email}", email)
+        last_emit = dom_end
+        pos = dom_end
+
+    if not out:
+        return None
+
+    _emit_plain(text[last_emit:])
+    return out
+
+
+def linkify_core_rule(state: StateCore) -> None:
+    """Core rule converting bare URLs and emails in text tokens into links."""
+    for token in state.tokens:
+        if token.type != "inline" or not token.children:
+            continue
+
+        changed = False
+        new_children: list[Token] = []
+        link_depth = 0
+        for child in token.children:
+            if child.type == "link_open":
+                link_depth += 1
+                new_children.append(child)
+            elif child.type == "link_close":
+                link_depth = max(0, link_depth - 1)
+                new_children.append(child)
+            elif child.type == "text" and link_depth == 0:
+                replacement = _linkify_text_to_tokens(child.content, child.level)
+                if replacement is not None:
+                    new_children.extend(replacement)
+                    changed = True
+                else:
+                    new_children.append(child)
+            else:
+                new_children.append(child)
+
+        if changed:
+            token.children = new_children
+
+
+__all__ = ["linkify_core_rule"]

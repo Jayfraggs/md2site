@@ -1,0 +1,86 @@
+"""Unit tests for Prompt 23 inline Markdown extensions."""
+
+from __future__ import annotations
+
+from pathlib import Path, PurePosixPath
+
+from md2site.config import Config, load_config
+from md2site.links import resolve_site
+from md2site.markdown import make_engine, parse, render
+from md2site.model import Page, Site
+
+
+def _render_resolved(tmp_path: Path, body: str, *, linkify: bool = True) -> str:
+    docs = tmp_path / "docs"
+    docs.mkdir(parents=True, exist_ok=True)
+    src = docs / "page.md"
+    src.write_text(body, encoding="utf-8")
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path, linkify=linkify)
+    engine = make_engine(cfg)
+    page = Page(
+        src=src,
+        rel=PurePosixPath("page.md"),
+        out_rel=PurePosixPath("page.html"),
+        title="Page",
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=(),
+        tags=(),
+        meta={},
+    )
+    parse(page, body, engine)
+    site = Site(
+        config=cfg, pages=[page], nav=[], by_rel={page.rel: page}, assets=[], diagnostics=[]
+    )
+    resolve_site(site)
+    return render(page, engine)
+
+
+def test_bare_urls_and_emails_and_gfm_boundaries(tmp_path: Path) -> None:
+    md = (
+        "# Autolinks\r\n\r\n"
+        "HTTP: http://example.com/a?x=1&y=2, HTTPS: https://example.com/in-parens) "
+        "and (https://en.wikipedia.org/wiki/Foo_(bar)).\r\n\r\n"
+        "Trailing: https://example.com/dot?!.,:*_~'\" and *https://example.com/emph*.\r\n\r\n"
+        "WWW: www.example.org/page and not-boundary xwww.example.org/skip.\r\n\r\n"
+        "Email: (someone+tag@sub.example.com). Bad boundary x/foo@bar.com and a@nodot.\r\n\r\n"
+        "Protected: `https://code.example.com` and [text www.example.org](https://a.example) "
+        "and <https://auto.example.com> and ![alt https://img.example.com](pic.png).\r\n\r\n"
+        "```python\nurl = 'https://fence.example.com'\n```\r\n"
+    )
+    out = _render_resolved(tmp_path, md)
+    assert '<a href="http://example.com/a?x=1&amp;y=2" class="external" rel="noopener">' in out
+    assert '<a href="https://example.com/in-parens" class="external" rel="noopener">' in out
+    assert (
+        '<a href="https://en.wikipedia.org/wiki/Foo_(bar)" class="external" rel="noopener">' in out
+    )
+    assert '<a href="https://example.com/dot" class="external" rel="noopener">' in out
+    assert '<a href="https://example.com/emph" class="external" rel="noopener">' in out
+    assert (
+        '<a href="https://www.example.org/page" class="external" rel="noopener">'
+        "www.example.org/page</a>" in out
+    )
+    assert "xwww.example.org" in out
+    assert 'href="https://xwww.example.org' not in out
+    assert '<a href="mailto:someone+tag@sub.example.com">someone+tag@sub.example.com</a>' in out
+    assert "mailto:foo@bar.com" not in out
+    assert "mailto:a@nodot" not in out
+    assert "<code>https://code.example.com</code>" in out
+    assert 'href="https://fence.example.com"' not in out
+
+
+def test_bare_url_candidate_cap_and_config_toggle(tmp_path: Path) -> None:
+    huge_url = "https://example.com/" + ("a" * 2500)
+    out = _render_resolved(tmp_path, f"Over cap {huge_url} and short https://ok.example/path")
+    assert f'href="{huge_url}"' not in out
+    assert huge_url in out
+    assert '<a href="https://ok.example/path" class="external" rel="noopener">' in out
+
+    disabled = _render_resolved(tmp_path, "https://ok.example/path www.example.org", linkify=False)
+    assert "<a " not in disabled
+
+    cfg_file = tmp_path / "md2site.config.json"
+    cfg_file.write_text('{"linkify": false}', encoding="utf-8")
+    loaded = load_config(tmp_path, config_file=cfg_file)
+    assert loaded.linkify is False

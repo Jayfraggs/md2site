@@ -196,6 +196,10 @@ def test_registered_regex_is_linearish(key: str) -> None:
         ("wikilink_nested", lambda n: "[[a|" * max(1, n // 4)),
         ("embed_unclosed", lambda n: "![[x" * max(1, n // 4)),
         ("alert_stream", lambda n: "> [!NOTE] hi\n" * max(1, n // 14)),
+        ("linkify_http", lambda n: "https://" + ("a" * n)),
+        ("linkify_http_repeat", lambda n: "http://x " * max(1, n // 9)),
+        ("linkify_www_repeat", lambda n: "www." * max(1, n // 4)),
+        ("linkify_at_repeat", lambda n: "@" * n),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:

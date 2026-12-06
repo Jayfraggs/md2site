@@ -21,6 +21,7 @@ from pygments.styles import get_all_styles, get_style_by_name
 from pygments.util import ClassNotFound
 
 from md2site.config import Config, ConfigError
+from md2site.ext_inline import linkify_core_rule
 from md2site.frontmatter import split_front_matter
 from md2site.model import Heading, Page
 from md2site.slug import Slugger
@@ -313,6 +314,8 @@ def make_engine(config: Config) -> MarkdownIt:
     _wrap_fast_helpers(md)
     if config.wikilinks:
         md.use(wikilinks_plugin)
+    if config.linkify:
+        md.core.ruler.after("inline", "md2site_linkify", linkify_core_rule)
 
     md.core.ruler.push("md2site_alerts", _alerts_core_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
