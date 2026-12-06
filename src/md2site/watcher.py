@@ -347,19 +347,16 @@ class _WatchdogHandler(FileSystemEventHandler):
             self._maybe_push(event.src_path)
 
     def on_created(self, event: FileSystemEvent) -> None:
-        if not event.is_directory:
-            self._maybe_push(event.src_path)
+        self._maybe_push(event.src_path)
 
     def on_deleted(self, event: FileSystemEvent) -> None:
-        if not event.is_directory:
-            self._maybe_push(event.src_path)
+        self._maybe_push(event.src_path)
 
     def on_moved(self, event: FileSystemEvent) -> None:
-        if not event.is_directory:
-            self._maybe_push(event.src_path)
-            dest = getattr(event, "dest_path", None)
-            if dest:
-                self._maybe_push(dest)
+        self._maybe_push(event.src_path)
+        dest = getattr(event, "dest_path", None)
+        if dest:
+            self._maybe_push(dest)
 
 
 def watch_and_serve(
