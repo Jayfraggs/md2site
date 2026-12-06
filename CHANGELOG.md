@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Added
 
 - Clean, extensionless, `.html`/`.htm`, dotted-name (e.g. `/api/v1.2`), and trailing-slash directory link resolution controlled by `"link_style": "auto"` (default) vs `"strict"` (v0.2 behavior) in `md2site.config.json`.
@@ -16,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opt-in subprocess stress & adversarial test suite (`tests/stress/`, `pip install -e ".[dev,stress]"`) covering data-driven TOML budgets (`budgets.toml`), scaling benchmarks (250–8,000 pages + log-log slope checks), hostile Markdown catalog, AST-audited ReDoS linearity checks, SIGKILL/concurrency/mutation chaos tests, filesystem edge cases, baseline regression guard, and `docs/stress-testing.md`.
 - Property-based Hypothesis fuzz suite (`tests/stress/test_fuzz_properties.py`, 10 parser/linker/search/determinism invariants across `ci` and `nightly` profiles) plus `tests/stress/regressions/`.
 - Hostile HTTP dev-server & live-reload SSE stress suite (`tests/stress/test_server_stress.py`) and 500-page `watch` storm stress suite (`tests/stress/test_watch_stress.py`).
-- Pinned real-world OSS documentation regression ratchet (`tests/stress/corpora.toml`, `tests/stress/test_realworld.py`) with site crawler and rendered-article syntax-leak oracle.
+- Pinned real-world OSS documentation regression ratchet (`tests/stress/corpora.toml`, `tests/stress/test_realworld.py`) with site crawler and rendered-article syntax-leak oracle (`vuejs/docs` reduced from `754` total warnings / `577` `MD2S001` to `7` warnings / `0` `MD2S001`; `mkdocs-material` builds with `0` errors and `0` syntax leaks).
 - Optional Playwright `file://` headless browser smoke suite (`pip install -e ".[browser]"`, `tests/stress/test_browser_smoke.py`), Markdown summary renderer (`tests/stress/report.py`), and `.github/workflows/stress.yml`.
 - Windowed sidebar navigation (`nav_mode`: `"auto"`/`"full"`/`"windowed"`, `nav_window_threshold`, `nav_sibling_limit`) generating bounded sibling trees, synthetic directory `index.html` fallback pages, and lazy `assets/nav-tree.js` + `assets/nav-data.js` hydration over `file://`.
 - Sharded search index emission above `search.shard_threshold_bytes` (`400000` default) splitting metadata (`assets/search-index-meta.js`) from ~200 KB body shards (`assets/search-body-N.js`) loaded asynchronously on modal open.
@@ -33,18 +35,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Internal page link graph builder (`graph.py`) and `md2site graph [PATH] [--orphans] [--dead-ends] [--top N] [--json] [--dot]` reporting nodes, edges, non-home orphans, dead ends, and top-linked pages.
 - Reader polish & metadata features (`docs/reading-features.md`): bounded article **Backlinks** panel (`backlinks: true`, 20 inline + `<details>`), `edit_url` / `remote_repo_url`-derived Edit links (with `edit: false` opt-out), single-pass streaming `git_dates` (`git log`, feeding article `<time>` and `sitemap.xml` `<lastmod>`), static `tags/index.html` + `tags/<slug>.html` generation with `MD2S008` slug-collision warnings and footer `.tag-chip` links, native `<dialog>` image lightbox (`lightbox: true`, `.no-lightbox` opt-out), `/` search shortcut + tag chips in results, and heading `#` copy-URL announcements.
 
-
 ### Fixed
 
 - Detect Unicode NFC/NFD filename normalization collisions (e.g., `café.md` vs `cafe\u0301.md`) in `assign_out_rels()` and emit `MD2S008` instead of risking silent overwrites on macOS/APFS.
 - Forward directory `created`, `deleted`, and `moved` filesystem events in `_WatchdogHandler` (`src/md2site/watcher.py`) so folder renames and removals trigger watcher rebuilds cleanly.
 - Cache `SiteIndex`, `RenderSession`, and `page_by_src` inside `WatchSession` and resolve probe tokens cleanly so single-page incremental rebuilds at 1,000 pages complete in <= 150 ms.
 - Adjusted light-mode callout (`#15803d` tip, `#b45309` warning, `#b91c1c` caution/`--broken-color`) and dark-mode `.skip-link` foreground tokens in `md2site.css` so all default palette pairs clear WCAG 2.1 AA (`>= 4.5:1`), verified in `tests/test_theme_contrast.py`.
+- Reject query strings, fragments, and embedded `user:pass@` credentials in `site_url` validation (`src/md2site/config.py`), and refuse `md2site fix --write` cleanly with exit `2` on read-only target files (`src/md2site/patches.py`).
 
 ### Performance
 
 - Precomputed O(1) string-keyed lookup tables (`CleanLinkTables`) built once per site index (`by_out_path`, `by_clean_file`, `dir_index_map`, and scan file/directory sets), eliminating per-link `pathlib.Path.relative_to()` and filesystem probes for intra-docs links.
-- Eliminated O(N^2) bottlenecks across 8,000-page scaling and adversarial stress cases: trigram suggestion shortlister (`links10k_tree3k`), memoized wikilink/embed resolution (`wikilink_ambig`), O(N) level-indexed tasklists and unclosed bracket/wikilink memoization (`tasklist10k`, `brackets200k`, `wikiopen50k`, `embedopen30k`), single-read/scan page body reuse & bounded front matter (`fm_unclosed5mb`), `@dataclass(slots=True)` + streaming `--json` diagnostics (`diag_flood_100k`), fast atomic `write_if_changed`, and lazy CLI subcommand imports.
+- Eliminated O(N^2) bottlenecks across 8,000-page scaling and adversarial stress cases (`4,000` pages dropped from `~67 s` / `~465 KB` HTML per page to `7.89 s` / `19.2 KB` per page; `8,000` pages builds in `15.81 s` with `137.1 MB` peak RSS): trigram suggestion shortlister (`links10k_tree3k`), memoized wikilink/embed resolution (`wikilink_ambig`), O(N) level-indexed tasklists and unclosed bracket/wikilink memoization (`tasklist10k`, `brackets200k`, `wikiopen50k`, `embedopen30k`), single-read/scan page body reuse & bounded front matter (`fm_unclosed5mb`), `@dataclass(slots=True)` + streaming `--json` diagnostics (`diag_flood_100k`), string-cached URL prefix resolution (`paths.py`), shared Jinja `RenderSession` template context, and lazy CLI subcommand imports.
+
+### Migration Notes
+
+- Default `link_style` changed from strict `.md`-only matching to `"auto"` (extensionless, clean directory, and `.html`/`.htm` links resolve automatically). Set `"link_style": "strict"` in `md2site.config.json` to preserve v0.2 behavior.
+- Ambiguous extensionless links where both `foo.md` and `foo/index.md` exist now emit warning `MD2S012` (resolving to `foo.md`).
+- Sites above `150` pages automatically switch to windowed navigation (`nav_mode: "auto"`), keeping per-page HTML size bounded and writing lazy sidebar data to `assets/nav-data.js`. Set `"nav_mode": "full"` to render the complete sidebar tree inline.
+- Search indexes exceeding `400,000` bytes automatically shard into `assets/search-index-meta.js` + `assets/search-body-N.js`; custom static file scripts no longer need changes because `assets/search.js` handles both modes transparently.
+- Inline/block authoring syntax (`$...$` TeX math, `!!!` admonitions, `:::` containers, `===` tabs, `==mark==`, `~sub~`, `^sup^`, `:emoji:` shortcodes, bare autolinks, `llms.txt`, `tags/`, `backlinks`, `lightbox`, `.nojekyll`) is enabled by default. Any group can be disabled in `md2site.config.json` (`docs/configuration.md`). `git_dates` defaults to `false` to avoid shelling out to `git` during fast local builds unless explicitly enabled.
+
+### Known Limitations
+
+- Single-directory flat sites with `10,000+` sibling pages remain ~437 KB on the root `index.html` under windowed nav (tracked in `docs/TODO.md` as a P2 follow-up).
+- Upstream generated plugin config anchors (such as PyMdown `plugins/*.md#config.*`) and nested YAML front-matter lists/comments in third-party corpora still emit `MD2S005` / `MD2S009` warnings.
+- Headless Playwright browser smoke tests (`tests/stress/test_browser_smoke.py`) require optional `[browser]` Playwright + Chromium installation and were not run in CI containers without browser binaries.
+
 
 ## [0.2.0] - 2026-12-05
 
