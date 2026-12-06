@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import heapq
 import os
 import posixpath
 import re
+from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import quote, unquote
@@ -907,6 +909,132 @@ def _format_relative_fs_url(
     return url
 
 
+def _fast_relpath(target: str, source_dir: str) -> str:
+    """Fast POSIX relative path without posixpath.abspath calls."""
+    if source_dir == ".":
+        return target
+    t_parts = target.split("/")
+    s_parts = source_dir.split("/")
+    common = 0
+    limit = min(len(t_parts) - 1, len(s_parts))
+    while common < limit and t_parts[common] == s_parts[common]:
+        common += 1
+    ups = len(s_parts) - common
+    tail = "/".join(t_parts[common:])
+    if ups == 0:
+        return tail
+    return ("../" * ups) + tail
+
+
+class TrigramSuggestionIndex:
+    """Bounded trigram + basename/dir shortlister for fast O(1)-amortized suggestions."""
+
+    def __init__(self, items: Sequence[str]) -> None:
+        self.items: tuple[str, ...] = tuple(sorted(set(items)))
+        self._trigrams: dict[str, list[int]] = defaultdict(list)
+        self._by_basename: dict[str, list[int]] = defaultdict(list)
+        self._by_stem: dict[str, list[int]] = defaultdict(list)
+        self._by_dir: dict[str, list[int]] = defaultdict(list)
+        self._lengths: tuple[int, ...] = tuple(len(s) for s in self.items)
+
+        for idx, item in enumerate(self.items):
+            parent_str, _, base = item.rpartition("/")
+            dir_key = parent_str if parent_str else "."
+            stem = base.rsplit(".", 1)[0] if "." in base else base
+            self._by_basename[base.lower()].append(idx)
+            self._by_stem[stem.lower()].append(idx)
+            self._by_dir[dir_key].append(idx)
+            padded = f"  {item.lower()}  "
+            seen_tri: set[str] = set()
+            for j in range(len(padded) - 2):
+                tri = padded[j : j + 3]
+                if tri not in seen_tri:
+                    seen_tri.add(tri)
+                    self._trigrams[tri].append(idx)
+
+    def shortlist(self, query: str, *, source_dir: str = ".", limit: int = 20) -> list[str]:
+        n_items = len(self.items)
+        if n_items <= limit or not query:
+            return list(self.items)
+
+        q_clean = query.strip().replace("\\", "/")
+        q_no_dot = q_clean[2:] if q_clean.startswith("./") else q_clean.lstrip("/")
+        if source_dir != "." and not q_clean.startswith("/"):
+            q_joined = posixpath.normpath(posixpath.join(source_dir, q_no_dot))
+        else:
+            q_joined = q_no_dot
+
+        scores: dict[int, int] = {}
+        _, _, q_base = q_no_dot.rpartition("/")
+        q_stem = q_base.rsplit(".", 1)[0] if "." in q_base else q_base
+        if q_base:
+            for idx in self._by_basename.get(q_base.lower(), ()):
+                scores[idx] = scores.get(idx, 0) + 40
+        if q_stem:
+            for idx in self._by_stem.get(q_stem.lower(), ()):
+                scores[idx] = scores.get(idx, 0) + 30
+        dir_bucket = self._by_dir.get(source_dir, ())
+        if 0 < len(dir_bucket) <= 50:
+            for idx in dir_bucket:
+                scores[idx] = scores.get(idx, 0) + 2
+        target_dir, _, _ = q_joined.rpartition("/")
+        target_dir = target_dir if target_dir else "."
+        if target_dir != source_dir:
+            t_bucket = self._by_dir.get(target_dir, ())
+            if 0 < len(t_bucket) <= 50:
+                for idx in t_bucket:
+                    scores[idx] = scores.get(idx, 0) + 4
+
+        q_tris: set[str] = set()
+        for variant in (q_no_dot, q_joined, q_base):
+            if not variant:
+                continue
+            padded = f"  {variant.lower()}  "
+            for j in range(len(padded) - 2):
+                q_tris.add(padded[j : j + 3])
+
+        max_postings = max(120, n_items // 6)
+        postings: list[tuple[int, list[int]]] = []
+        trigrams = self._trigrams
+        for tri in q_tris:
+            bucket = trigrams.get(tri)
+            if bucket and len(bucket) <= max_postings:
+                postings.append((len(bucket), bucket))
+        if not postings:
+            for tri in q_tris:
+                bucket = trigrams.get(tri)
+                if bucket:
+                    postings.append((len(bucket), bucket))
+
+        postings.sort(key=lambda pair: pair[0])
+        scores_get = scores.get
+        for _plen, bucket in postings[:14]:
+            for idx in bucket:
+                scores[idx] = scores_get(idx, 0) + 3
+
+        if not scores:
+            return list(self.items[:limit])
+
+        target_len = len(q_joined)
+        lengths = self._lengths
+        if n_items < (1 << 20):
+            top_packed = heapq.nlargest(
+                limit,
+                (
+                    ((sc << 34) - (abs(lengths[idx] - target_len) << 20) - idx)
+                    for idx, sc in scores.items()
+                ),
+            )
+            items = self.items
+            return [items[(-val) & 0xFFFFF] for val in top_packed]
+        top = heapq.nlargest(
+            limit,
+            scores.items(),
+            key=lambda kv: (kv[1], -abs(lengths[kv[0]] - target_len), -kv[0]),
+        )
+        return [self.items[idx] for idx, _ in top]
+
+
 @dataclass
 class SiteIndex:
     """Precomputed index of pages, heading IDs, wikilink tables, and cached dir scans."""
@@ -920,6 +1048,159 @@ class SiteIndex:
     docs_non_md_files: list[PurePosixPath]
     dir_cache: dict[Path, dict[str, tuple[str, bool]]]
     clean_tables: CleanLinkTables
+    _page_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
+    _asset_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
+    _wiki_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
+    _heading_ids_sorted: dict[PurePosixPath, list[str]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    _page_sug_cache: dict[tuple[str, str], str | None] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    _asset_sug_cache: dict[tuple[str, str, str], str | None] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    _wiki_sug_cache: dict[str, str | None] = field(default_factory=dict, init=False, repr=False)
+    _embed_sug_cache: dict[str, str | None] = field(default_factory=dict, init=False, repr=False)
+    _heading_sug_cache: dict[tuple[PurePosixPath, str], str | None] = field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    def _get_page_trigram(self) -> TrigramSuggestionIndex:
+        if self._page_tri is None:
+            self._page_tri = TrigramSuggestionIndex([p.as_posix() for p in self.pages_by_rel])
+        return self._page_tri
+
+    def _get_asset_trigram(self) -> TrigramSuggestionIndex:
+        if self._asset_tri is None:
+            self._asset_tri = TrigramSuggestionIndex([p.as_posix() for p in self.docs_non_md_files])
+        return self._asset_tri
+
+    def _get_wiki_trigram(self) -> TrigramSuggestionIndex:
+        if self._wiki_tri is None:
+            cands: set[str] = set()
+            for page in self.pages_by_rel.values():
+                cands.add(page.rel.stem)
+                cands.add(page.rel.with_suffix("").as_posix())
+                if page.title:
+                    cands.add(page.title)
+                cands.update(a for a in page.aliases if a)
+            self._wiki_tri = TrigramSuggestionIndex(sorted(cands))
+        return self._wiki_tri
+
+    def suggest_page(self, source_page: Page, query: str) -> str | None:
+        if not query:
+            return None
+        source_dir = (
+            "."
+            if source_page.rel.parent == PurePosixPath(".")
+            else source_page.rel.parent.as_posix()
+        )
+        key = (source_dir, query)
+        if key in self._page_sug_cache:
+            return self._page_sug_cache[key]
+
+        tri = self._get_page_trigram()
+        limit = 16 if len(tri.items) > 100 else 20
+        shortlisted = tri.shortlist(query, source_dir=source_dir, limit=limit)
+        expanded: list[str] = []
+        seen: set[str] = set()
+        prefer_dot = query.startswith("./")
+        for p_str in shortlisted:
+            if len(tri.items) <= 20 and p_str not in seen:
+                seen.add(p_str)
+                expanded.append(p_str)
+            rel_str = _fast_relpath(p_str, source_dir)
+            cand = f"./{rel_str}" if "/" not in rel_str and prefer_dot else rel_str
+            if cand not in seen:
+                seen.add(cand)
+                expanded.append(cand)
+            if len(tri.items) <= 20 and "/" not in rel_str and not prefer_dot:
+                dot_rel = f"./{rel_str}"
+                if dot_rel not in seen:
+                    seen.add(dot_rel)
+                    expanded.append(dot_rel)
+        res = suggest_match(query, expanded)
+        self._page_sug_cache[key] = res
+        return res
+
+    def suggest_asset(self, source_page: Page, target_abs: Path | None, query: str) -> str | None:
+        if not query:
+            return None
+        source_dir = (
+            "."
+            if source_page.rel.parent == PurePosixPath(".")
+            else source_page.rel.parent.as_posix()
+        )
+        parent_str = str(_norm_path(target_abs).parent) if target_abs is not None else ""
+        key = (source_dir, parent_str, query)
+        if key in self._asset_sug_cache:
+            return self._asset_sug_cache[key]
+
+        tri = self._get_asset_trigram()
+        shortlisted = tri.shortlist(query, source_dir=source_dir, limit=8)
+        expanded: set[str] = set()
+        for f_str in shortlisted:
+            expanded.add(f_str)
+            rel_str = _fast_relpath(f_str, source_dir)
+            expanded.add(rel_str)
+            if "/" not in rel_str:
+                expanded.add(f"./{rel_str}")
+        if target_abs is not None:
+            parent = _norm_path(target_abs).parent
+            entries = self.list_dir(parent)
+            page_fs_dir = (
+                self.docs_dir
+                if source_page.rel.parent == PurePosixPath(".")
+                else self.docs_dir / source_page.rel.parent
+            )
+            for actual_name, entry_is_dir in entries.values():
+                if entry_is_dir:
+                    continue
+                cand_path = parent / actual_name
+                rel_str = os.path.relpath(str(cand_path), start=str(page_fs_dir)).replace(
+                    os.sep, "/"
+                )
+                expanded.add(rel_str)
+        res = suggest_match(query, sorted(expanded))
+        self._asset_sug_cache[key] = res
+        return res
+
+    def suggest_wikilink(self, query: str) -> str | None:
+        if not query:
+            return None
+        if query in self._wiki_sug_cache:
+            return self._wiki_sug_cache[query]
+        tri = self._get_wiki_trigram()
+        shortlisted = tri.shortlist(query, limit=20)
+        res = suggest_match(query, shortlisted)
+        self._wiki_sug_cache[query] = res
+        return res
+
+    def suggest_embed(self, query: str) -> str | None:
+        if not query:
+            return None
+        if query in self._embed_sug_cache:
+            return self._embed_sug_cache[query]
+        tri = self._get_asset_trigram()
+        shortlisted = tri.shortlist(query, limit=20)
+        res = suggest_match(query, shortlisted)
+        self._embed_sug_cache[query] = res
+        return res
+
+    def suggest_heading(self, page_rel: PurePosixPath, query: str) -> str | None:
+        if not query:
+            return None
+        key = (page_rel, query)
+        if key in self._heading_sug_cache:
+            return self._heading_sug_cache[key]
+        cands = self._heading_ids_sorted.get(page_rel)
+        if cands is None:
+            cands = sorted(self.heading_ids.get(page_rel, set()))
+            self._heading_ids_sorted[page_rel] = cands
+        res = suggest_match(query, cands)
+        self._heading_sug_cache[key] = res
+        return res
 
     def list_dir(self, directory: Path) -> dict[str, tuple[str, bool]]:
         """Return cached ``{name_lower: (actual_name, is_dir)}`` for ``directory``."""
@@ -985,10 +1266,10 @@ def _scan_docs_non_md_and_dirs(
     dirs_result: set[PurePosixPath] = set()
     docs_norm = docs_dir.resolve()
     out_norm = output_dir.resolve()
+    out_inside_docs = out_norm == docs_norm or _is_within(out_norm, docs_norm)
 
     def _walk(curr: Path, rel: PurePosixPath | None) -> None:
-        curr_res = curr.resolve()
-        if curr_res == out_norm or out_norm in curr_res.parents:
+        if out_inside_docs and curr == out_norm:
             return
         try:
             with os.scandir(curr) as it:
@@ -998,11 +1279,11 @@ def _scan_docs_non_md_and_dirs(
         for entry in entries:
             name = entry.name
             entry_rel = PurePosixPath(name) if rel is None else rel / name
-            entry_path = Path(entry.path)
             if entry.is_dir(follow_symlinks=False):
                 if name in (".git", "node_modules", ".venv", "__pycache__") or name.startswith("."):
                     continue
-                if entry_path.resolve() == out_norm:
+                entry_path = Path(entry.path)
+                if out_inside_docs and entry_path == out_norm:
                     continue
                 dirs_result.add(entry_rel)
                 _walk(entry_path, entry_rel)
@@ -1010,6 +1291,15 @@ def _scan_docs_non_md_and_dirs(
                 if Path(name).suffix.lower() in _MD_EXTENSIONS:
                     continue
                 files_result.append(entry_rel)
+            elif entry.is_dir(follow_symlinks=True):
+                if name in (".git", "node_modules", ".venv", "__pycache__") or name.startswith("."):
+                    continue
+                entry_path = Path(entry.path)
+                resolved = entry_path.resolve()
+                if resolved == out_norm or _is_within(resolved, out_norm):
+                    continue
+                dirs_result.add(entry_rel)
+                _walk(resolved, entry_rel)
 
     if docs_norm.is_dir():
         _walk(docs_norm, None)
@@ -1439,9 +1729,8 @@ def resolve_site(site: Site) -> None:
                                     line=line,
                                     message=f"Heading anchor not found: #{raw_frag}",
                                     target=f"#{raw_frag}",
-                                    suggestion=suggest_match(
-                                        _base_slug(raw_frag),
-                                        sorted(index.heading_ids.get(page.rel, set())),
+                                    suggestion=index.suggest_heading(
+                                        page.rel, _base_slug(raw_frag)
                                     ),
                                 )
                             new_children.append(child)
@@ -1466,9 +1755,7 @@ def resolve_site(site: Site) -> None:
                                 line=line,
                                 message=f"Unresolved wikilink: [[{wl_meta['raw']}]]",
                                 target=raw_target,
-                                suggestion=suggest_match(
-                                    raw_target, _wikilink_suggestion_candidates(index)
-                                ),
+                                suggestion=index.suggest_wikilink(raw_target),
                             )
                             new_children.append(child)
                             idx += 1
@@ -1518,9 +1805,8 @@ def resolve_site(site: Site) -> None:
                                         f"{target_page.rel.as_posix()}"
                                     ),
                                     target=f"{target_page.rel.as_posix()}#{raw_frag}",
-                                    suggestion=suggest_match(
-                                        _base_slug(raw_frag),
-                                        sorted(index.heading_ids.get(target_page.rel, set())),
+                                    suggestion=index.suggest_heading(
+                                        target_page.rel, _base_slug(raw_frag)
                                     ),
                                 )
                         child.attrSet("href", url)
@@ -1556,10 +1842,7 @@ def resolve_site(site: Site) -> None:
                                     line=line,
                                     message=f"Heading anchor not found: #{raw_frag}",
                                     target=f"#{raw_frag}",
-                                    suggestion=suggest_match(
-                                        unquote(raw_frag),
-                                        sorted(index.heading_ids.get(page.rel, set())),
-                                    ),
+                                    suggestion=index.suggest_heading(page.rel, unquote(raw_frag)),
                                 )
                     else:
                         res = resolve_relative(
@@ -1623,9 +1906,8 @@ def resolve_site(site: Site) -> None:
                                             f"{res.page.rel.as_posix()}"
                                         ),
                                         target=f"{res.page.rel.as_posix()}#{res.fragment}",
-                                        suggestion=suggest_match(
-                                            unquote(res.fragment),
-                                            sorted(index.heading_ids.get(res.page.rel, set())),
+                                        suggestion=index.suggest_heading(
+                                            res.page.rel, unquote(res.fragment)
                                         ),
                                     )
                             child.attrSet("href", url)
@@ -1663,15 +1945,10 @@ def resolve_site(site: Site) -> None:
                                 sug = None
                             elif code == MD2S001:
                                 msg = res.broken_message or f"Link target not found: {href}"
-                                sug = suggest_match(
-                                    sug_query, _page_suggestion_candidates(page, index)
-                                )
+                                sug = index.suggest_page(page, sug_query)
                             else:
                                 msg = f"File or asset not found: {href}"
-                                sug = suggest_match(
-                                    sug_query,
-                                    _asset_suggestion_candidates(page, res.target, index),
-                                )
+                                sug = index.suggest_asset(page, res.target, sug_query)
                             if code != MD2S007:
                                 _add_token_attr_word(child, "class", "broken-link")
                                 child.attrSet("data-broken", "true")
@@ -1725,10 +2002,7 @@ def resolve_site(site: Site) -> None:
                                 line=line,
                                 message=f"Unresolved wikilink embed: ![[{wl_meta['raw']}]]",
                                 target=raw_target,
-                                suggestion=suggest_match(
-                                    raw_target,
-                                    sorted(p.as_posix() for p in index.docs_non_md_files),
-                                ),
+                                suggestion=index.suggest_embed(raw_target),
                             )
                             new_children.extend([span_open, span_text, span_close])
                             idx += 1
@@ -1833,10 +2107,7 @@ def resolve_site(site: Site) -> None:
                                 sug = None
                             else:
                                 msg = f"Image or asset not found: {src_val}"
-                                sug = suggest_match(
-                                    raw_sug_target,
-                                    _asset_suggestion_candidates(page, res.target, index),
-                                )
+                                sug = index.suggest_asset(page, res.target, raw_sug_target)
                                 _add_token_attr_word(child, "class", "broken-link")
                                 child.attrSet("data-broken", "true")
                             collector.add(

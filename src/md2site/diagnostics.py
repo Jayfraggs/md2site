@@ -116,8 +116,23 @@ def suggest_match(
     """Return the closest matching candidate string via difflib, or None."""
     if not target or not candidates:
         return None
-    matches = difflib.get_close_matches(target, list(candidates), n=1, cutoff=cutoff)
-    return matches[0] if matches else None
+    matcher = difflib.SequenceMatcher(None, "", target)
+    best_score = -1.0
+    best_cand: str | None = None
+    threshold = cutoff
+    for cand in candidates:
+        matcher.set_seq1(cand)
+        if matcher.real_quick_ratio() >= threshold and matcher.quick_ratio() >= threshold:
+            score = matcher.ratio()
+            if score >= cutoff and (
+                score > best_score
+                or (score == best_score and best_cand is not None and cand > best_cand)
+                or best_cand is None
+            ):
+                best_score = score
+                best_cand = cand
+                threshold = best_score
+    return best_cand
 
 
 def format_diagnostic(diag: Diagnostic) -> str:

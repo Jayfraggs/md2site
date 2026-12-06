@@ -168,8 +168,6 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
     raw_entries: list[tuple[PurePosixPath, Path]] = []
 
     def _walk(current_dir: Path, rel_dir: PurePosixPath | None) -> None:
-        if _is_inside_output(current_dir, output_dir):
-            return
         with os.scandir(current_dir) as it:
             entries = sorted(it, key=lambda e: e.name)
 
@@ -181,7 +179,9 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             if entry.is_dir(follow_symlinks=False):
                 if name in DEFAULT_EXCLUDE_DIRS or name.startswith("."):
                     continue
-                if _is_inside_output(entry_path, output_dir):
+                if entry_path == output_dir or (
+                    entry.is_symlink() and _is_inside_output(entry_path, output_dir)
+                ):
                     continue
                 if matcher.matches_dir(entry_rel):
                     continue
@@ -189,13 +189,16 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             elif entry.is_file(follow_symlinks=True):
                 if Path(name).suffix.lower() not in MARKDOWN_EXTENSIONS:
                     continue
-                if _is_inside_output(entry_path, output_dir):
+                if entry_path == output_dir or (
+                    entry.is_symlink() and _is_inside_output(entry_path, output_dir)
+                ):
                     continue
                 if matcher.matches_file(entry_rel):
                     continue
                 raw_entries.append((entry_rel, entry_path))
 
-    _walk(docs_dir, None)
+    if not _is_inside_output(docs_dir, output_dir):
+        _walk(docs_dir, None)
 
     candidates: list[dict[str, Any]] = []
     for rel, src_path in raw_entries:

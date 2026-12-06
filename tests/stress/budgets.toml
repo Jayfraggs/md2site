@@ -208,7 +208,6 @@ max_rss_mb = 200.0
 [links10k_tree3k]
 max_secs = 10.0
 max_rss_mb = 400.0
-known_issue = "22"
 
 [links250k_500pages]
 max_secs = 45.0
