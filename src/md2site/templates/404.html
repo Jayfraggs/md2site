@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block content %}
+<article class="doc-article not-found">
+  <h1>Page not found</h1>
+  <p>The page you requested could not be found (HTTP 404).</p>
+  <p><a href="{{ root }}index.html">Return to home</a>{% if search_enabled %} or press <kbd>Ctrl+K</kbd> to search the documentation{% endif %}.</p>
+</article>
+{% endblock %}

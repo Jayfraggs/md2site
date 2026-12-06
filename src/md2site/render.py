@@ -282,8 +282,9 @@ class RenderSession:
         *,
         from_out: PurePosixPath,
         current_rel: PurePosixPath | None,
+        root_override: str | None = None,
     ) -> Markup:
-        root_str = root_prefix(from_out)
+        root_str = root_override if root_override is not None else root_prefix(from_out)
         chain: tuple[int, ...] = ()
         if current_rel is not None:
             chain = self.ancestor_chains.get(current_rel, ())
@@ -478,20 +479,24 @@ def _build_nav_view(
     from_out: PurePosixPath,
     current_rel: PurePosixPath | None,
     href_map: dict[PurePosixPath, str] | None = None,
+    root_override: str | None = None,
 ) -> list[NavViewNode]:
     view_nodes: list[NavViewNode] = []
     for node in nodes:
-        children = _build_nav_view(node.children, from_out, current_rel, href_map)
+        children = _build_nav_view(
+            node.children, from_out, current_rel, href_map, root_override=root_override
+        )
         is_current = (
             current_rel is not None and node.page is not None and node.page.rel == current_rel
         )
         is_open = is_current or any(child.is_open for child in children)
         if node.page is not None:
-            href = (
-                href_map[node.page.out_rel]
-                if href_map is not None and node.page.out_rel in href_map
-                else rel_url(from_out, node.page.out_rel)
-            )
+            if root_override is not None:
+                href: str | None = f"{root_override}{quote_posix_path(node.page.out_rel)}"
+            elif href_map is not None and node.page.out_rel in href_map:
+                href = href_map[node.page.out_rel]
+            else:
+                href = rel_url(from_out, node.page.out_rel)
         else:
             href = None
         view_nodes.append(
@@ -523,19 +528,26 @@ def _base_context(
     og_title: str = "",
     og_type: str = "article",
     session: RenderSession | None = None,
+    root_override: str | None = None,
+    include_canonical: bool = True,
+    meta_noindex_override: bool | None = None,
 ) -> dict[str, Any]:
     windowed = session.nav_windowed if session is not None else is_windowed_nav(site)
     if windowed and session is not None:
         nav_view: list[NavViewNode] = []
         nav_html: Markup | None = session.render_windowed_nav(
-            from_out=from_out, current_rel=current_rel
+            from_out=from_out, current_rel=current_rel, root_override=root_override
         )
     else:
-        href_map = session.hrefs_for(from_out) if session is not None else None
-        nav_view = _build_nav_view(site.nav, from_out, current_rel, href_map)
+        href_map = (
+            session.hrefs_for(from_out) if (session is not None and root_override is None) else None
+        )
+        nav_view = _build_nav_view(
+            site.nav, from_out, current_rel, href_map, root_override=root_override
+        )
         nav_html = None
 
-    root_str = root_prefix(from_out)
+    root_str = root_override if root_override is not None else root_prefix(from_out)
     page_lang, page_dir = page_lang_and_dir(page_meta, site.config.lang)
     fav_spec = session.favicon_spec if session is not None else resolve_favicon(site.config)[0]
     favicon_href: str | None = None
@@ -548,9 +560,11 @@ def _base_context(
             favicon_type = fav_spec.mime_type
 
     site_url = site.config.site_url
-    page_abs_url: str | None = f"{site_url}{quote_posix_path(from_out)}" if site_url else None
+    page_abs_url: str | None = (
+        f"{site_url}{quote_posix_path(from_out)}" if (site_url and include_canonical) else None
+    )
     canonical_url: str | None = None
-    if site_url:
+    if site_url and include_canonical:
         fm_canon = page_meta.get("canonical") if page_meta is not None else None
         if isinstance(fm_canon, str) and fm_canon.strip():
             raw_canon = fm_canon.strip()
@@ -579,7 +593,11 @@ def _base_context(
                 site_dest = found[1] if found is not None else None
             og_image = resolve_social_image_url(site.config.social_image, site.config, site_dest)
 
-    meta_noindex = bool(page_meta.get("noindex", False)) if page_meta is not None else False
+    meta_noindex = (
+        meta_noindex_override
+        if meta_noindex_override is not None
+        else (bool(page_meta.get("noindex", False)) if page_meta is not None else False)
+    )
 
     return {
         "site_title": site.config.site_title,
@@ -795,6 +813,59 @@ def render_landing(
             "next": None,
             "toc": [],
             "is_landing": True,
+        }
+    )
+    return str(template.render(**ctx))
+
+
+def render_404(
+    site: Site,
+    *,
+    strict: bool = False,
+    session: RenderSession | None = None,
+) -> str:
+    """Render ``404.html``: full-chrome with ``site_url`` asset prefix, or standalone offline."""
+    env = get_jinja_env(strict=strict)
+    site_url = site.config.site_url
+    if not site_url:
+        template = env.get_template("404_offline.html")
+        page_lang, page_dir = page_lang_and_dir(None, site.config.lang)
+        return str(
+            template.render(
+                site_title=site.config.site_title,
+                page_lang=page_lang,
+                page_dir=page_dir,
+                generator_version=__version__,
+                theme=site.config.theme,
+                search_enabled=site.config.search.enabled,
+            )
+        )
+
+    template = env.get_template("404.html")
+    out_rel = PurePosixPath("404.html")
+    ctx = _base_context(
+        site,
+        from_out=out_rel,
+        current_rel=None,
+        has_mermaid=False,
+        has_math=False,
+        page_meta=None,
+        meta_description=f"Page not found on {site.config.site_title}.",
+        og_title=f"Page not found — {site.config.site_title}",
+        og_type="website",
+        session=session,
+        root_override=site_url,
+        include_canonical=False,
+        meta_noindex_override=True,
+    )
+    ctx.update(
+        {
+            "page": {"title": "Page not found", "headings": []},
+            "breadcrumbs": [],
+            "prev": None,
+            "next": None,
+            "toc": [],
+            "is_landing": False,
         }
     )
     return str(template.render(**ctx))

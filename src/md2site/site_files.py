@@ -368,3 +368,117 @@ def collect_meta_assets(
                 extras.setdefault(dest_p, AssetCopy(src=src_p, dest_rel=dest_p))
 
     return extras, warnings
+
+
+PASSTHROUGH_ROOT_FILES: frozenset[str] = frozenset(
+    {
+        "CNAME",
+        "robots.txt",
+        "favicon.ico",
+        "_headers",
+        "_redirects",
+        "humans.txt",
+        "ads.txt",
+    }
+)
+
+
+def collect_passthrough_files(config: Config) -> list[AssetCopy]:
+    """Collect root passthrough files and ``.well-known/**`` assets deterministically."""
+    resolved_docs = config.docs_dir.resolve()
+    items: list[AssetCopy] = []
+
+    for name in sorted(PASSTHROUGH_ROOT_FILES):
+        cand = config.docs_dir / name
+        if cand.is_file():
+            try:
+                res = cand.resolve()
+            except OSError:
+                continue
+            if resolved_docs in res.parents or res == resolved_docs:
+                items.append(AssetCopy(src=res, dest_rel=PurePosixPath(name)))
+
+    well_known = config.docs_dir / ".well-known"
+    if well_known.is_dir():
+        try:
+            wk_res = well_known.resolve()
+        except OSError:
+            wk_res = None
+        if wk_res is not None and (resolved_docs in wk_res.parents or wk_res == resolved_docs):
+            for root_str, dirnames, filenames in os.walk(wk_res, followlinks=False):
+                dirnames.sort()
+                filenames.sort()
+                root_path = Path(root_str)
+                for fname in filenames:
+                    src_file = root_path / fname
+                    if not src_file.is_file():
+                        continue
+                    try:
+                        res_file = src_file.resolve()
+                    except OSError:
+                        continue
+                    if resolved_docs not in res_file.parents and res_file != resolved_docs:
+                        continue
+                    rel_posix = PurePosixPath(os.path.relpath(src_file, wk_res).replace("\\", "/"))
+                    items.append(
+                        AssetCopy(src=res_file, dest_rel=PurePosixPath(".well-known") / rel_posix)
+                    )
+
+    items.sort(key=lambda item: item.dest_rel.as_posix())
+    return items
+
+
+def _extract_lastmod(meta: dict[str, Any]) -> str | None:
+    import datetime as _dt
+
+    raw = meta.get("updated") or meta.get("date")
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, _dt.datetime):
+        return raw.date().isoformat()
+    if isinstance(raw, _dt.date):
+        return raw.isoformat()
+    if isinstance(raw, str):
+        cleaned = raw.strip()
+        if cleaned:
+            return cleaned
+    return None
+
+
+def build_sitemap_xml(config: Config, pages: list[Page]) -> str | None:
+    """Build deterministic ``sitemap.xml`` content when ``config.site_url`` is configured."""
+    from xml.sax.saxutils import escape as xml_escape
+
+    if not config.site_url:
+        return None
+
+    entries: list[Page] = [
+        p
+        for p in pages
+        if not p.draft
+        and not bool(p.meta.get("noindex", False))
+        and p.out_rel != PurePosixPath("404.html")
+    ]
+    entries.sort(key=lambda p: p.out_rel.as_posix())
+
+    lines: list[str] = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for page in entries:
+        loc = f"{config.site_url}{quote_posix_path(page.out_rel)}"
+        lines.append("  <url>")
+        lines.append(f"    <loc>{xml_escape(loc)}</loc>")
+        lastmod = _extract_lastmod(page.meta)
+        if lastmod is not None:
+            lines.append(f"    <lastmod>{xml_escape(lastmod)}</lastmod>")
+        lines.append("  </url>")
+    lines.append("</urlset>")
+    return "\n".join(lines) + "\n"
+
+
+def build_robots_txt(config: Config) -> str | None:
+    """Build default ``robots.txt`` when ``config.site_url`` is set."""
+    if not config.site_url:
+        return None
+    return f"User-agent: *\nAllow: /\nSitemap: {config.site_url}sitemap.xml\n"

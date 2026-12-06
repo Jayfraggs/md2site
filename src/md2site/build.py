@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 
 from md2site.assets import (
     clean_stale_files,
+    copy_if_changed,
     emit_copies,
     emit_static,
     plan_static_rel_paths,
@@ -22,12 +23,14 @@ from md2site.nav import resolve_nav
 from md2site.render import (
     RenderSession,
     build_nav_data_js,
+    render_404,
     render_landing,
     render_page,
     render_synthetic_dir_index,
 )
 from md2site.scanner import scan
 from md2site.search import build_search_payloads
+from md2site.site_files import build_robots_txt, build_sitemap_xml, collect_passthrough_files
 
 
 @dataclass
@@ -168,6 +171,64 @@ def run_pipeline(
         else:
             skipped += 1
         generated_landing = True
+
+    # Emit 404.html (unless user wrote docs_dir/404.md)
+    not_found_rel = PurePosixPath("404.html")
+    if not_found_rel not in expected_rel_paths:
+        not_found_html = render_404(site, session=session)
+        not_found_dest = out_dir / not_found_rel
+        expected_rel_paths.append(not_found_rel)
+        if write_if_changed(
+            not_found_dest, not_found_html.encode("utf-8"), created_dirs=created_dirs
+        ):
+            written.append(not_found_dest)
+        else:
+            skipped += 1
+
+    # Emit passthrough files from docs_dir root and .well-known/**
+    passthrough_items = collect_passthrough_files(config)
+    passthrough_dests: set[PurePosixPath] = set()
+    for asset in passthrough_items:
+        dest_file = out_dir / asset.dest_rel
+        expected_rel_paths.append(asset.dest_rel)
+        passthrough_dests.add(asset.dest_rel)
+        if copy_if_changed(asset.src, dest_file):
+            written.append(dest_file)
+        else:
+            skipped += 1
+
+    # Emit sitemap.xml and robots.txt when site_url is configured
+    sitemap_xml = build_sitemap_xml(config, site.pages)
+    if sitemap_xml is not None:
+        sitemap_rel = PurePosixPath("sitemap.xml")
+        sitemap_dest = out_dir / sitemap_rel
+        expected_rel_paths.append(sitemap_rel)
+        if write_if_changed(sitemap_dest, sitemap_xml.encode("utf-8"), created_dirs=created_dirs):
+            written.append(sitemap_dest)
+        else:
+            skipped += 1
+
+        robots_rel = PurePosixPath("robots.txt")
+        if robots_rel not in passthrough_dests:
+            robots_txt = build_robots_txt(config)
+            if robots_txt is not None:
+                robots_dest = out_dir / robots_rel
+                expected_rel_paths.append(robots_rel)
+                if write_if_changed(
+                    robots_dest, robots_txt.encode("utf-8"), created_dirs=created_dirs
+                ):
+                    written.append(robots_dest)
+                else:
+                    skipped += 1
+
+    if config.nojekyll:
+        nojekyll_rel = PurePosixPath(".nojekyll")
+        nojekyll_dest = out_dir / nojekyll_rel
+        expected_rel_paths.append(nojekyll_rel)
+        if write_if_changed(nojekyll_dest, b"", created_dirs=created_dirs):
+            written.append(nojekyll_dest)
+        else:
+            skipped += 1
 
     removed_files = clean_stale_files(out_dir, expected_rel_paths, config)
     duration_ms = int((time.perf_counter() - t0) * 1000)

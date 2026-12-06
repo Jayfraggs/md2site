@@ -12,6 +12,12 @@ order: 3
 ```json
 {
   "site_title": "Project Documentation",
+  "site_url": "",
+  "lang": "en",
+  "favicon": "",
+  "description": "",
+  "social_image": "",
+  "nojekyll": true,
   "docs_dir": ".",
   "output_dir": "_site",
   "repo_root": "auto",
@@ -55,6 +61,12 @@ order: 3
 
 ## Key Reference
 
+- `site_url`: Deployed base URL (for example `"https://user.github.io/repo/"`). Enables `<link rel="canonical">`, `og:url`, `og:image`, `sitemap.xml`, `robots.txt`, and `site_url`-rooted `404.html` chrome. Normalized to a trailing slash; must be `http://` or `https://` when non-empty. See [Publishing](./publishing.md).
+- `lang`: Default BCP-47 language tag on `<html lang>` (`"en"` default; overridden per page by front matter `lang`). Subtags `ar`, `he`, `fa`, `ur`, `ps`, `sd`, `yi` automatically set `dir="rtl"`.
+- `favicon`: Optional emoji (inlined as a percent-encoded SVG data URI), local image path under `docs_dir` (copied to `assets/` with `MD2S002` warning if missing), or `http(s)://`/`data:` URL.
+- `description`: Site-wide fallback `<meta name="description">` and `og:description` when a page defines neither front-matter `description` nor an extractable body paragraph after H1.
+- `social_image`: Site-wide fallback image path or URL for `og:image` and `twitter:card` when `site_url` is set (overridden per page by front-matter `image`).
+- `nojekyll`: Emit an empty `.nojekyll` file in the output root (`true` default) for GitHub Pages compatibility.
 - `repo_root`: `"auto"` walks upward from the config directory to the nearest ancestor containing `.git` (falling back to the config directory).
 - `exclude`: Glob patterns matched against POSIX paths relative to `docs_dir` (e.g. `["prompts/**", "*.tmp.md"]`). Dot-directories, `.git`, `node_modules`, `.venv`, `__pycache__`, and `output_dir` are always excluded.
 - `link_style`: `"auto"` (default) resolves extensionless links (`/guide/quick-start`), `.html`/`.htm` links (`/guide/tooling.html`), dotted filenames (`/api/v1.2`), and trailing-`/` directory links (`/guide/`) in addition to explicit `.md` files. Set to `"strict"` to enforce v0.2 explicit `.md` and directory-`/` resolution only.

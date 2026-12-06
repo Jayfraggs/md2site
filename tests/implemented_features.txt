@@ -15,3 +15,5 @@ tabs
 code_group
 math
 metadata
+sitemap
+notfound

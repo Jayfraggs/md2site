@@ -191,11 +191,18 @@ def mixed_site(docs: Path, n: int, *, seed: int = 42) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         nxt = (i + 1) % n
         broken = "- [Oops](/nonexistent-target)\n" if rng.random() < 0.05 else ""
-        fm = (
-            f"---\ntitle: Mixed Page {i}\norder: {i}\ntags: [stress, sample]\n---\n\n"
-            if i % 3 == 0
-            else ""
-        )
+        if i % 13 == 0:
+            fm = (
+                f"---\ntitle: {'LongTitle ' * 12}{i}\n"
+                f"description: {'Summary word ' * 25}{i}\n"
+                f"lang: invalid_tag!\nnoindex: true\ndate: 2026-01-{(i % 28) + 1:02d}\n---\n\n"
+            )
+        elif i % 11 == 0:
+            fm = f"---\ntitle: صفحة {i}\nlang: ar\nupdated: 2026-02-{(i % 28) + 1:02d}\n---\n\n"
+        elif i % 3 == 0:
+            fm = f"---\ntitle: Mixed Page {i}\norder: {i}\ntags: [stress, sample]\n---\n\n"
+        else:
+            fm = ""
         mermaid = "```mermaid\ngraph LR\n  A --> B\n```\n\n" if i % 10 == 0 else ""
         toc = "[TOC]\n\n" if i % 5 == 0 else ""
         math_seg = (

@@ -408,3 +408,159 @@ def test_hypothesis_metadata_attribute_escaping(tmp_path_factory, title: str, de
     og_titles = [m for m in p.metas if m.get("property") == "og:title"]
     assert len(og_titles) == 1
     assert len([ln for ln in p.links if ln.get("rel") == "canonical"]) == 1
+
+
+def test_404_with_and_without_site_url(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    (docs / "guide").mkdir(parents=True)
+    (docs / "index.md").write_text("# Home\n", encoding="utf-8")
+    (docs / "guide" / "intro.md").write_text("# Intro\n", encoding="utf-8")
+
+    # Without site_url -> minimal self-contained offline 404.html
+    cfg = load_config(docs)
+    run_pipeline(cfg)
+    nf_off = (cfg.output_dir / "404.html").read_text(encoding="utf-8")
+    assert "http://" not in nf_off
+    assert "https://" not in nf_off
+    assert 'href="/' not in nf_off
+    assert 'src="/' not in nf_off
+    assert 'href="./index.html"' in nf_off
+    assert '<meta name="robots" content="noindex">' in nf_off
+    assert "Ctrl+K" in nf_off
+
+    # Search disabled omits search hint on offline 404.html
+    cfg_no_search = _write_cfg(tmp_path, docs, search={"enabled": False})
+    cfg_ns_loaded = load_config(docs, config_file=cfg_no_search)
+    run_pipeline(cfg_ns_loaded)
+    nf_ns = (cfg_ns_loaded.output_dir / "404.html").read_text(encoding="utf-8")
+    assert "Ctrl+K" not in nf_ns
+
+    # With site_url -> full chrome with absolute asset and nav URLs
+    cfg_abs_path = _write_cfg(
+        tmp_path,
+        docs,
+        site_url="https://docs.example.com/proj",
+        favicon="🧪",
+    )
+    cfg_abs_loaded = load_config(docs, config_file=cfg_abs_path)
+    run_pipeline(cfg_abs_loaded)
+    nf_abs = (cfg_abs_loaded.output_dir / "404.html").read_text(encoding="utf-8")
+    assert 'href="https://docs.example.com/proj/assets/md2site.css"' in nf_abs
+    assert 'src="https://docs.example.com/proj/assets/app.js"' in nf_abs
+    assert 'href="https://docs.example.com/proj/index.html"' in nf_abs
+    assert 'href="https://docs.example.com/proj/guide/intro.html"' in nf_abs
+    assert '<meta name="robots" content="noindex">' in nf_abs
+    p = _HeadAndImgParser()
+    p.feed(nf_abs)
+    assert not [ln for ln in p.links if ln.get("rel") == "canonical"]
+
+
+def test_sitemap_xml_validation_filtering_and_lastmod(tmp_path: Path) -> None:
+    import xml.etree.ElementTree as ET
+
+    docs = tmp_path / "docs"
+    (docs / "sub").mkdir(parents=True)
+    (docs / "index.md").write_text("---\ndate: 2026-01-10\n---\n\n# Home\n", encoding="utf-8")
+    (docs / "q&a.md").write_text("---\nupdated: 2026-02-15\n---\n\n# Q&A\n", encoding="utf-8")
+    (docs / "hidden.md").write_text("---\nhidden: true\n---\n\n# Hidden\n", encoding="utf-8")
+    (docs / "secret.md").write_text("---\nnoindex: true\n---\n\n# Secret\n", encoding="utf-8")
+    (docs / "draft_doc.md").write_text("---\ndraft: true\n---\n\n# Draft\n", encoding="utf-8")
+    (docs / "sub" / "nested.md").write_text("# Nested\n", encoding="utf-8")
+
+    cfg_path = _write_cfg(tmp_path, docs, site_url="https://docs.example.com/site/")
+    cfg = load_config(docs, config_file=cfg_path)
+    res1 = run_pipeline(cfg, drafts=True)
+    assert not [d for d in res1.diagnostics if d.level == "error"]
+
+    sm_path = cfg.output_dir / "sitemap.xml"
+    assert sm_path.is_file()
+    root = ET.fromstring(sm_path.read_text(encoding="utf-8"))
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    urls = {
+        el.findtext("s:loc", default="", namespaces=ns): el.findtext(
+            "s:lastmod", default="", namespaces=ns
+        )
+        for el in root.findall("s:url", ns)
+    }
+
+    assert "https://docs.example.com/site/index.html" in urls
+    assert urls["https://docs.example.com/site/index.html"] == "2026-01-10"
+    assert "https://docs.example.com/site/q%26a.html" in urls
+    assert urls["https://docs.example.com/site/q%26a.html"] == "2026-02-15"
+    assert "https://docs.example.com/site/hidden.html" in urls
+    assert "https://docs.example.com/site/sub/nested.html" in urls
+    assert "https://docs.example.com/site/secret.html" not in urls
+    assert "https://docs.example.com/site/draft_doc.html" not in urls
+    assert "https://docs.example.com/site/404.html" not in urls
+    assert "https://docs.example.com/site/sub/index.html" not in urls
+
+    res2 = run_pipeline(cfg, drafts=True)
+    assert res2.written_files == []
+
+
+def test_robots_txt_auto_vs_user_provided(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.md").write_text("# Home\n", encoding="utf-8")
+
+    # Empty site_url omits robots.txt and sitemap.xml
+    cfg = load_config(docs)
+    run_pipeline(cfg)
+    assert not (cfg.output_dir / "robots.txt").exists()
+    assert not (cfg.output_dir / "sitemap.xml").exists()
+
+    # With site_url, auto-generates robots.txt pointing to sitemap.xml
+    cfg_path = _write_cfg(tmp_path, docs, site_url="https://docs.example.com/p")
+    cfg = load_config(docs, config_file=cfg_path)
+    run_pipeline(cfg)
+    robots = (cfg.output_dir / "robots.txt").read_text(encoding="utf-8")
+    assert robots == "User-agent: *\nAllow: /\nSitemap: https://docs.example.com/p/sitemap.xml\n"
+
+    # User-provided docs/robots.txt overrides generated one
+    custom_robots = "User-agent: Googlebot\nDisallow: /private/\n"
+    (docs / "robots.txt").write_text(custom_robots, encoding="utf-8")
+    run_pipeline(cfg)
+    assert (cfg.output_dir / "robots.txt").read_text(encoding="utf-8") == custom_robots
+
+
+def test_nojekyll_and_passthrough_files_and_stale_cleanup(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    (docs / ".well-known").mkdir(parents=True)
+    (docs / "index.md").write_text("# Home\n", encoding="utf-8")
+    (docs / "CNAME").write_text("docs.example.com\n", encoding="utf-8")
+    (docs / "_headers").write_text("/*\n  X-Frame-Options: DENY\n", encoding="utf-8")
+    (docs / "_redirects").write_text("/old /new.html 301\n", encoding="utf-8")
+    (docs / "humans.txt").write_text("Team: md2site\n", encoding="utf-8")
+    (docs / "ads.txt").write_text("# none\n", encoding="utf-8")
+    (docs / "favicon.ico").write_bytes(b"\x00\x00\x01\x00")
+    (docs / ".well-known" / "security.txt").write_text(
+        "Contact: mailto:sec@example.com\n", encoding="utf-8"
+    )
+
+    cfg_path = _write_cfg(tmp_path, docs, nojekyll=True)
+    cfg = load_config(docs, config_file=cfg_path)
+    run_pipeline(cfg)
+    for rel in (
+        ".nojekyll",
+        "CNAME",
+        "_headers",
+        "_redirects",
+        "humans.txt",
+        "ads.txt",
+        "favicon.ico",
+        ".well-known/security.txt",
+    ):
+        assert (cfg.output_dir / rel).is_file(), f"Missing {rel}"
+
+    # Rebuild unchanged skips writing everything
+    res2 = run_pipeline(cfg)
+    assert res2.written_files == []
+
+    # Disabling nojekyll and removing CNAME cleans them from output
+    (docs / "CNAME").unlink()
+    _write_cfg(tmp_path, docs, nojekyll=False)
+    cfg_off = load_config(docs, config_file=cfg_path)
+    run_pipeline(cfg_off)
+    assert not (cfg_off.output_dir / ".nojekyll").exists()
+    assert not (cfg_off.output_dir / "CNAME").exists()
+    assert (cfg_off.output_dir / ".well-known" / "security.txt").is_file()

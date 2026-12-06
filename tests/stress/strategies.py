@@ -52,10 +52,14 @@ def front_matter() -> st.SearchStrategy[str]:
     title_val = st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=40).map(
         lambda s: s.replace("\n", " ")
     )
+    desc_val = st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=60).map(
+        lambda s: s.replace("\n", " ").replace(chr(34), "")
+    )
     valid_yaml = st.builds(
-        lambda t, o, hidden: (
+        lambda t, o, hidden, d, lang, noindex: (
             f'---\ntitle: "{t.replace(chr(34), "")}"\n'
-            f"order: {o}\nhidden: {str(hidden).lower()}\ntags: [a, b]\n---\n\n"
+            f'description: "{d}"\nlang: {lang}\nnoindex: {str(noindex).lower()}\n'
+            f"date: 2026-01-15\norder: {o}\nhidden: {str(hidden).lower()}\ntags: [a, b]\n---\n\n"
         ),
         t=title_val,
         o=st.one_of(
@@ -63,6 +67,9 @@ def front_matter() -> st.SearchStrategy[str]:
             st.floats(-5.0, 5.0, allow_nan=False, allow_infinity=False),
         ),
         hidden=st.booleans(),
+        d=desc_val,
+        lang=st.sampled_from(["en", "ar", "fr-FR", "invalid_lang"]),
+        noindex=st.booleans(),
     )
     malformed_yaml = st.one_of(
         st.just("---\n: : :\nunclosed: [1, 2\n---\n\n"),

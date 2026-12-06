@@ -127,7 +127,9 @@ def test_crawl_site_full_all_modes_and_principles(
     capsys.readouterr()
 
     html_files = sorted(out_dir.rglob("*.html"))
-    assert len(html_files) == 7
+    assert len(html_files) == 8
+    assert (out_dir / "404.html").is_file()
+    assert (out_dir / ".nojekyll").is_file()
 
     # Parse all HTML files first so we can verify cross-page #id fragments.
     parsed_pages: dict[Path, _AttrAndIdParser] = {}
