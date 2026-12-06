@@ -6,3 +6,4 @@ bare_urls
 inline_extras
 emoji
 deflist
+custom_ids

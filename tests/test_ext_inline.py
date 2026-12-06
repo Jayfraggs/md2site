@@ -237,3 +237,70 @@ def test_deflist_rendering(tmp_path: Path) -> None:
     assert out.count("<dd>") == 3
     assert "<mark>mark</mark>" in out
     assert "🚀" in out
+
+
+def test_custom_heading_ids_reservation_escapes_and_md2s013(tmp_path: Path) -> None:
+    from md2site.titles import page_title
+
+    docs = tmp_path / "docs"
+    docs.mkdir(parents=True, exist_ok=True)
+    src = docs / "ids.md"
+    body = (
+        "# Top Title {#top-title}\r\n\r\n"
+        "## Install steps\r\n\r\n"
+        "## Install steps {#install-steps}\r\n\r\n"
+        "## Duplicate explicit {#dup:id_1.0}\r\n\r\n"
+        "## Second explicit {#dup:id_1.0}\r\n\r\n"
+        "## Escaped \\{#keep-literal}\r\n\r\n"
+        "Setext Heading {#setext-id}\r\n"
+        "--------------------------\r\n\r\n"
+        "Links: [top](#top-title), [auto](#install-steps-1), [explicit](#install-steps), "
+        "[setext](#setext-id), [wrongcase](#Top-Title).\r\n"
+    )
+    src.write_text(body, encoding="utf-8")
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=tmp_path)
+    engine = make_engine(cfg)
+    page = Page(
+        src=src,
+        rel=PurePosixPath("ids.md"),
+        out_rel=PurePosixPath("ids.html"),
+        title=page_title({}, body, "ids.md"),
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=(),
+        tags=(),
+        meta={},
+    )
+    parse(page, body, engine)
+    site = Site(
+        config=cfg, pages=[page], nav=[], by_rel={page.rel: page}, assets=[], diagnostics=[]
+    )
+    resolve_site(site)
+    html_out = render(page, engine)
+
+    assert page.title == "Top Title"
+    assert [h.id for h in page.headings] == [
+        "top-title",
+        "install-steps-1",
+        "install-steps",
+        "dup:id_1.0",
+        "second-explicit",
+        "escaped-keep-literal",
+        "setext-id",
+    ]
+    assert "{#top-title}" not in html_out
+    assert "{#setext-id}" not in html_out
+    assert "{#keep-literal}" in html_out
+    assert "{#top-title}" not in page.text
+    assert 'href="#top-title"' in html_out
+    assert 'href="#install-steps-1"' in html_out
+    assert 'href="#setext-id"' in html_out
+
+    codes = [d.code for d in site.diagnostics]
+    assert "MD2S013" in codes
+    assert "MD2S005" in codes  # #Top-Title case-sensitive mismatch
+    md2s013 = [d for d in site.diagnostics if d.code == "MD2S013"]
+    assert len(md2s013) == 1
+    assert md2s013[0].line == 9
+    assert md2s013[0].target == "dup:id_1.0"

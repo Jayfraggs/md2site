@@ -24,9 +24,15 @@ from pygments.styles import get_all_styles, get_style_by_name
 from pygments.util import ClassNotFound
 
 from md2site.config import Config, ConfigError
-from md2site.ext_inline import emoji_core_rule, linkify_core_rule, mark_plugin
+from md2site.diagnostics import MD2S013
+from md2site.ext_inline import (
+    emoji_core_rule,
+    linkify_core_rule,
+    mark_plugin,
+    strip_heading_custom_id,
+)
 from md2site.frontmatter import split_front_matter
-from md2site.model import Heading, Page
+from md2site.model import Diagnostic, Heading, Page
 from md2site.slug import Slugger
 from md2site.wikilinks import wikilinks_plugin
 
@@ -154,19 +160,36 @@ def _extract_heading_text(inline_token: Token) -> str:
 
 
 def _headings_core_rule(state: StateCore) -> None:
-    """Assign unique GitHub-compatible IDs to headings and record them in env."""
-    slugger = Slugger()
+    """Assign heading IDs, honoring/reserving trailing ``{#id}`` before auto-slugs."""
     headings: list[Heading] = state.env.setdefault("headings", [])
+    heading_diags: list[tuple[int, str]] = state.env.setdefault("heading_diagnostics", [])
     tokens = state.tokens
+
+    reserved: set[str] = set()
+    pending: list[tuple[Token, int, str, str | None]] = []
 
     for idx, token in enumerate(tokens):
         if token.type != "heading_open":
             continue
         level = int(token.tag[1:])
+        explicit_id: str | None = None
         text = ""
         if idx + 1 < len(tokens) and tokens[idx + 1].type == "inline":
-            text = _extract_heading_text(tokens[idx + 1])
-        hid = slugger.slug(text)
+            inline_tok = tokens[idx + 1]
+            candidate_id = strip_heading_custom_id(inline_tok)
+            if candidate_id is not None:
+                if candidate_id in reserved:
+                    line_no = (token.map[0] + 1) if token.map is not None else 1
+                    heading_diags.append((line_no, candidate_id))
+                else:
+                    reserved.add(candidate_id)
+                    explicit_id = candidate_id
+            text = _extract_heading_text(inline_tok)
+        pending.append((token, level, text, explicit_id))
+
+    slugger = Slugger(reserved=reserved)
+    for token, level, text, explicit_id in pending:
+        hid = explicit_id if explicit_id is not None else slugger.slug(text)
         token.attrSet("id", hid)
         headings.append(Heading(level=level, text=text, id=hid))
 
@@ -475,7 +498,7 @@ def parse(
         body = text
         offset = body_line_offset
 
-    env: dict[str, Any] = {"headings": []}
+    env: dict[str, Any] = {"headings": [], "heading_diagnostics": []}
     tokens = engine.parse(body, env)
     has_mermaid = _offset_token_maps(tokens, offset) and bool(
         engine.options.get("md2site_mermaid", True)
@@ -484,6 +507,24 @@ def parse(
     page.tokens = tokens
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
+    raw_heading_diags: list[tuple[int, str]] = env.get("heading_diagnostics", [])
+    if raw_heading_diags:
+        page_rel_str = page.rel.as_posix()
+        page.meta["_parse_diagnostics"] = [
+            Diagnostic(
+                level="warning",
+                code=MD2S013,
+                file=page_rel_str,
+                line=line_no + offset,
+                message=(
+                    f"Duplicate explicit heading id '#{hid}' (keeping first; assigned auto slug)"
+                ),
+                target=hid,
+            )
+            for line_no, hid in raw_heading_diags
+        ]
+    else:
+        page.meta.pop("_parse_diagnostics", None)
     if has_mermaid:
         page.meta["_has_mermaid"] = True
     else:

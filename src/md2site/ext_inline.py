@@ -381,4 +381,69 @@ def emoji_core_rule(state: StateCore) -> None:
                     child.content = replaced
 
 
-__all__ = ["emoji_core_rule", "linkify_core_rule", "mark_plugin"]
+_CUSTOM_ID_PUNCT = frozenset("_-:.")
+
+
+def _has_odd_trailing_backslashes(text: str, before_idx: int) -> bool:
+    count = 0
+    idx = before_idx - 1
+    while idx >= 0 and text[idx] == "\\":
+        count += 1
+        idx -= 1
+    return (count % 2) == 1
+
+
+def extract_trailing_custom_id(raw_text: str) -> tuple[str, str | None]:
+    """Parse trailing unescaped ``{#id}`` from heading text without regex backtracking."""
+    stripped = raw_text.rstrip(" \t")
+    if not stripped.endswith("}"):
+        return raw_text, None
+    if _has_odd_trailing_backslashes(stripped, len(stripped) - 1):
+        return raw_text, None
+
+    open_idx = stripped.rfind("{#")
+    if open_idx == -1:
+        return raw_text, None
+    if _has_odd_trailing_backslashes(stripped, open_idx):
+        return raw_text, None
+
+    hid = stripped[open_idx + 2 : -1]
+    if not hid or not all(ch.isalnum() or ch in _CUSTOM_ID_PUNCT for ch in hid):
+        return raw_text, None
+
+    cleaned = stripped[:open_idx].rstrip(" \t")
+    return cleaned, hid
+
+
+def strip_heading_custom_id(inline_token: Token) -> str | None:
+    """Strip valid trailing ``{#id}`` from a heading inline token and return the id."""
+    cleaned_raw, raw_hid = extract_trailing_custom_id(inline_token.content)
+    if raw_hid is None:
+        return None
+
+    marker = f"{{#{raw_hid}}}"
+    if inline_token.children:
+        last_tok = inline_token.children[-1]
+        if last_tok.type != "text":
+            return None
+        rstripped = last_tok.content.rstrip(" \t")
+        if not rstripped.endswith(marker):
+            return None
+        last_tok.content = rstripped[: -len(marker)].rstrip(" \t")
+        if not last_tok.content and len(inline_token.children) > 1:
+            inline_token.children.pop()
+            # Also strip trailing space on preceding text token if any
+            if inline_token.children[-1].type == "text":
+                inline_token.children[-1].content = inline_token.children[-1].content.rstrip(" \t")
+
+    inline_token.content = cleaned_raw
+    return raw_hid
+
+
+__all__ = [
+    "emoji_core_rule",
+    "extract_trailing_custom_id",
+    "linkify_core_rule",
+    "mark_plugin",
+    "strip_heading_custom_id",
+]

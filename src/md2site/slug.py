@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Iterable
 
 
 def _base_slug(text: str) -> str:
@@ -23,8 +24,8 @@ def _base_slug(text: str) -> str:
 class Slugger:
     """Stateful per-document slug generator ensuring unique heading IDs."""
 
-    def __init__(self) -> None:
-        self._used: set[str] = set()
+    def __init__(self, reserved: Iterable[str] = ()) -> None:
+        self._used: set[str] = set(reserved)
         self._counts: dict[str, int] = {}
 
     def slug(self, text: str) -> str:

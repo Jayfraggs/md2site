@@ -1708,6 +1708,9 @@ def resolve_site_with_index(
 
     for page in target_pages:
         page_file = page.rel.as_posix()
+        parse_diags = page.meta.get("_parse_diagnostics")
+        if parse_diags:
+            collector.extend(parse_diags)
         fallback_line = 1
 
         for token in page.tokens:
