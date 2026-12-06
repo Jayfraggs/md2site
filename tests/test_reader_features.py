@@ -9,8 +9,15 @@ import os
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from hypothesis import given, settings
-from hypothesis import strategies as st
+import pytest
+
+try:
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    _HAS_HYPOTHESIS = True
+except ImportError:  # pragma: no cover - optional [stress] extra
+    _HAS_HYPOTHESIS = False
 
 from md2site.build import run_pipeline
 from md2site.config import Config, load_config
@@ -292,37 +299,44 @@ def test_tags_disabled_by_config(tmp_path: Path) -> None:
     assert "tag-chip" not in (res.site.config.output_dir / "index.html").read_text(encoding="utf-8")
 
 
-@settings(max_examples=40, deadline=None)
-@given(raw_tag=st.text(min_size=1, max_size=40))
-def test_tags_html_attribute_escaping_property(raw_tag: str) -> None:
-    stripped = raw_tag.strip()
-    if not stripped:
-        return
-    cfg = Config()
-    page = Page(
-        src=Path("/tmp/a.md"),
-        rel=PurePosixPath("a.md"),
-        out_rel=PurePosixPath("a.html"),
-        title='Page "<title>"',
-        order=None,
-        hidden=False,
-        draft=False,
-        aliases=(),
-        tags=(raw_tag,),
-        meta={"updated": dt.date(2026, 1, 1)},
-    )
-    diags = []
-    idx = build_tag_index([page], cfg, diags)
-    if not idx.tags:
-        return
-    info = idx.tags[0]
-    escaped = html.escape(stripped, quote=True)
-    idx_body = render_tags_index_body(idx, PurePosixPath("tags/index.html"))
-    detail_body = render_tag_detail_body(info, info.out_rel, idx.index_out_rel)
-    assert escaped in idx_body
-    assert escaped in detail_body
-    assert "<script" not in idx_body.lower()
-    assert "<script" not in detail_body.lower()
+if _HAS_HYPOTHESIS:
+
+    @settings(max_examples=40, deadline=None)
+    @given(raw_tag=st.text(min_size=1, max_size=40))
+    def test_tags_html_attribute_escaping_property(raw_tag: str) -> None:
+        stripped = raw_tag.strip()
+        if not stripped:
+            return
+        cfg = Config()
+        page = Page(
+            src=Path("/tmp/a.md"),
+            rel=PurePosixPath("a.md"),
+            out_rel=PurePosixPath("a.html"),
+            title='Page "<title>"',
+            order=None,
+            hidden=False,
+            draft=False,
+            aliases=(),
+            tags=(raw_tag,),
+            meta={"updated": dt.date(2026, 1, 1)},
+        )
+        diags = []
+        idx = build_tag_index([page], cfg, diags)
+        if not idx.tags:
+            return
+        info = idx.tags[0]
+        escaped = html.escape(stripped, quote=True)
+        idx_body = render_tags_index_body(idx, PurePosixPath("tags/index.html"))
+        detail_body = render_tag_detail_body(info, info.out_rel, idx.index_out_rel)
+        assert escaped in idx_body
+        assert escaped in detail_body
+        assert "<script" not in idx_body.lower()
+        assert "<script" not in detail_body.lower()
+else:
+
+    @pytest.mark.skip(reason="hypothesis not installed")
+    def test_tags_html_attribute_escaping_property() -> None:
+        pass
 
 
 def test_lightbox_config_attribute_and_js_size_budget(tmp_path: Path) -> None:

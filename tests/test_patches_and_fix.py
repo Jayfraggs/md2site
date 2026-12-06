@@ -10,8 +10,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
+
+try:
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    _HAS_HYPOTHESIS = True
+except ImportError:  # pragma: no cover - optional [stress] extra
+    _HAS_HYPOTHESIS = False
 
 from md2site.build import run_pipeline
 from md2site.cli import main
@@ -228,35 +234,42 @@ def test_fix_write_refuses_dirty_git_tree_without_force(
     assert "./setup.md" in (docs / "index.md").read_text(encoding="utf-8")
 
 
-@given(
-    typo_pos=st.integers(min_value=0, max_value=7),
-)
-@settings(max_examples=8, deadline=None)
-def test_hypothesis_patches_never_increase_diagnostics_or_touch_prose(
-    tmp_path_factory, typo_pos: int
-) -> None:
-    tmp = tmp_path_factory.mktemp("hyp_patch")
-    docs = tmp / "docs"
-    docs.mkdir()
-    target_name = "installation.md"
-    (docs / target_name).write_text("# Installation\n", encoding="utf-8")
-    typo_name = target_name[:typo_pos] + target_name[typo_pos + 1 :]
-    prose_prefix = "Prose mentions installation and keeps link label identical: "
-    (docs / "index.md").write_text(
-        f"# Home\n\n{prose_prefix}[Install Link](./{typo_name})\n",
-        encoding="utf-8",
-    )
+if _HAS_HYPOTHESIS:
 
-    cfg = load_config(docs)
-    before = run_pipeline(cfg, write=False)
-    proposals = generate_patches(before.site)
-    if not proposals:
-        return
-    apply_patches(cfg, proposals)
-    after = run_pipeline(cfg, write=False)
-    assert len(after.diagnostics) <= len(before.diagnostics)
-    after_text = (docs / "index.md").read_text(encoding="utf-8")
-    assert after_text.startswith(f"# Home\n\n{prose_prefix}[Install Link](")
+    @given(
+        typo_pos=st.integers(min_value=0, max_value=7),
+    )
+    @settings(max_examples=8, deadline=None)
+    def test_hypothesis_patches_never_increase_diagnostics_or_touch_prose(
+        tmp_path_factory, typo_pos: int
+    ) -> None:
+        tmp = tmp_path_factory.mktemp("hyp_patch")
+        docs = tmp / "docs"
+        docs.mkdir()
+        target_name = "installation.md"
+        (docs / target_name).write_text("# Installation\n", encoding="utf-8")
+        typo_name = target_name[:typo_pos] + target_name[typo_pos + 1 :]
+        prose_prefix = "Prose mentions installation and keeps link label identical: "
+        (docs / "index.md").write_text(
+            f"# Home\n\n{prose_prefix}[Install Link](./{typo_name})\n",
+            encoding="utf-8",
+        )
+
+        cfg = load_config(docs)
+        before = run_pipeline(cfg, write=False)
+        proposals = generate_patches(before.site)
+        if not proposals:
+            return
+        apply_patches(cfg, proposals)
+        after = run_pipeline(cfg, write=False)
+        assert len(after.diagnostics) <= len(before.diagnostics)
+        after_text = (docs / "index.md").read_text(encoding="utf-8")
+        assert after_text.startswith(f"# Home\n\n{prose_prefix}[Install Link](")
+else:
+
+    @pytest.mark.skip(reason="hypothesis not installed")
+    def test_hypothesis_patches_never_increase_diagnostics_or_touch_prose() -> None:
+        pass
 
 
 def test_patch_generation_capped_under_diagnostic_flood(tmp_path: Path) -> None:

@@ -17,14 +17,21 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-import psutil
+try:
+    import psutil
+except ImportError:  # pragma: no cover - optional [stress] extra
+    psutil = None  # type: ignore[assignment]
+
 import pytest
 
 from md2site.server import SSE_ENDPOINT
 from tests.stress.corpus import scale_tree
 from tests.stress.harness import tree_hash
 
-pytestmark = pytest.mark.stress
+pytestmark = [
+    pytest.mark.stress,
+    pytest.mark.skipif(psutil is None, reason="psutil not installed"),
+]
 
 
 def _free_port() -> int:

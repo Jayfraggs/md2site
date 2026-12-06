@@ -8,8 +8,14 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
+
+try:
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    _HAS_HYPOTHESIS = True
+except ImportError:  # pragma: no cover - optional [stress] extra
+    _HAS_HYPOTHESIS = False
 
 from md2site.build import run_pipeline
 from md2site.cli import main
@@ -375,51 +381,60 @@ def test_read_image_dimensions_formats(tmp_path: Path) -> None:
     assert read_image_dimensions(svg) == (48, 24)
 
 
-@given(
-    title=st.text(
-        alphabet=st.characters(
-            blacklist_categories=("Cs", "Cc"),
-            blacklist_characters=("\x00",),
-        )
-        | st.sampled_from(['"', "'", "<", ">", "&", "\n"]),
-        min_size=1,
-        max_size=40,
-    ),
-    desc=st.text(
-        alphabet=st.characters(
-            blacklist_categories=("Cs", "Cc"),
-            blacklist_characters=("\x00",),
-        )
-        | st.sampled_from(['"', "'", "<", ">", "&", "\n"]),
-        min_size=0,
-        max_size=80,
-    ),
-)
-@settings(max_examples=30, deadline=None)
-def test_hypothesis_metadata_attribute_escaping(tmp_path_factory, title: str, desc: str) -> None:
-    tmp = tmp_path_factory.mktemp("hyp_meta")
-    docs = tmp / "docs"
-    docs.mkdir()
-    safe_title = title.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
-    safe_desc = desc.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
-    fm_lines = ["---", f'title: "{safe_title}"']
-    if desc:
-        fm_lines.append(f'description: "{safe_desc}"')
-    fm_lines.append("---")
-    (docs / "index.md").write_text(
-        "\n".join(fm_lines) + "\n\n# Fallback Heading\n\nBody text.\n",
-        encoding="utf-8",
-    )
-    cfg_file = _write_cfg(tmp, docs, site_url="https://example.com/")
-    cfg = load_config(docs, config_file=cfg_file)
-    run_pipeline(cfg)
+if _HAS_HYPOTHESIS:
 
-    rendered = (cfg.output_dir / "index.html").read_text(encoding="utf-8")
-    p = _HeadAndImgParser()
-    p.feed(rendered)
-    og_titles = [m for m in p.metas if m.get("property") == "og:title"]
-    assert len(og_titles) == 1
-    assert len([ln for ln in p.links if ln.get("rel") == "canonical"]) == 1
+    @given(
+        title=st.text(
+            alphabet=st.characters(
+                blacklist_categories=("Cs", "Cc"),
+                blacklist_characters=("\x00",),
+            )
+            | st.sampled_from(['"', "'", "<", ">", "&", "\n"]),
+            min_size=1,
+            max_size=40,
+        ),
+        desc=st.text(
+            alphabet=st.characters(
+                blacklist_categories=("Cs", "Cc"),
+                blacklist_characters=("\x00",),
+            )
+            | st.sampled_from(['"', "'", "<", ">", "&", "\n"]),
+            min_size=0,
+            max_size=80,
+        ),
+    )
+    @settings(max_examples=30, deadline=None)
+    def test_hypothesis_metadata_attribute_escaping(
+        tmp_path_factory, title: str, desc: str
+    ) -> None:
+        tmp = tmp_path_factory.mktemp("hyp_meta")
+        docs = tmp / "docs"
+        docs.mkdir()
+        safe_title = title.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+        safe_desc = desc.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+        fm_lines = ["---", f'title: "{safe_title}"']
+        if desc:
+            fm_lines.append(f'description: "{safe_desc}"')
+        fm_lines.append("---")
+        (docs / "index.md").write_text(
+            "\n".join(fm_lines) + "\n\n# Fallback Heading\n\nBody text.\n",
+            encoding="utf-8",
+        )
+        cfg_file = _write_cfg(tmp, docs, site_url="https://example.com/")
+        cfg = load_config(docs, config_file=cfg_file)
+        run_pipeline(cfg)
+
+        rendered = (cfg.output_dir / "index.html").read_text(encoding="utf-8")
+        p = _HeadAndImgParser()
+        p.feed(rendered)
+        og_titles = [m for m in p.metas if m.get("property") == "og:title"]
+        assert len(og_titles) == 1
+        assert len([ln for ln in p.links if ln.get("rel") == "canonical"]) == 1
+else:
+
+    @pytest.mark.skip(reason="hypothesis not installed")
+    def test_hypothesis_metadata_attribute_escaping() -> None:
+        pass
 
 
 def test_404_with_and_without_site_url(tmp_path: Path) -> None:
