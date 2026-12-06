@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayfraggs.github.io/md2site/schema/check-output.schema.json",
+  "title": "md2site check/build --json output (v1)",
+  "type": "object",
+  "required": ["version", "summary", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "summary": {
+      "type": "object",
+      "required": ["pages", "errors", "warnings", "duration_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "pages": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "warnings": { "type": "integer", "minimum": 0 },
+        "duration_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["level", "code", "file", "line", "message", "target", "suggestion"],
+        "additionalProperties": false,
+        "properties": {
+          "level": { "type": "string", "enum": ["warning", "error"] },
+          "code": { "type": "string", "pattern": "^MD2S[0-9]{3}$" },
+          "file": { "type": "string" },
+          "line": { "type": ["integer", "null"], "minimum": 1 },
+          "message": { "type": "string" },
+          "target": { "type": ["string", "null"] },
+          "suggestion": { "type": ["string", "null"] },
+          "fixable": { "type": "boolean" }
+        }
+      }
+    },
+    "patches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "diff", "code", "line"],
+        "additionalProperties": false,
+        "properties": {
+          "file": { "type": "string" },
+          "diff": { "type": "string" },
+          "code": { "type": "string", "pattern": "^MD2S[0-9]{3}$" },
+          "line": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

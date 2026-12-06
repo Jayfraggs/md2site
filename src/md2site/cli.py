@@ -142,6 +142,45 @@ def build_parser() -> argparse.ArgumentParser:
         dest="json_output",
         help="Emit machine-readable JSON summary and diagnostics to stdout.",
     )
+    check_parser.add_argument(
+        "--suggest-patch",
+        action="store_true",
+        help="Propose high-confidence unified diffs for fixable link diagnostics.",
+    )
+
+    # md2site fix [PATH] [--config FILE] [--write] [--force] [--json]
+    fix_parser = subparsers.add_parser(
+        "fix",
+        help="Propose or apply high-confidence fixes for broken local link targets.",
+    )
+    fix_parser.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Target docs directory (default: .).",
+    )
+    fix_parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default=None,
+        help="Path to md2site.config.json.",
+    )
+    fix_parser.add_argument(
+        "--write",
+        action="store_true",
+        help="Apply proposed patches in place (default is dry run).",
+    )
+    fix_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Allow --write even when touched files have uncommitted git changes.",
+    )
+    fix_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit machine-readable JSON summary, diagnostics, and patches to stdout.",
+    )
 
     # md2site watch [PATH] [--config FILE] [--host 127.0.0.1] [--port 8000] [--open]
     watch_parser = subparsers.add_parser(
@@ -362,6 +401,15 @@ def _handle_check(args: argparse.Namespace) -> int:
     has_diags = bool(diags)
     page_count = len(result.site.pages)
     duration_ms = result.duration_ms
+    suggest_patch = bool(getattr(args, "suggest_patch", False))
+    proposals = None
+    unified_diff = ""
+    if suggest_patch:
+        from md2site.patches import format_unified_diffs, generate_patches
+
+        proposals = generate_patches(result.site, diags)
+        if not args.json_output and proposals:
+            unified_diff = format_unified_diffs(cfg, proposals)
 
     if args.json_output:
         del result
@@ -370,6 +418,8 @@ def _handle_check(args: argparse.Namespace) -> int:
                 diags,
                 pages=page_count,
                 duration_ms=duration_ms,
+                patches=proposals,
+                include_fixable=suggest_patch,
             ),
             file=sys.stdout,
         )
@@ -382,6 +432,8 @@ def _handle_check(args: argparse.Namespace) -> int:
             f"[{err_cnt} errors, {warn_cnt} warnings]",
             file=sys.stderr,
         )
+        if unified_diff:
+            sys.stdout.write(unified_diff)
 
     return 1 if has_diags else 0
 
@@ -427,6 +479,96 @@ def _handle_explain(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_fix(args: argparse.Namespace) -> int:
+    from md2site.patches import apply_patches, format_unified_diffs, generate_patches
+
+    try:
+        cfg = _load_cli_config(args.path, config_file=args.config)
+        if not args.json_output:
+            for warn in cfg.warnings:
+                print(f"warning: {warn}", file=sys.stderr)
+        initial = run_pipeline(cfg, drafts=False, write=False)
+    except (ConfigError, OSError) as exc:
+        print(f"md2site fix: {exc}", file=sys.stderr)
+        return 2
+
+    proposals = generate_patches(initial.site, initial.diagnostics)
+    if not args.write:
+        if args.json_output:
+            print(
+                to_json(
+                    initial.diagnostics,
+                    pages=len(initial.site.pages),
+                    duration_ms=initial.duration_ms,
+                    patches=proposals,
+                    include_fixable=True,
+                ),
+                file=sys.stdout,
+            )
+        else:
+            diff_text = format_unified_diffs(cfg, proposals)
+            if diff_text:
+                sys.stdout.write(diff_text)
+                print(
+                    f"Dry run: {len(proposals)} patch(es) proposed "
+                    f"across {len({p.file for p in proposals})} file(s); pass --write to apply.",
+                    file=sys.stderr,
+                )
+            else:
+                print("No high-confidence fixes proposed.", file=sys.stderr)
+        return 0
+
+    report = apply_patches(cfg, proposals, force=args.force)
+    if report.dirty_files:
+        dirty_list = ", ".join(report.dirty_files)
+        print(
+            f"md2site fix: refusing --write with uncommitted git changes in: {dirty_list} "
+            "(pass --force to override)",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not args.json_output:
+        if report.applied_files:
+            rels = [
+                p.resolve().relative_to(cfg.docs_dir.resolve()).as_posix()
+                for p in report.applied_files
+            ]
+            print(
+                f"Applied {len(report.proposals)} patch(es) to {len(report.applied_files)} "
+                f"file(s): {', '.join(rels)}",
+                file=sys.stderr,
+            )
+        else:
+            print("No changes applied.", file=sys.stderr)
+
+    recheck = run_pipeline(cfg, drafts=False, write=False)
+    rem_diags = recheck.diagnostics
+    if args.json_output:
+        rem_patches = generate_patches(recheck.site, rem_diags)
+        print(
+            to_json(
+                rem_diags,
+                pages=len(recheck.site.pages),
+                duration_ms=recheck.duration_ms,
+                patches=rem_patches,
+                include_fixable=True,
+            ),
+            file=sys.stdout,
+        )
+    else:
+        _print_grouped_diagnostics(rem_diags, max_per_code=cfg.max_diagnostics_shown)
+        err_cnt = sum(1 for d in rem_diags if d.level == "error")
+        warn_cnt = sum(1 for d in rem_diags if d.level == "warning")
+        print(
+            f"Re-checked {len(recheck.site.pages)} pages in {recheck.duration_ms} ms "
+            f"[{err_cnt} errors, {warn_cnt} warnings]",
+            file=sys.stderr,
+        )
+
+    return 1 if rem_diags else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a process exit code."""
     parser = build_parser()
@@ -449,6 +591,8 @@ def main(argv: list[str] | None = None) -> int:
         return rc
     if args.command == "explain":
         return _handle_explain(args)
+    if args.command == "fix":
+        return _handle_fix(args)
 
     print(f"md2site {args.command}: not implemented yet", file=sys.stderr)
     return 2

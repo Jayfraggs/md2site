@@ -184,8 +184,12 @@ def to_json(
     *,
     pages: int,
     duration_ms: int,
+    patches: Sequence[object] | None = None,
+    include_fixable: bool = False,
 ) -> str:
     """Serialize summary and diagnostics to the PRD §6.4 JSON document."""
+    from md2site.diagnostics_catalog import CATALOG_BY_CODE
+
     ordered = sorted(diagnostics, key=sort_key)
     errors = sum(1 for d in ordered if d.level == "error")
     warnings = sum(1 for d in ordered if d.level == "warning")
@@ -195,22 +199,44 @@ def to_json(
         "warnings": warnings,
         "duration_ms": duration_ms,
     }
-    if not ordered:
-        return json.dumps({"version": 1, "summary": summary, "diagnostics": []}, indent=2)
-    head = json.dumps({"version": 1, "summary": summary}, indent=2)[:-2]
     dumps = json.dumps
-    items_json = ",\n    ".join(
-        dumps(
+    patch_block = ""
+    if patches is not None:
+        patch_items = [
             {
-                "level": d.level,
-                "code": d.code,
-                "file": d.file,
-                "line": d.line,
-                "message": d.message,
-                "target": d.target,
-                "suggestion": d.suggestion,
+                "file": getattr(p, "file", ""),
+                "diff": getattr(p, "diff", ""),
+                "code": getattr(p, "code", ""),
+                "line": getattr(p, "line", 1),
             }
-        )
-        for d in ordered
-    )
-    return f'{head},\n  "diagnostics": [\n    {items_json}\n  ]\n}}'
+            for p in patches
+        ]
+        if patch_items:
+            patches_json = ",\n    ".join(dumps(item) for item in patch_items)
+            patch_block = f',\n  "patches": [\n    {patches_json}\n  ]'
+        else:
+            patch_block = ',\n  "patches": []'
+
+    if not ordered:
+        head = dumps({"version": 1, "summary": summary}, indent=2)[:-2]
+        return f'{head},\n  "diagnostics": []{patch_block}\n}}'
+
+    head = dumps({"version": 1, "summary": summary}, indent=2)[:-2]
+    items_json_parts: list[str] = []
+    for d in ordered:
+        entry: dict[str, object] = {
+            "level": d.level,
+            "code": d.code,
+            "file": d.file,
+            "line": d.line,
+            "message": d.message,
+            "target": d.target,
+            "suggestion": d.suggestion,
+        }
+        if include_fixable:
+            spec = CATALOG_BY_CODE.get(d.code)
+            entry["fixable"] = bool(spec.fixable) if spec is not None else False
+        items_json_parts.append(dumps(entry))
+
+    items_json = ",\n    ".join(items_json_parts)
+    return f'{head},\n  "diagnostics": [\n    {items_json}\n  ]{patch_block}\n}}'
