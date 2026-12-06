@@ -13,16 +13,16 @@ max_rss_mb = 768.0
 [corpus.mkdocs_material.baseline]
 pages = 85
 errors = 0
-warnings = 100
-MD2S001 = 4
+warnings = 104
+MD2S001 = 5
 MD2S002 = 0
 MD2S004 = 0
-MD2S005 = 83
+MD2S005 = 86
 unrendered_math_pct = 1.18
 
 [corpus.mkdocs_material.baseline.syntax_leaks]
-admonition = 80
-tab = 275
+admonition = 0
+tab = 0
 container = 0
 attr_list = 0
 toc = 0
@@ -48,6 +48,6 @@ unrendered_math_pct = 0.00
 [corpus.vuejs_docs.baseline.syntax_leaks]
 admonition = 0
 tab = 0
-container = 25
+container = 0
 attr_list = 0
 toc = 0

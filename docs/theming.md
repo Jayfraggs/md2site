@@ -20,3 +20,10 @@ All styling, templates, and client scripts live under [`render.py`](../src/md2si
 - Sticky "On this page" H2/H3 table of contents with `IntersectionObserver` scrollspy.
 - Breadcrumbs, document-order Previous/Next links, hover-revealed heading `#` anchors, and one-click Copy buttons on every code fence.
 - Mobile drawer layout below 900 px and clean `@media print` stylesheet.
+
+## Callouts & Content Tabs
+
+- Callout accent variables (`--callout-note`, `--callout-tip`, `--callout-important`, `--callout-warning`, `--callout-caution`) apply across GitHub alerts, `!!!`/`???` admonitions, and `:::` containers; per-alias custom rules can target `[data-callout="<type>"]` in `custom.css`.
+- [`app.js`](../src/md2site/static/js/app.js) progressively enhances `.tabs` with `data-ready="true"`, `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation, cross-group label synchronization, and `localStorage["md2site-tabs"]` persistence.
+- Both `.tabs:not([data-ready])` (no JavaScript) and `@media print` hide `.tabs-list` and display every `.tab-panel` stacked with its `data-label` heading.
+

@@ -226,6 +226,13 @@ def test_registered_regex_is_linearish(key: str) -> None:
                 + ("x " * max(1, n // 4))
             ),
         ),
+        ("tabs_group_repeat", lambda n: '=== "T"\n    body\n' * max(1, n // 20)),
+        (
+            "code_group_repeat",
+            lambda n: (
+                "::: code-group\n" + ("```sh [pkg]\necho ok\n```\n" * max(1, n // 30)) + ":::\n"
+            ),
+        ),
     ],
 )
 def test_custom_parser_rules_are_linearish(name: str, make_input: Callable[[int], str]) -> None:

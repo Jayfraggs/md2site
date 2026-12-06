@@ -43,6 +43,15 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
         "# Home Page\n\n"
         "Searchable phrase: **AlphaKiloZulu**.\n\n"
         "See [Deep Leaf](a/b/c/leaf.md).\n\n"
+        '=== "Linux"\n'
+        "    Linux body A.\n\n"
+        '=== "macOS"\n'
+        "    macOS body A.\n\n"
+        "Between.\n\n"
+        '=== "Linux"\n'
+        "    Linux body B.\n\n"
+        '=== "macOS"\n'
+        "    macOS body B.\n\n"
         "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n",
         encoding="utf-8",
     )
@@ -98,6 +107,22 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                 svg_count = page.locator("svg").count()
                 assert svg_count >= 1, "Expected Mermaid SVG output on index page"
 
+                # 2b. Content tabs keyboard nav, cross-group sync, and print mode
+                first_tabs = page.locator(".tabs").first
+                first_linux = first_tabs.locator('.tab:has-text("Linux")')
+                first_linux.focus()
+                page.keyboard.press("ArrowRight")
+                second_macos = page.locator(".tabs").nth(1).locator('.tab:has-text("macOS")')
+                assert second_macos.get_attribute("aria-selected") == "true"
+                assert page.locator(".tab-panel:has-text('macOS body B.')").is_visible()
+                assert not page.locator(".tab-panel:has-text('Linux body B.')").is_visible()
+
+                # Print CSS expands all tab panels and hides tab list
+                page.emulate_media(media="print")
+                assert page.locator(".tab-panel:has-text('Linux body A.')").is_visible()
+                assert page.locator(".tab-panel:has-text('macOS body A.')").is_visible()
+                page.emulate_media(media="screen")
+
                 # 3. Ctrl+K search modal & timing
                 page.keyboard.press("Control+k")
                 modal = page.locator(".search-modal")
@@ -135,6 +160,16 @@ def test_browser_file_uri_smoke(tmp_path: Path) -> None:
                     "document.documentElement.scrollWidth - document.documentElement.clientWidth"
                 )
                 assert overflow <= 2, f"Horizontal overflow on 375px viewport: {overflow}px"
+
+                # 7. No-JS progressive fallback shows all tab panels stacked
+                nojs_ctx = browser.new_context(java_script_enabled=False)
+                try:
+                    nojs_page = nojs_ctx.new_page()
+                    nojs_page.goto((out / "index.html").as_uri(), wait_until="load")
+                    assert nojs_page.locator(".tab-panel:has-text('Linux body A.')").is_visible()
+                    assert nojs_page.locator(".tab-panel:has-text('macOS body A.')").is_visible()
+                finally:
+                    nojs_ctx.close()
 
                 assert not non_file_requests, (
                     f"Non-file network requests detected: {non_file_requests}"

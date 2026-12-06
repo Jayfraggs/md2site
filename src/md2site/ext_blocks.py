@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from bisect import bisect_right
 
 from markdown_it import MarkdownIt
@@ -375,6 +376,86 @@ def _container_rule(state: StateBlock, startLine: int, endLine: int, silent: boo
     old_line_max = state.lineMax
     old_level = state.level
 
+    if orig_low == "code-group":
+        saved_len = len(state.tokens)
+        try:
+            state.parentType = "container"
+            state.lineMax = next_line
+            state.level = old_level + 1
+            if startLine + 1 < next_line:
+                state.md.block.tokenize(state, startLine + 1, next_line)
+        finally:
+            state.parentType = old_parent
+            state.lineMax = old_line_max
+            state.level = old_level
+
+        inner_tokens = state.tokens[saved_len:]
+        del state.tokens[saved_len:]
+        fences = [tok for tok in inner_tokens if tok.type == "fence"]
+        if fences:
+            cg_items: list[tuple[str, object]] = []
+            for fence_tok in fences:
+                cg_label, clean_info = _extract_code_group_label(fence_tok.info)
+                fence_tok.info = clean_info
+                cg_items.append((cg_label, fence_tok))
+            cg_labels = [lbl for lbl, _ in cg_items]
+            id_pairs = _tab_group_ids(state, cg_labels)
+
+            tok_tabs_open = state.push("tabs_open", "div", 1)
+            tok_tabs_open.markup = ":" * marker_count
+            tok_tabs_open.block = True
+            tok_tabs_open.meta = {"labels": cg_labels}
+            tok_tabs_open.map = [startLine, next_line]
+
+            tok_list_open = state.push("tabs_list_open", "div", 1)
+            tok_list_open.block = True
+            for idx, (lbl, (tab_id, panel_id)) in enumerate(zip(cg_labels, id_pairs, strict=True)):
+                btn = state.push("tab_button", "button", 0)
+                btn.block = True
+                btn.meta = {
+                    "label": lbl,
+                    "tab_id": tab_id,
+                    "panel_id": panel_id,
+                    "selected": idx == 0,
+                }
+            tok_list_close = state.push("tabs_list_close", "div", -1)
+            tok_list_close.block = True
+
+            for idx, ((lbl, fence_tok), (tab_id, panel_id)) in enumerate(
+                zip(cg_items, id_pairs, strict=True)
+            ):
+                p_open = state.push("tab_panel_open", "div", 1)
+                p_open.block = True
+                p_open.meta = {
+                    "label": lbl,
+                    "tab_id": tab_id,
+                    "panel_id": panel_id,
+                    "selected": idx == 0,
+                }
+                p_open.map = fence_tok.map  # type: ignore[attr-defined]
+                state.tokens.append(fence_tok)  # type: ignore[arg-type]
+                p_close = state.push("tab_panel_close", "div", -1)
+                p_close.block = True
+
+            tok_tabs_close = state.push("tabs_close", "div", -1)
+            tok_tabs_close.markup = ":" * marker_count
+            tok_tabs_close.block = True
+
+            state.line = next_line + (1 if auto_closed else 0)
+            return True
+
+        tok_open = state.push("container_raw_open", "div", 1)
+        tok_open.markup = ":" * marker_count
+        tok_open.block = True
+        tok_open.meta = {"orig_type": orig_low}
+        tok_open.map = [startLine, next_line]
+        state.tokens.extend(inner_tokens)
+        tok_close = state.push("container_raw_close", "div", -1)
+        tok_close.markup = ":" * marker_count
+        tok_close.block = True
+        state.line = next_line + (1 if auto_closed else 0)
+        return True
+
     is_raw = orig_low in ("v-pre", "raw")
     is_details = orig_low == "details"
 
@@ -421,8 +502,214 @@ def _container_rule(state: StateBlock, startLine: int, endLine: int, silent: boo
     return True
 
 
+def _parse_tab_header(params: str) -> str | None:
+    """Parse ``"Label"`` or ``'Label'`` following ``===`` on a tab header line."""
+    trimmed = params[:_MAX_BLOCK_HEADER_CHARS].strip()
+    if len(trimmed) < 2 or trimmed[0] not in ('"', "'"):
+        return None
+    q = trimmed[0]
+    chars: list[str] = []
+    i = 1
+    n = len(trimmed)
+    while i < n:
+        ch = trimmed[i]
+        if ch == "\\" and i + 1 < n and trimmed[i + 1] in (q, "\\"):
+            chars.append(trimmed[i + 1])
+            i += 2
+            continue
+        if ch == q:
+            if trimmed[i + 1 :].strip():
+                return None
+            return "".join(chars)
+        chars.append(ch)
+        i += 1
+    return None
+
+
+def _tab_group_ids(state: StateBlock, labels: list[str]) -> list[tuple[str, str]]:
+    """Generate deterministic ``(tab_id, panel_id)`` pairs for a tab group."""
+    group_idx = int(state.env.get("_md2s_tab_group_idx", 0))
+    state.env["_md2s_tab_group_idx"] = group_idx + 1
+    page_rel = str(state.env.get("page_rel", ""))
+
+    seen: dict[str, int] = {}
+    pairs: list[tuple[str, str]] = []
+    for label in labels:
+        digest = hashlib.sha1(f"{page_rel}:{group_idx}:{label}".encode()).hexdigest()[:8]
+        count = seen.get(digest, 0) + 1
+        seen[digest] = count
+        suffix = digest if count == 1 else f"{digest}-{count}"
+        pairs.append((f"tab-{suffix}", f"panel-{suffix}"))
+    return pairs
+
+
+def _extract_code_group_label(info: str) -> tuple[str, str]:
+    """Extract optional ``[label]`` from code-group fence info and return cleaned info."""
+    raw = info[:_MAX_BLOCK_HEADER_CHARS].strip()
+    in_quote: str | None = None
+    i = 0
+    n = len(raw)
+    while i < n:
+        ch = raw[i]
+        if in_quote is not None:
+            if ch == in_quote and (i == 0 or raw[i - 1] != "\\"):
+                in_quote = None
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            in_quote = ch
+            i += 1
+            continue
+        if ch == "[" and (i == 0 or raw[i - 1] in (" ", "\t")):
+            close_idx = raw.find("]", i + 1)
+            if close_idx != -1:
+                label = raw[i + 1 : close_idx].strip()
+                before = raw[:i].rstrip()
+                after = raw[close_idx + 1 :].lstrip()
+                clean = f"{before} {after}".strip() if (before and after) else (before or after)
+                if label:
+                    return label, clean
+                raw = clean
+                n = len(raw)
+                continue
+        i += 1
+
+    fallback = "Code"
+    for part in raw.split():
+        if not part.startswith("{") and "=" not in part:
+            fallback = part
+            break
+    return fallback, raw
+
+
+def _match_tab_line(state: StateBlock, line: int) -> str | None:
+    """Return tab label if ``line`` is a valid ``=== "Label"`` line, else ``None``."""
+    start = state.bMarks[line] + state.tShift[line]
+    maximum = state.eMarks[line]
+    if start + 5 > maximum:
+        return None
+    src = state.src
+    if not src.startswith("===", start) or src[start + 3] not in (" ", "\t"):
+        return None
+    return _parse_tab_header(src[start + 3 : maximum])
+
+
+def _tab_rule(state: StateBlock, startLine: int, endLine: int, silent: bool) -> bool:
+    if is_code_block(state, startLine):
+        return False
+
+    label = _match_tab_line(state, startLine)
+    if label is None:
+        return False
+
+    if silent:
+        return True
+
+    max_nest = min(_MAX_BLOCK_NESTING, int(state.md.options.maxNesting))
+    if state.level + 1 >= max_nest:
+        _record_nesting_limit_once(state, startLine, f'=== "{label[:24]}"')
+        return False
+
+    base_indent = state.blkIndent
+    body_indent = base_indent + 4
+
+    tabs: list[tuple[str, int, int, int]] = []
+    cur_label = label
+    cur_header_ln = startLine
+    last_content = startLine
+    scan = startLine + 1
+
+    while scan < endLine:
+        if state.isEmpty(scan):
+            scan += 1
+            continue
+        indent = state.sCount[scan]
+        if indent >= body_indent:
+            last_content = scan
+            scan += 1
+            continue
+        if indent < base_indent:
+            break
+        next_label = _match_tab_line(state, scan)
+        if next_label is not None:
+            tabs.append((cur_label, cur_header_ln, cur_header_ln + 1, last_content + 1))
+            cur_label = next_label
+            cur_header_ln = scan
+            last_content = scan
+            scan += 1
+            continue
+        break
+
+    tabs.append((cur_label, cur_header_ln, cur_header_ln + 1, last_content + 1))
+    group_end_line = last_content + 1
+
+    labels = [item[0] for item in tabs]
+    id_pairs = _tab_group_ids(state, labels)
+
+    tok_open = state.push("tabs_open", "div", 1)
+    tok_open.markup = "==="
+    tok_open.block = True
+    tok_open.meta = {"labels": labels}
+    tok_open.map = [startLine, group_end_line]
+
+    tok_list_open = state.push("tabs_list_open", "div", 1)
+    tok_list_open.block = True
+    for idx, (tab_lbl, (tab_id, panel_id)) in enumerate(zip(labels, id_pairs, strict=True)):
+        btn = state.push("tab_button", "button", 0)
+        btn.block = True
+        btn.meta = {
+            "label": tab_lbl,
+            "tab_id": tab_id,
+            "panel_id": panel_id,
+            "selected": idx == 0,
+        }
+    tok_list_close = state.push("tabs_list_close", "div", -1)
+    tok_list_close.block = True
+
+    old_parent = state.parentType
+    old_line_max = state.lineMax
+    old_indent = state.blkIndent
+    old_level = state.level
+
+    for idx, ((tab_lbl, hdr_ln, b_start, b_end), (tab_id, panel_id)) in enumerate(
+        zip(tabs, id_pairs, strict=True)
+    ):
+        p_open = state.push("tab_panel_open", "div", 1)
+        p_open.markup = "==="
+        p_open.block = True
+        p_open.meta = {
+            "label": tab_lbl,
+            "tab_id": tab_id,
+            "panel_id": panel_id,
+            "selected": idx == 0,
+        }
+        p_open.map = [hdr_ln, b_end]
+        if b_start < b_end:
+            try:
+                state.parentType = "container"
+                state.blkIndent = body_indent
+                state.lineMax = b_end
+                state.level = old_level + 1
+                state.md.block.tokenize(state, b_start, b_end)
+            finally:
+                state.parentType = old_parent
+                state.blkIndent = old_indent
+                state.lineMax = old_line_max
+                state.level = old_level
+        p_close = state.push("tab_panel_close", "div", -1)
+        p_close.markup = "==="
+        p_close.block = True
+
+    tok_close = state.push("tabs_close", "div", -1)
+    tok_close.markup = "==="
+    tok_close.block = True
+
+    state.line = group_end_line
+    return True
+
+
 def admonitions_and_containers_plugin(md: MarkdownIt) -> None:
-    """Register MkDocs admonitions (``!!!``/``???``) and VitePress containers (``:::``)."""
+    """Register MkDocs admonitions (``!!!``/``???``), containers (``:::``), and tabs (``===``)."""
     md.block.ruler.before(
         "fence",
         "md2site_admonition",
@@ -433,6 +720,12 @@ def admonitions_and_containers_plugin(md: MarkdownIt) -> None:
         "fence",
         "md2site_container",
         _container_rule,
+        {"alt": ["paragraph", "reference", "blockquote", "list"]},
+    )
+    md.block.ruler.before(
+        "fence",
+        "md2site_tab",
+        _tab_rule,
         {"alt": ["paragraph", "reference", "blockquote", "list"]},
     )
 

@@ -11,12 +11,12 @@ from md2site.markdown import make_engine, parse, render
 from md2site.model import Page
 
 
-def _parse_and_render(body: str) -> tuple[Page, str]:
+def _parse_and_render(body: str, *, rel: str = "doc.md") -> tuple[Page, str]:
     engine = make_engine(Config())
     page = Page(
-        src=Path("/tmp/doc.md"),
-        rel=PurePosixPath("doc.md"),
-        out_rel=PurePosixPath("doc.html"),
+        src=Path("/tmp") / rel,
+        rel=PurePosixPath(rel),
+        out_rel=PurePosixPath(rel).with_suffix(".html"),
         title="Doc",
         order=None,
         hidden=False,
@@ -167,3 +167,109 @@ def test_callout_title_escapes_script_and_quotes() -> None:
     )
     assert "<script>" not in html_out
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_out
+
+
+def test_content_tabs_grouping_nesting_fences_and_determinism() -> None:
+    md = (
+        '=== "Linux"\n'
+        "    ```bash\n"
+        "    ./run.sh\n"
+        "    ```\n\n"
+        '    !!! note "Tip inside tab"\n'
+        "        Nested callout body.\n\n"
+        '=== "macOS"\n'
+        "    ```bash\n"
+        "    brew install md2site\n"
+        "    ```\n\n"
+        "Between tab groups.\n\n"
+        '=== "Only Tab"\n'
+        "    Solo content.\n"
+    )
+    p1, h1 = _parse_and_render(md, rel="guide/install.md")
+    p2, h2 = _parse_and_render(md, rel="guide/install.md")
+    _, h_other = _parse_and_render(md, rel="guide/other.md")
+
+    assert h1 == h2
+    assert h1 != h_other  # Deterministic IDs depend on page_rel
+    assert h1.count('class="tabs" data-tabs') == 2
+    assert h1.count('role="tablist"') == 2
+    assert h1.count('role="tab"') == 3
+    assert h1.count('role="tabpanel"') == 3
+    assert h1.count('aria-selected="true"') == 2
+    assert h1.count('aria-selected="false"') == 1
+    assert 'hidden=""' not in h1 and " hidden>" not in h1  # no hidden in static HTML
+    assert "=== " not in h1
+    assert 'data-callout="note"' in h1
+    assert "Linux" in p1.text
+    assert "macOS" in p1.text
+    assert "Nested callout body." in p1.text
+
+
+def test_tabs_duplicate_labels_nested_tabs_and_xss_escaping() -> None:
+    md = (
+        '=== "Same"\n'
+        "    First panel.\n\n"
+        '=== "Same"\n'
+        "    Second panel.\n\n"
+        '=== "Outer"\n'
+        '    === "Inner A"\n'
+        "        Deep text.\n\n"
+        '    === "Inner B"\n'
+        "        Deep two.\n\n"
+        "After nested.\n\n"
+        '=== "<script>alert(1)</script> & \\"q\\""\n'
+        "    Clean.\n"
+    )
+    _, html_out = _parse_and_render(md)
+    # Duplicate labels produce distinct deterministic ids (-2 suffix on second)
+    import re
+
+    tab_ids = re.findall(r'id="(tab-[a-f0-9-]+)"', html_out)
+    panel_ids = re.findall(r'id="(panel-[a-f0-9-]+)"', html_out)
+    assert len(tab_ids) == len(set(tab_ids)) == 6
+    assert len(panel_ids) == len(set(panel_ids)) == 6
+    assert any(tid.endswith("-2") for tid in tab_ids)
+    assert "<script>" not in html_out
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_out
+    assert "Deep text." in html_out
+
+
+def test_code_group_labels_fallback_and_crlf() -> None:
+    md = (
+        "::: code-group\r\n"
+        "```sh [npm]\r\n"
+        "npm i md2site\r\n"
+        "```\r\n"
+        "```sh [pnpm]\r\n"
+        "pnpm add md2site\r\n"
+        "```\r\n"
+        "```python\r\n"
+        "print(1)\r\n"
+        "```\r\n"
+        ":::\r\n"
+    )
+    page, html_out = _parse_and_render(md)
+    assert not page.meta.get("_parse_diagnostics")
+    assert 'role="tab"' in html_out
+    assert ">npm<" in html_out
+    assert ">pnpm<" in html_out
+    assert ">python<" in html_out
+    assert "::: code-group" not in html_out
+    assert "npm" in page.text
+    assert "pnpm" in page.text
+
+
+def test_tabs_crlf_and_tab_indentation_and_10k_tabs_linear() -> None:
+    md = '=== "Alpha"\r\n\tIndented by tab.\r\n\r\n=== "Beta"\r\n\tSecond panel.\r\n'
+    _, html_out = _parse_and_render(md)
+    assert ">Alpha<" in html_out
+    assert ">Beta<" in html_out
+    assert "Indented by tab." in html_out
+    assert "Second panel." in html_out
+
+    many = '=== "T"\n    line\n' * 10_000
+    t0 = __import__("time").perf_counter()
+    _, huge_html = _parse_and_render(many)
+    elapsed = __import__("time").perf_counter() - t0
+    assert elapsed < 3.0
+    assert huge_html.count('role="tab"') == 10_000

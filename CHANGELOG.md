@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bounded front matter scanning (`max_front_matter_bytes`: `262144` default) and grouped/capped terminal diagnostics (`max_diagnostics_shown`: `200` per code default with `(+N more on this page)` repeat collapsing while keeping `--json` complete).
 - Inline Markdown authoring extensions: bare-URL/email autolinks (`linkify`), `==mark==`, `~sub~`, `^sup^` (`inline_extras`), ~175 built-in emoji shortcodes (`emoji` in `emoji_data.py`), definition lists (`<dl><dt><dd>`), custom heading IDs `{#custom-id}` with upfront reservation and `MD2S013` duplicate-ID diagnostics, standalone `[TOC]` / fallback `[[toc]]` inline contents (`toc_marker`, `toc_depth`), and rich code-fence metadata (`title`, `{lines}`, `hl_lines`, `showLineNumbers`, `linenums`) with non-copied line numbers (`docs/markdown-extensions.md`).
 - Rendered GFM strikethrough (`~~…~~`) as `<del>` for CommonMark/GFM manifest parity.
+- Block authoring extensions in `ext_blocks.py`: MkDocs admonitions (`!!!`, `???`, `???+`, `inline`/`end` modifiers, empty titles), VitePress containers (`::: type`, `details`, `v-pre`/`raw`, `code-group`), unified `.callout` styling with `data-callout` hooks, `MD2S015` warnings on unterminated containers and nesting limit overflow, and accessible content tabs (`=== "Label"`) with `ArrowLeft`/`ArrowRight`/`Home`/`End` navigation, cross-group sync, `localStorage["md2site-tabs"]` persistence, no-JS stacked fallback, and print expansion.
+
 
 ### Fixed
 

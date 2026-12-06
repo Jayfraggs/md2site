@@ -548,6 +548,58 @@ def make_engine(config: Config) -> MarkdownIt:
     ) -> str:
         return "</div>\n"
 
+    def _render_tabs_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return '<div class="tabs" data-tabs>\n'
+
+    def _render_tabs_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return "</div>\n"
+
+    def _render_tabs_list_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return '<div class="tabs-list" role="tablist">\n'
+
+    def _render_tabs_list_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return "</div>\n"
+
+    def _render_tab_button(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        meta = tokens[idx].meta or {}
+        tab_id = html.escape(str(meta.get("tab_id", "")), quote=True)
+        panel_id = html.escape(str(meta.get("panel_id", "")), quote=True)
+        selected = "true" if meta.get("selected") else "false"
+        tabindex = "0" if meta.get("selected") else "-1"
+        label_html = html.escape(str(meta.get("label", "")))
+        return (
+            f'<button class="tab" type="button" role="tab" id="{tab_id}" '
+            f'aria-controls="{panel_id}" aria-selected="{selected}" '
+            f'tabindex="{tabindex}">{label_html}</button>\n'
+        )
+
+    def _render_tab_panel_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        meta = tokens[idx].meta or {}
+        tab_id = html.escape(str(meta.get("tab_id", "")), quote=True)
+        panel_id = html.escape(str(meta.get("panel_id", "")), quote=True)
+        label_attr = html.escape(str(meta.get("label", "")), quote=True)
+        return (
+            f'<div class="tab-panel" role="tabpanel" id="{panel_id}" '
+            f'aria-labelledby="{tab_id}" data-label="{label_attr}">\n'
+        )
+
+    def _render_tab_panel_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return "</div>\n"
+
     def _render_table_open(
         tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
     ) -> str:
@@ -592,6 +644,13 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["callout_close"] = _render_callout_close
     md.renderer.rules["container_raw_open"] = _render_container_raw_open
     md.renderer.rules["container_raw_close"] = _render_container_raw_close
+    md.renderer.rules["tabs_open"] = _render_tabs_open
+    md.renderer.rules["tabs_close"] = _render_tabs_close
+    md.renderer.rules["tabs_list_open"] = _render_tabs_list_open
+    md.renderer.rules["tabs_list_close"] = _render_tabs_list_close
+    md.renderer.rules["tab_button"] = _render_tab_button
+    md.renderer.rules["tab_panel_open"] = _render_tab_panel_open
+    md.renderer.rules["tab_panel_close"] = _render_tab_panel_close
     md.renderer.rules["table_open"] = _render_table_open
     md.renderer.rules["table_close"] = _render_table_close
     md.renderer.rules["fence"] = _render_fence_rule
@@ -623,6 +682,12 @@ def _extract_plain_text(tokens: Sequence[Token]) -> str:
                 cleaned_title = " ".join(str(callout_title).split())
                 if cleaned_title:
                     chunks.append(cleaned_title)
+            continue
+        if token.type == "tabs_open":
+            for tab_lbl in token.meta.get("labels", ()):
+                cleaned_lbl = " ".join(str(tab_lbl).split())
+                if cleaned_lbl:
+                    chunks.append(cleaned_lbl)
             continue
         if token.type != "inline":
             continue

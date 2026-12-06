@@ -11,3 +11,5 @@ toc_marker
 code_meta
 admonitions
 containers
+tabs
+code_group

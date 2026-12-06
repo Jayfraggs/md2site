@@ -136,6 +136,26 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
             '```unknown hl_lines="1-99999999" linenums="10"\none\n```\n',
         ]
     )
+    admon = st.sampled_from(
+        [
+            '!!! note "Admon"\n    body line\n',
+            '???+ tip ""\n    untitled toggle\n',
+            "??? info\n    collapsed info\n",
+        ]
+    )
+    container_blk = st.sampled_from(
+        [
+            "::: warning Watch Out\nBody text.\n:::\n",
+            "::: danger Unclosed\nTrailing body.\n",
+            "::: v-pre\n{{ raw }}\n:::\n",
+        ]
+    )
+    tabs_blk = st.sampled_from(
+        [
+            '=== "One"\n    first\n=== "Two"\n    second\n',
+            "::: code-group\n```sh [npm]\nnpm i\n```\n```sh [pnpm]\npnpm i\n```\n:::\n",
+        ]
+    )
 
     return st.one_of(
         heading,
@@ -146,6 +166,9 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         fence_meta,
         table,
         callout,
+        admon,
+        container_blk,
+        tabs_blk,
         footnote,
         task,
         deflist,

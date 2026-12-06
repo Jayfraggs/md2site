@@ -756,6 +756,85 @@ details.callout:not([open]) > summary.callout-title {
   margin: 1rem 0;
 }
 
+/* Content tabs */
+.tabs {
+  margin: 1.25rem 0;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background-color: var(--bg-primary);
+}
+
+.tabs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.35rem 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--bg-code);
+  border-top-left-radius: 0.45rem;
+  border-top-right-radius: 0.45rem;
+}
+
+.tab {
+  appearance: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+  border-top-left-radius: 0.3rem;
+  border-top-right-radius: 0.3rem;
+}
+
+.tab:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.tab-panel {
+  padding: 0.9rem 1rem;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.tab-panel > :first-child {
+  margin-top: 0;
+}
+
+.tab-panel > :last-child {
+  margin-bottom: 0;
+}
+
+/* No-JS graceful degradation: stack all panels with their labels */
+.tabs:not([data-ready]) .tabs-list {
+  display: none;
+}
+
+.tabs:not([data-ready]) .tab-panel + .tab-panel {
+  border-top: 1px solid var(--border);
+}
+
+.tabs:not([data-ready]) .tab-panel::before {
+  content: attr(data-label);
+  display: block;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
 /* Task lists & Footnotes */
 .contains-task-list {
   list-style: none;
@@ -1102,8 +1181,26 @@ details.callout:not([open]) > summary.callout-title {
   .prevnext,
   .copy-btn,
   .anchor,
-  .site-footer {
+  .site-footer,
+  .tabs-list {
     display: none !important;
+  }
+
+  .tab-panel,
+  .tab-panel[hidden] {
+    display: block !important;
+  }
+
+  .tab-panel::before {
+    content: attr(data-label);
+    display: block;
+    font-weight: 600;
+    font-size: 0.85rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .tab-panel + .tab-panel {
+    margin-top: 0.75rem;
   }
 
   body,

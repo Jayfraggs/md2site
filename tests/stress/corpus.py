@@ -201,6 +201,10 @@ def mixed_site(docs: Path, n: int, *, seed: int = 42) -> None:
         extras = (
             "Feature ==highlight== H~2~O x^2^ :rocket: https://example.com/docs\n\n"
             "Term\n:   Defined entry.\n\n"
+            '!!! note "Stress Admonition"\n    Admonition body.\n\n'
+            '=== "Python"\n    ```python\n    print(1)\n    ```\n\n'
+            '=== "Bash"\n    ```bash\n    echo 1\n    ```\n\n'
+            "::: tip Container\nTip content.\n:::\n\n"
             if i % 2 == 0
             else ""
         )

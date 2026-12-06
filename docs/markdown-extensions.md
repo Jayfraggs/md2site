@@ -87,3 +87,45 @@ Supported attributes (unknown `key=value` tokens are ignored):
 - **Line highlights:** `{2,4-6}` or `hl_lines="2 4-6"` wraps matching lines in `<span class="hll">`. Out-of-bounds ranges are clamped to the block's actual line count.
 - **Line numbers:** `showLineNumbers` enables line numbers (`data-line-numbers="true"`); `linenums="10"` sets the starting number (`data-line-start="10"`). Line numbers are rendered non-selectable and excluded when copying code.
 - **Budget fallback:** Fences exceeding `max_highlight_bytes` fall back to plain `<pre><code>` while still honoring `title`, `hl_lines`, and line numbers.
+
+## Admonitions (`!!!`, `???`, `???+`) & Containers (`:::`)
+
+Implemented with linear-time block rules in [`ext_blocks.py`](../src/md2site/ext_blocks.py) sharing unified `.callout` HTML and CSS with GitHub alerts (`> [!NOTE]`):
+
+```markdown
+!!! tip "Deployment Tip"
+    Use `md2site build --strict` in CI.
+
+??? info "Collapsed Details"
+    Hidden until expanded.
+
+::: warning Watch Out
+VitePress-style fenced container with auto-closed EOF diagnostic `MD2S015` if missing `:::`.
+:::
+```
+
+- **Admonition modifiers:** `!!! type "Title"`, collapsible `???` (closed), `???+` (initially open), `inline` / `end` position modifiers, untitled `""` callouts, and 4-space indented nesting inside lists, blockquotes, fences, and callouts.
+- **Type mapping:** Every callout emits `data-callout="<original-type>"` alongside its mapped `.callout-<kind>` class (`note`, `info`, `tip`, `important`, `warning`, `caution` — mapping aliases such as `hint`/`success`/`done` to `tip`, `question`/`faq`/`help` to `important`, `attention`/`caution` (admonition/container) to `warning`, and `danger`/`error`/`bug`/`fail` to `caution`; unknown types fall back to `note`).
+- **Special containers:** `::: details [Title]` renders `<details class="callout">`, `::: v-pre` and `::: raw` render `<div class="container-raw">`, and `::: code-group` turns fenced code blocks with `[label]` markers (` ```sh [npm] `) into tabbed panels.
+- **Safety bounds (`MD2S015`):** Unterminated `:::` containers emit `MD2S015` and auto-close cleanly at EOF; nesting beyond Markdown-It's block nesting bound emits one `MD2S015` warning and keeps deeper blocks as literal text without crashing or dropping content.
+
+## Content Tabs (`=== "Label"`) & Code Groups (`::: code-group`)
+
+Group consecutive `=== "Label"` blocks sharing indentation with 4-space indented bodies (fences, nested callouts, or nested tabs):
+
+```markdown
+=== "Linux"
+    ```bash
+    pip install md2site
+    ```
+
+=== "macOS"
+    ```bash
+    brew install md2site
+    ```
+```
+
+- Renders ARIA tabs (`role="tablist"`, `role="tab"`, `role="tabpanel"`) with deterministic IDs derived from page path, group index, and label.
+- Static HTML never sets `hidden`, so disabling JavaScript or printing shows every tab panel stacked cleanly with its `data-label` heading.
+- Tab labels and panel contents are both indexed for full-text search.
+

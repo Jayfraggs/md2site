@@ -293,12 +293,143 @@
     }
   }
 
+  function initTabs() {
+    var TAB_STORAGE_KEY = "md2site-tabs";
+    var groups = document.querySelectorAll(".tabs");
+    if (!groups.length) {
+      return;
+    }
+
+    function readSavedLabel() {
+      try {
+        return localStorage.getItem(TAB_STORAGE_KEY);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function writeSavedLabel(label) {
+      try {
+        localStorage.setItem(TAB_STORAGE_KEY, label);
+      } catch (e) {}
+    }
+
+    function directChildrenByClass(parent, className) {
+      var out = [];
+      var children = parent.children;
+      for (var i = 0; i < children.length; i++) {
+        if (children[i].classList && children[i].classList.contains(className)) {
+          out.push(children[i]);
+        }
+      }
+      return out;
+    }
+
+    function getGroupParts(group) {
+      var lists = directChildrenByClass(group, "tabs-list");
+      var tabs = lists.length ? directChildrenByClass(lists[0], "tab") : [];
+      var panels = directChildrenByClass(group, "tab-panel");
+      return { tabs: tabs, panels: panels };
+    }
+
+    function activateGroup(group, targetIndex) {
+      var parts = getGroupParts(group);
+      var tabs = parts.tabs;
+      var panels = parts.panels;
+      if (!tabs.length || targetIndex < 0 || targetIndex >= tabs.length) {
+        return null;
+      }
+      for (var i = 0; i < tabs.length; i++) {
+        var active = i === targetIndex;
+        tabs[i].setAttribute("aria-selected", active ? "true" : "false");
+        tabs[i].setAttribute("tabindex", active ? "0" : "-1");
+        if (panels[i]) {
+          panels[i].hidden = !active;
+        }
+      }
+      return tabs[targetIndex].textContent || "";
+    }
+
+    function syncMatchingGroups(label, sourceGroup) {
+      if (!label) {
+        return;
+      }
+      for (var g = 0; g < groups.length; g++) {
+        var grp = groups[g];
+        if (grp === sourceGroup) {
+          continue;
+        }
+        var tabs = getGroupParts(grp).tabs;
+        for (var t = 0; t < tabs.length; t++) {
+          if ((tabs[t].textContent || "") === label) {
+            activateGroup(grp, t);
+            break;
+          }
+        }
+      }
+    }
+
+    var savedLabel = readSavedLabel();
+
+    for (var g = 0; g < groups.length; g++) {
+      (function (group) {
+        var tabs = getGroupParts(group).tabs;
+        var initialIdx = 0;
+        if (savedLabel) {
+          for (var i = 0; i < tabs.length; i++) {
+            if ((tabs[i].textContent || "") === savedLabel) {
+              initialIdx = i;
+              break;
+            }
+          }
+        }
+        activateGroup(group, initialIdx);
+        group.setAttribute("data-ready", "true");
+
+        for (var j = 0; j < tabs.length; j++) {
+          (function (tab, idx) {
+            tab.addEventListener("click", function () {
+              var lbl = activateGroup(group, idx);
+              if (lbl !== null) {
+                writeSavedLabel(lbl);
+                syncMatchingGroups(lbl, group);
+              }
+            });
+
+            tab.addEventListener("keydown", function (ev) {
+              var nextIdx = -1;
+              if (ev.key === "ArrowRight") {
+                nextIdx = (idx + 1) % tabs.length;
+              } else if (ev.key === "ArrowLeft") {
+                nextIdx = (idx - 1 + tabs.length) % tabs.length;
+              } else if (ev.key === "Home") {
+                nextIdx = 0;
+              } else if (ev.key === "End") {
+                nextIdx = tabs.length - 1;
+              }
+              if (nextIdx !== -1) {
+                ev.preventDefault();
+                var lbl = activateGroup(group, nextIdx);
+                tabs[nextIdx].focus();
+                if (lbl !== null) {
+                  writeSavedLabel(lbl);
+                  syncMatchingGroups(lbl, group);
+                }
+              }
+            });
+          })(tabs[j], j);
+        }
+      })(groups[g]);
+    }
+  }
+
   function boot() {
     initThemeToggle();
     initCopyButtons();
     initScrollspy();
     initMobileDrawer();
     initAutoSourceLinks();
+    initTabs();
   }
 
   if (document.readyState === "loading") {
