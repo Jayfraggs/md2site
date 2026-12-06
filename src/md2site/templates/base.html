@@ -71,6 +71,9 @@
   </footer>
 
   <script defer src="{{ root }}assets/app.js"></script>
+  {% if nav_windowed %}
+  <script defer src="{{ root }}assets/nav-tree.js"></script>
+  {% endif %}
   {% if search_enabled %}
   <script defer src="{{ root }}assets/search.js"></script>
   {% endif %}

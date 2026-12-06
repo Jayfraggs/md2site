@@ -1,3 +1,6 @@
+{% if nav_html %}
+{{ nav_html }}
+{% else %}
 {% macro render_nav(nodes) %}
 <ul class="nav-list">
   {% for node in nodes %}
@@ -35,3 +38,4 @@
 </ul>
 {% endmacro %}
 {{ render_nav(nav) }}
+{% endif %}

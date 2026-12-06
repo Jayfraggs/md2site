@@ -44,19 +44,16 @@ known_issue = "22"
 max_time_slope = 1.35
 max_out_slope = 1.2
 max_rss_slope = 1.2
-known_issue = "22"
 
 [flat_1000]
 max_secs = 4.0
 max_rss_mb = 250.0
 max_out_mb = 120.0
-known_issue = "22"
 
 [flat_2000]
 max_secs = 6.0
 max_rss_mb = 400.0
 max_out_mb = 200.0
-known_issue = "22"
 
 [deep_40]
 max_secs = 5.0

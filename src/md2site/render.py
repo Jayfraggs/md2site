@@ -1,10 +1,13 @@
-"""Jinja2 HTML rendering and theme CSS generation for md2site."""
+"""Jinja2 HTML rendering, windowed navigation, and theme CSS generation for md2site."""
 
 from __future__ import annotations
 
 import functools
+import html
+import json
 import re
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -14,12 +17,13 @@ from markupsafe import Markup
 from md2site.config import ThemeConfig
 from md2site.model import NavNode, Page, Site
 from md2site.nav import breadcrumbs as compute_breadcrumbs
-from md2site.nav import flatten
+from md2site.nav import build_nav_breadcrumbs_map, flatten
 from md2site.paths import quote_posix_path, rel_url, root_prefix
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _UNSAFE_STYLE_RE = re.compile(r"</style", re.IGNORECASE)
 _UNSAFE_SCRIPT_RE = re.compile(r"</script", re.IGNORECASE)
+_ROOT_PLACEHOLDER = "\x00ROOT\x00"
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,30 @@ def build_theme_style_css(theme: ThemeConfig) -> Markup:
     return Markup("\n".join(lines))
 
 
+def is_windowed_nav(site: Site) -> bool:
+    """Return True if windowed lazy sidebar navigation is active for ``site``."""
+    mode = site.config.nav_mode
+    if mode == "windowed":
+        return True
+    if mode == "full":
+        return False
+    return len(site.pages) > site.config.nav_window_threshold
+
+
+def _infer_dir_rel(node: NavNode) -> PurePosixPath | None:
+    if node.dir_rel is not None:
+        return node.dir_rel
+    if node.page is not None:
+        return node.page.out_rel.parent
+    for child in node.children:
+        if child.page is not None:
+            return child.page.out_rel.parent
+        nested = _infer_dir_rel(child)
+        if nested is not None and nested != PurePosixPath("."):
+            return nested.parent
+    return None
+
+
 @dataclass
 class RenderSession:
     """Per-build precomputed render helpers shared across all pages."""
@@ -98,27 +126,275 @@ class RenderSession:
     site: Site
     flat_nav: list[Page]
     flat_index: dict[PurePosixPath, int]
+    trails_map: dict[PurePosixPath, list[tuple[str, Page | None]]]
     theme_css: Markup
     theme_init_js: Markup
     has_custom_css: bool
     quoted_out_rels: dict[PurePosixPath, str]
     nav_hrefs_by_dir: dict[PurePosixPath, dict[PurePosixPath, str]]
+    nav_windowed: bool = False
+    page_template: Any = None
+    nav_ids: dict[int, str] = field(default_factory=dict)
+    dir_quoted_hrefs: dict[int, str] = field(default_factory=dict)
+    closed_li_tpls: dict[int, str] = field(default_factory=dict)
+    ancestor_chains: dict[PurePosixPath, tuple[int, ...]] = field(default_factory=dict)
+    dir_to_chain: dict[PurePosixPath, tuple[int, ...]] = field(default_factory=dict)
+    dir_trails: dict[PurePosixPath, list[tuple[str, str | None]]] = field(default_factory=dict)
+    synthetic_dirs: list[tuple[PurePosixPath, NavNode]] = field(default_factory=list)
+    large_index_children: dict[PurePosixPath, list[NavNode]] = field(default_factory=dict)
 
     @classmethod
-    def create(cls, site: Site) -> RenderSession:
+    def create(cls, site: Site, *, strict: bool = False) -> RenderSession:
         flat_nav = flatten(site.nav)
         flat_index = {p.rel: i for i, p in enumerate(flat_nav)}
+        trails_map = build_nav_breadcrumbs_map(site.nav)
         quoted_out_rels = {p.out_rel: quote_posix_path(p.out_rel) for p in site.pages}
-        return cls(
+        windowed = is_windowed_nav(site)
+        env = get_jinja_env(strict=strict)
+
+        session = cls(
             site=site,
             flat_nav=flat_nav,
             flat_index=flat_index,
+            trails_map=trails_map,
             theme_css=build_theme_style_css(site.config.theme),
             theme_init_js=Markup(_load_theme_init_js()),
             has_custom_css=_has_custom_css(site),
             quoted_out_rels=quoted_out_rels,
             nav_hrefs_by_dir={},
+            nav_windowed=windowed,
+            page_template=env.get_template("page.html"),
         )
+        if windowed:
+            session._init_windowed_tables()
+        return session
+
+    def _init_windowed_tables(self) -> None:
+        existing_out = {p.out_rel for p in self.site.pages}
+        claimed_syn: set[PurePosixPath] = set()
+        counter = 0
+        limit = self.site.config.nav_sibling_limit
+        has_root_index = PurePosixPath("index.html") in existing_out
+
+        def _walk(
+            nodes: Sequence[NavNode],
+            chain: tuple[int, ...],
+            trail_so_far: list[tuple[str, str | None]],
+        ) -> None:
+            nonlocal counter
+            for idx, node in enumerate(nodes):
+                node_chain = (*chain, idx)
+                nid = id(node)
+                if node.page is not None:
+                    self.ancestor_chains[node.page.rel] = node_chain
+
+                if node.is_dir:
+                    nav_id = f"n{counter}"
+                    counter += 1
+                    self.nav_ids[nid] = nav_id
+
+                    dir_quoted: str | None = None
+                    if node.page is not None:
+                        dir_out = node.page.out_rel
+                        dir_quoted = self.quoted_out_rels[dir_out]
+                        if len(node.children) > limit:
+                            self.large_index_children[dir_out] = node.children
+                    else:
+                        inferred_dir = _infer_dir_rel(node)
+                        if inferred_dir is not None and inferred_dir != PurePosixPath("."):
+                            syn_out = inferred_dir / "index.html"
+                            if syn_out not in existing_out and syn_out not in claimed_syn:
+                                claimed_syn.add(syn_out)
+                                dir_quoted = quote_posix_path(syn_out)
+                                self.quoted_out_rels[syn_out] = dir_quoted
+                                self.synthetic_dirs.append((syn_out, node))
+                                self.dir_to_chain[syn_out] = node_chain
+                                self.dir_trails[syn_out] = [*trail_so_far, (node.label, dir_quoted)]
+                    if dir_quoted is not None:
+                        self.dir_quoted_hrefs[nid] = dir_quoted
+
+                    label_esc = html.escape(node.label)
+                    if dir_quoted is not None:
+                        summary_inner = (
+                            f'<a href="{_ROOT_PLACEHOLDER}{dir_quoted}" '
+                            f'class="nav-link">{label_esc}</a>'
+                        )
+                    else:
+                        summary_inner = f'<span class="nav-folder-label">{label_esc}</span>'
+                    self.closed_li_tpls[nid] = (
+                        '<li class="nav-item">\n'
+                        f'  <details class="nav-group" data-nav-id="{nav_id}">\n'
+                        f'    <summary class="nav-summary">{summary_inner}</summary>\n'
+                        "  </details>\n"
+                        "</li>\n"
+                    )
+                    next_trail = [*trail_so_far, (node.label, dir_quoted)]
+                    if node.children:
+                        _walk(node.children, node_chain, next_trail)
+                else:
+                    label_esc = html.escape(node.label)
+                    if node.page is not None:
+                        p_quoted = self.quoted_out_rels[node.page.out_rel]
+                        inner = (
+                            f'<a href="{_ROOT_PLACEHOLDER}{p_quoted}" '
+                            f'class="nav-link">{label_esc}</a>'
+                        )
+                    else:
+                        inner = f'<span class="nav-label">{label_esc}</span>'
+                    self.closed_li_tpls[nid] = f'<li class="nav-item">\n  {inner}\n</li>\n'
+
+        _walk(self.site.nav, (), [])
+        self.site.synthetic_out_rels = set(claimed_syn)
+
+        # If root index.md exists and top-level nav exceeds sibling limit, expose fallback list.
+        if has_root_index and len(self.site.nav) > limit:
+            self.large_index_children[PurePosixPath("index.html")] = list(self.site.nav)
+
+    def render_windowed_nav(
+        self,
+        *,
+        from_out: PurePosixPath,
+        current_rel: PurePosixPath | None,
+    ) -> Markup:
+        root_str = root_prefix(from_out)
+        chain: tuple[int, ...] = ()
+        if current_rel is not None:
+            chain = self.ancestor_chains.get(current_rel, ())
+        if not chain:
+            chain = self.dir_to_chain.get(from_out, ())
+        limit = self.site.config.nav_sibling_limit
+        half = limit // 2
+        root_index_href = f"{_ROOT_PLACEHOLDER}index.html"
+
+        parts: list[str] = []
+
+        def _render_level(
+            nodes: Sequence[NavNode],
+            depth: int,
+            parent_nav_id: str,
+            parent_index_href: str,
+        ) -> None:
+            n = len(nodes)
+            target_idx = chain[depth] if depth < len(chain) else -1
+            if n <= limit:
+                start, end = 0, n
+            else:
+                pos = target_idx if 0 <= target_idx < n else 0
+                start = max(0, pos - half)
+                end = start + limit
+                if end > n:
+                    end = n
+                    start = max(0, end - limit)
+
+            parts.append('<ul class="nav-list">\n')
+            if start > 0:
+                parts.append(
+                    '<li class="nav-item nav-more-item">\n'
+                    f'  <a href="{parent_index_href}" class="nav-more-link" '
+                    f'data-nav-more="{parent_nav_id}">\u2026 {start} more</a>\n'
+                    "</li>\n"
+                )
+
+            for i in range(start, end):
+                node = nodes[i]
+                nid = id(node)
+                if i != target_idx:
+                    parts.append(self.closed_li_tpls[nid])
+                    continue
+
+                if node.is_dir:
+                    nav_id = self.nav_ids[nid]
+                    dir_quoted = self.dir_quoted_hrefs.get(nid)
+                    dir_href = (
+                        f"{_ROOT_PLACEHOLDER}{dir_quoted}" if dir_quoted is not None else None
+                    )
+                    from_q = quote_posix_path(from_out)
+                    is_cur = (
+                        current_rel is not None
+                        and node.page is not None
+                        and node.page.rel == current_rel
+                    ) or (dir_quoted is not None and dir_href == f"{_ROOT_PLACEHOLDER}{from_q}")
+                    label_esc = html.escape(node.label)
+                    if dir_href is not None:
+                        cur_cls = " is-current" if is_cur else ""
+                        cur_aria = ' aria-current="page"' if is_cur else ""
+                        summary_inner = (
+                            f'<a href="{dir_href}" class="nav-link{cur_cls}"'
+                            f"{cur_aria}>{label_esc}</a>"
+                        )
+                    else:
+                        summary_inner = f'<span class="nav-folder-label">{label_esc}</span>'
+
+                    parts.append(
+                        '<li class="nav-item">\n'
+                        f'  <details class="nav-group" open data-nav-id="{nav_id}">\n'
+                        f'    <summary class="nav-summary">{summary_inner}</summary>\n'
+                    )
+                    if node.children:
+                        child_idx_href = dir_href if dir_href is not None else parent_index_href
+                        _render_level(node.children, depth + 1, nav_id, child_idx_href)
+                    parts.append("  </details>\n</li>\n")
+                else:
+                    label_esc = html.escape(node.label)
+                    if node.page is not None:
+                        p_quoted = self.quoted_out_rels[node.page.out_rel]
+                        is_cur = current_rel is not None and node.page.rel == current_rel
+                        cur_cls = " is-current" if is_cur else ""
+                        cur_aria = ' aria-current="page"' if is_cur else ""
+                        parts.append(
+                            '<li class="nav-item">\n'
+                            f'  <a href="{_ROOT_PLACEHOLDER}{p_quoted}" '
+                            f'class="nav-link{cur_cls}"{cur_aria}>{label_esc}</a>\n'
+                            "</li>\n"
+                        )
+                    else:
+                        parts.append(
+                            '<li class="nav-item">\n'
+                            f'  <span class="nav-label">{label_esc}</span>\n'
+                            "</li>\n"
+                        )
+
+            if end < n:
+                more_count = n - end
+                parts.append(
+                    '<li class="nav-item nav-more-item">\n'
+                    f'  <a href="{parent_index_href}" class="nav-more-link" '
+                    f'data-nav-more="{parent_nav_id}">\u2026 {more_count} more</a>\n'
+                    "</li>\n"
+                )
+            parts.append("</ul>\n")
+
+        _render_level(self.site.nav, 0, "__root__", root_index_href)
+        return Markup("".join(parts).replace(_ROOT_PLACEHOLDER, root_str))
+
+    def render_dir_children_fallback(
+        self, from_out: PurePosixPath, children: Sequence[NavNode]
+    ) -> str:
+        """Render a static direct-children index list for no-JS reachability."""
+        root_str = root_prefix(from_out)
+        items: list[str] = [
+            '<nav class="dir-index-list" aria-label="Section index">\n',
+            "<h2>Pages in this section</h2>\n",
+            "<ul>\n",
+        ]
+        for child in children:
+            label_esc = html.escape(child.label)
+            href: str | None = None
+            if child.page is not None:
+                q = self.quoted_out_rels.get(child.page.out_rel) or quote_posix_path(
+                    child.page.out_rel
+                )
+                href = f"{root_str}{q}"
+            elif child.is_dir:
+                q = self.dir_quoted_hrefs.get(id(child))
+                if q is not None:
+                    href = f"{root_str}{q}"
+            if href is not None:
+                items.append(f'<li><a href="{href}">{label_esc}</a></li>\n')
+            else:
+                items.append(f"<li><span>{label_esc}</span></li>\n")
+        items.append("</ul>\n</nav>\n")
+        return "".join(items)
 
     def hrefs_for(self, from_out: PurePosixPath) -> dict[PurePosixPath, str]:
         from_dir = from_out.parent
@@ -141,6 +417,33 @@ class RenderSession:
                 mapping[p.out_rel] = rel_url(from_out, p.out_rel)
         self.nav_hrefs_by_dir[from_dir] = mapping
         return mapping
+
+
+def build_nav_data_js(session: RenderSession) -> str:
+    """Serialize compact navigation tree for lazy client-side expansion in windowed mode."""
+
+    def _encode(nodes: Sequence[NavNode]) -> list[Any]:
+        encoded: list[Any] = []
+        for node in nodes:
+            if node.is_dir:
+                nav_id = session.nav_ids.get(id(node), "")
+                dir_href = session.dir_quoted_hrefs.get(id(node))
+                encoded.append([nav_id, node.label, dir_href, _encode(node.children)])
+            else:
+                leaf_href = (
+                    session.quoted_out_rels.get(node.page.out_rel)
+                    if node.page is not None
+                    else None
+                )
+                encoded.append([None, node.label, leaf_href])
+        return encoded
+
+    payload = _encode(session.site.nav)
+    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    safe_json = (
+        raw_json.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    )
+    return f"window.__MD2SITE_NAV__={safe_json};"
 
 
 def _build_nav_view(
@@ -189,11 +492,23 @@ def _base_context(
     has_mermaid: bool,
     session: RenderSession | None = None,
 ) -> dict[str, Any]:
-    href_map = session.hrefs_for(from_out) if session is not None else None
+    windowed = session.nav_windowed if session is not None else is_windowed_nav(site)
+    if windowed and session is not None:
+        nav_view: list[NavViewNode] = []
+        nav_html: Markup | None = session.render_windowed_nav(
+            from_out=from_out, current_rel=current_rel
+        )
+    else:
+        href_map = session.hrefs_for(from_out) if session is not None else None
+        nav_view = _build_nav_view(site.nav, from_out, current_rel, href_map)
+        nav_html = None
+
     return {
         "site_title": site.config.site_title,
         "root": root_prefix(from_out),
-        "nav": _build_nav_view(site.nav, from_out, current_rel, href_map),
+        "nav": nav_view,
+        "nav_html": nav_html,
+        "nav_windowed": windowed,
         "has_mermaid": has_mermaid,
         "theme": site.config.theme,
         "theme_css": session.theme_css
@@ -216,8 +531,10 @@ def render_page(
     session: RenderSession | None = None,
 ) -> str:
     """Render a documentation page into a full standalone HTML document."""
-    env = get_jinja_env(strict=strict)
-    template = env.get_template("page.html")
+    if session is not None and session.page_template is not None and not strict:
+        template = session.page_template
+    else:
+        template = get_jinja_env(strict=strict).get_template("page.html")
 
     flat = session.flat_nav if session is not None else flatten(site.nav)
     prev_ctx: dict[str, str] | None = None
@@ -241,13 +558,22 @@ def render_page(
                 "href": rel_url(page.out_rel, next_page.out_rel),
             }
 
-    raw_crumbs = compute_breadcrumbs(site.nav, page)
+    trails_map = session.trails_map if session is not None else None
+    raw_crumbs = compute_breadcrumbs(site.nav, page, trails_map=trails_map)
     crumb_items = [
         (label, rel_url(page.out_rel, crumb_page.out_rel) if crumb_page is not None else None)
         for label, crumb_page in raw_crumbs
     ]
     toc = [h for h in page.headings if h.level in (2, 3)]
     has_mermaid = bool(site.config.mermaid and page.meta.get("_has_mermaid", False))
+
+    rendered_body = body_html
+    if session is not None and session.nav_windowed:
+        extra_children = session.large_index_children.get(page.out_rel)
+        if extra_children:
+            rendered_body = body_html + session.render_dir_children_fallback(
+                page.out_rel, extra_children
+            )
 
     ctx = _base_context(
         site,
@@ -259,7 +585,7 @@ def render_page(
     ctx.update(
         {
             "page": page,
-            "body_html": Markup(body_html),
+            "body_html": Markup(rendered_body),
             "breadcrumbs": crumb_items,
             "prev": prev_ctx,
             "next": next_ctx,
@@ -270,20 +596,74 @@ def render_page(
     return str(template.render(**ctx))
 
 
-def render_landing(site: Site, *, strict: bool = False) -> str:
+def render_synthetic_dir_index(
+    site: Site,
+    out_rel: PurePosixPath,
+    dir_node: NavNode,
+    *,
+    strict: bool = False,
+    session: RenderSession,
+) -> str:
+    """Render a synthesized ``index.html`` for a directory lacking an index page."""
+    template = (
+        session.page_template
+        if session.page_template is not None and not strict
+        else get_jinja_env(strict=strict).get_template("page.html")
+    )
+    root_str = root_prefix(out_rel)
+    raw_trail = session.dir_trails.get(out_rel, [(dir_node.label, None)])
+    crumb_items = [(label, f"{root_str}{q}" if q is not None else None) for label, q in raw_trail]
+    body_html = f"<h1>{html.escape(dir_node.label)}</h1>\n" + session.render_dir_children_fallback(
+        out_rel, dir_node.children
+    )
+    ctx = _base_context(
+        site,
+        from_out=out_rel,
+        current_rel=None,
+        has_mermaid=False,
+        session=session,
+    )
+    ctx.update(
+        {
+            "page": {"title": dir_node.label, "headings": [], "synthetic": True},
+            "body_html": Markup(body_html),
+            "breadcrumbs": crumb_items,
+            "prev": None,
+            "next": None,
+            "toc": [],
+            "is_landing": False,
+        }
+    )
+    return str(template.render(**ctx))
+
+
+def render_landing(
+    site: Site,
+    *,
+    strict: bool = False,
+    session: RenderSession | None = None,
+) -> str:
     """Render the generated landing page when no root index page exists."""
     env = get_jinja_env(strict=strict)
     template = env.get_template("landing.html")
     root_out = PurePosixPath("index.html")
+    root_str = root_prefix(root_out)
 
     cards: list[LandingCard] = []
     for node in site.nav:
-        href = rel_url(root_out, node.page.out_rel) if node.page is not None else None
-        child_links = [
-            (child.label, rel_url(root_out, child.page.out_rel))
-            for child in node.children
-            if child.page is not None
-        ]
+        if node.page is not None:
+            href: str | None = rel_url(root_out, node.page.out_rel)
+        elif session is not None and id(node) in session.dir_quoted_hrefs:
+            href = f"{root_str}{session.dir_quoted_hrefs[id(node)]}"
+        else:
+            href = None
+        child_links: list[tuple[str, str]] = []
+        for child in node.children:
+            if child.page is not None:
+                child_links.append((child.label, rel_url(root_out, child.page.out_rel)))
+            elif session is not None and id(child) in session.dir_quoted_hrefs:
+                syn_href = f"{root_str}{session.dir_quoted_hrefs[id(child)]}"
+                child_links.append((child.label, syn_href))
         cards.append(LandingCard(label=node.label, href=href, children=child_links))
 
     ctx = _base_context(
@@ -291,6 +671,7 @@ def render_landing(site: Site, *, strict: bool = False) -> str:
         from_out=root_out,
         current_rel=None,
         has_mermaid=False,
+        session=session,
     )
     ctx.update(
         {

@@ -53,6 +53,7 @@ class NavNode:
     page: Page | None
     children: list[NavNode]
     is_dir: bool
+    dir_rel: PurePosixPath | None = None
 
 
 @dataclass(frozen=True)
@@ -78,3 +79,4 @@ class Site:
     by_rel: dict[PurePosixPath, Page]
     assets: list[AssetCopy]
     diagnostics: list[Diagnostic]
+    synthetic_out_rels: set[PurePosixPath] = field(default_factory=set)

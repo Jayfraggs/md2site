@@ -93,6 +93,7 @@ def _build_auto_dir_node(
         page=sub_index,
         children=children,
         is_dir=True,
+        dir_rel=sub_rel,
     )
 
 
@@ -202,7 +203,20 @@ def resolve_nav(
                     label = humanize(raw_part)
                 else:
                     label = ""
-                nodes.append(NavNode(label=label, page=sec_page, children=child_nodes, is_dir=True))
+                sec_dir_rel: PurePosixPath | None = None
+                if sec_page is not None and sec_page.out_rel.name == "index.html":
+                    sec_dir_rel = sec_page.out_rel.parent
+                elif entry.path is not None:
+                    sec_dir_rel = PurePosixPath(entry.path).parent
+                nodes.append(
+                    NavNode(
+                        label=label,
+                        page=sec_page,
+                        children=child_nodes,
+                        is_dir=True,
+                        dir_rel=sec_dir_rel,
+                    )
+                )
                 continue
 
             assert entry.path is not None
@@ -229,7 +243,7 @@ def resolve_nav(
     return _build_entries(nav_config), diags
 
 
-def flatten(nav: list[NavNode]) -> list[Page]:
+def flatten(nav: Sequence[NavNode]) -> list[Page]:
     """Flatten the navigation tree in depth-first document order."""
     ordered: list[Page] = []
     for node in nav:
@@ -240,7 +254,28 @@ def flatten(nav: list[NavNode]) -> list[Page]:
     return ordered
 
 
-def _find_nav_trail(nav: list[NavNode], target_rel: PurePosixPath) -> list[tuple[str, Page | None]]:
+def build_nav_breadcrumbs_map(
+    nav: Sequence[NavNode],
+) -> dict[PurePosixPath, list[tuple[str, Page | None]]]:
+    """Precompute ``page.rel -> [(label, page), ...]`` breadcrumbs in a single O(N) pass."""
+    result: dict[PurePosixPath, list[tuple[str, Page | None]]] = {}
+
+    def _walk(nodes: Sequence[NavNode], prefix: list[tuple[str, Page | None]]) -> None:
+        for node in nodes:
+            step = (node.label, node.page)
+            trail = [*prefix, step]
+            if node.page is not None and node.page.rel not in result:
+                result[node.page.rel] = trail
+            if node.children:
+                _walk(node.children, trail)
+
+    _walk(nav, [])
+    return result
+
+
+def _find_nav_trail(
+    nav: Sequence[NavNode], target_rel: PurePosixPath
+) -> list[tuple[str, Page | None]]:
     for node in nav:
         if node.page is not None and node.page.rel == target_rel:
             return [(node.label, node.page)]
@@ -251,16 +286,26 @@ def _find_nav_trail(nav: list[NavNode], target_rel: PurePosixPath) -> list[tuple
     return []
 
 
-def breadcrumbs(nav: list[NavNode], page: Page) -> list[tuple[str, Page | None]]:
+def breadcrumbs(
+    nav: Sequence[NavNode],
+    page: Page,
+    *,
+    trails_map: dict[PurePosixPath, list[tuple[str, Page | None]]] | None = None,
+) -> list[tuple[str, Page | None]]:
     """Return breadcrumb ``(label, page)`` trail from root to ``page``."""
-    trail = _find_nav_trail(nav, page.rel)
-    if trail:
-        return trail
+    if trails_map is not None:
+        cached = trails_map.get(page.rel)
+        if cached is not None:
+            return cached
+    else:
+        trail = _find_nav_trail(nav, page.rel)
+        if trail:
+            return trail
 
     # Fallback for hidden pages not present in nav: walk matching directory nodes.
     parts = page.rel.parent.parts
     acc: list[tuple[str, Page | None]] = []
-    nodes = nav
+    nodes: Sequence[NavNode] = nav
     for depth in range(len(parts)):
         prefix = PurePosixPath(*parts[: depth + 1])
         matched_node: NavNode | None = None

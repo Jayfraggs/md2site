@@ -80,6 +80,7 @@ def plan_static_rel_paths(
     *,
     has_mermaid: bool = False,
     has_search_index: bool = False,
+    nav_windowed: bool = False,
 ) -> list[PurePosixPath]:
     """Return sorted relative POSIX paths of static files emitted for ``config``."""
     paths: list[PurePosixPath] = [
@@ -87,6 +88,9 @@ def plan_static_rel_paths(
         PurePosixPath("assets/pygments.css"),
         PurePosixPath("assets/app.js"),
     ]
+    if nav_windowed:
+        paths.append(PurePosixPath("assets/nav-tree.js"))
+        paths.append(PurePosixPath("assets/nav-data.js"))
     if config.search.enabled:
         paths.append(PurePosixPath("assets/search.js"))
         if has_search_index:
@@ -105,6 +109,7 @@ def emit_static(
     *,
     has_mermaid: bool = False,
     search_index_js: str | None = None,
+    nav_data_js: str | None = None,
 ) -> list[Path]:
     """Emit built-in CSS/JS, vendored Mermaid (if needed), Pygments CSS, and custom.css.
 
@@ -123,6 +128,12 @@ def emit_static(
 
     _copy_pkg("css/md2site.css", "assets/md2site.css")
     _copy_pkg("js/app.js", "assets/app.js")
+
+    if nav_data_js is not None:
+        _copy_pkg("js/nav-tree.js", "assets/nav-tree.js")
+        dest_nav = out_dir / "assets" / "nav-data.js"
+        if write_if_changed(dest_nav, nav_data_js.encode("utf-8")):
+            written.append(dest_nav)
 
     if config.search.enabled:
         _copy_pkg("js/search.js", "assets/search.js")

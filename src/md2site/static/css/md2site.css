@@ -290,6 +290,32 @@ body.drawer-open {
   font-weight: 600;
 }
 
+.nav-more-link {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.nav-more-link:hover {
+  background-color: var(--bg-hover);
+  color: var(--accent);
+}
+
+.dir-index-list {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.dir-index-list ul {
+  columns: auto 14rem;
+  column-gap: 1.5rem;
+  padding-left: 1.25rem;
+}
+
 /* Main content */
 .main-content {
   min-width: 0;

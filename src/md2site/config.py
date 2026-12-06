@@ -9,6 +9,7 @@ from typing import Any
 
 SOURCE_LINK_MODES = frozenset({"relative", "editor", "remote", "auto"})
 LINK_STYLES = frozenset({"auto", "strict"})
+NAV_MODES = frozenset({"auto", "full", "windowed"})
 THEME_MODES = frozenset({"system", "light", "dark"})
 
 
@@ -17,6 +18,8 @@ class ConfigError(ValueError):
 
 
 DEFAULT_MAX_HIGHLIGHT_BYTES = 262144
+DEFAULT_MAX_FRONT_MATTER_BYTES = 262144
+DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES = 400000
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,7 @@ class SearchConfig:
     enabled: bool = True
     body_chars: int = 6000
     max_index_bytes: int = 0
+    shard_threshold_bytes: int = DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,9 @@ class Config:
     repo_root: Path = field(default_factory=lambda: Path("."))
     exclude: tuple[str, ...] = ()
     link_style: str = "auto"
+    nav_mode: str = "auto"
+    nav_window_threshold: int = 150
+    nav_sibling_limit: int = 50
     source_link_mode: str = "relative"
     remote_repo_url: str = ""
     remote_branch: str = "main"
@@ -94,6 +101,8 @@ class Config:
     allow_html: bool = True
     mermaid: bool = True
     max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
+    max_front_matter_bytes: int = DEFAULT_MAX_FRONT_MATTER_BYTES
+    max_diagnostics_shown: int = 200
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     nav: tuple[NavConfigEntry, ...] | None = None
@@ -110,6 +119,9 @@ def default_config_dict() -> dict[str, Any]:
         "repo_root": "auto",
         "exclude": [],
         "link_style": "auto",
+        "nav_mode": "auto",
+        "nav_window_threshold": 150,
+        "nav_sibling_limit": 50,
         "source_link_mode": "relative",
         "remote_repo_url": "",
         "remote_branch": "main",
@@ -119,8 +131,15 @@ def default_config_dict() -> dict[str, Any]:
         "allow_html": True,
         "mermaid": True,
         "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
+        "max_front_matter_bytes": DEFAULT_MAX_FRONT_MATTER_BYTES,
+        "max_diagnostics_shown": 200,
         "nav": None,
-        "search": {"enabled": True, "body_chars": 6000, "max_index_bytes": 0},
+        "search": {
+            "enabled": True,
+            "body_chars": 6000,
+            "max_index_bytes": 0,
+            "shard_threshold_bytes": DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES,
+        },
         "theme": {
             "default_mode": "system",
             "accent_color": "#7c3aed",
@@ -353,6 +372,21 @@ def load_config(
             f"Invalid value for 'link_style': {link_style!r} (expected one of: {allowed})"
         )
 
+    nav_mode = _require_str(merged, "nav_mode")
+    if nav_mode not in NAV_MODES:
+        allowed = ", ".join(sorted(NAV_MODES))
+        raise ConfigError(
+            f"Invalid value for 'nav_mode': {nav_mode!r} (expected one of: {allowed})"
+        )
+
+    nav_window_threshold = _require_int(merged, "nav_window_threshold")
+    if nav_window_threshold < 0:
+        raise ConfigError("Invalid value for 'nav_window_threshold': must be >= 0")
+
+    nav_sibling_limit = _require_int(merged, "nav_sibling_limit")
+    if nav_sibling_limit < 2:
+        raise ConfigError("Invalid value for 'nav_sibling_limit': must be >= 2")
+
     source_link_mode = _require_str(merged, "source_link_mode")
     if source_link_mode not in SOURCE_LINK_MODES:
         allowed = ", ".join(sorted(SOURCE_LINK_MODES))
@@ -375,6 +409,14 @@ def load_config(
     if max_highlight_bytes < 0:
         raise ConfigError("Invalid value for 'max_highlight_bytes': must be >= 0")
 
+    max_front_matter_bytes = _require_int(merged, "max_front_matter_bytes")
+    if max_front_matter_bytes < 0:
+        raise ConfigError("Invalid value for 'max_front_matter_bytes': must be >= 0")
+
+    max_diagnostics_shown = _require_int(merged, "max_diagnostics_shown")
+    if max_diagnostics_shown < 0:
+        raise ConfigError("Invalid value for 'max_diagnostics_shown': must be >= 0")
+
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
     search_body_chars = _require_int(search_dict, "body_chars", "search")
@@ -383,10 +425,14 @@ def load_config(
     search_max_index_bytes = _require_int(search_dict, "max_index_bytes", "search")
     if search_max_index_bytes < 0:
         raise ConfigError("Invalid value for 'search.max_index_bytes': must be >= 0")
+    search_shard_threshold = _require_int(search_dict, "shard_threshold_bytes", "search")
+    if search_shard_threshold < 0:
+        raise ConfigError("Invalid value for 'search.shard_threshold_bytes': must be >= 0")
     search_cfg = SearchConfig(
         enabled=search_enabled,
         body_chars=search_body_chars,
         max_index_bytes=search_max_index_bytes,
+        shard_threshold_bytes=search_shard_threshold,
     )
 
     theme_dict = merged["theme"]
@@ -438,6 +484,9 @@ def load_config(
         repo_root=repo_root,
         exclude=exclude,
         link_style=link_style,
+        nav_mode=nav_mode,
+        nav_window_threshold=nav_window_threshold,
+        nav_sibling_limit=nav_sibling_limit,
         source_link_mode=source_link_mode,
         remote_repo_url=remote_repo_url,
         remote_branch=remote_branch,
@@ -447,6 +496,8 @@ def load_config(
         allow_html=allow_html,
         mermaid=mermaid,
         max_highlight_bytes=max_highlight_bytes,
+        max_front_matter_bytes=max_front_matter_bytes,
+        max_diagnostics_shown=max_diagnostics_shown,
         search=search_cfg,
         theme=theme_cfg,
         nav=nav_cfg,

@@ -19,7 +19,13 @@ from md2site.links import resolve_site
 from md2site.markdown import make_engine, parse, render
 from md2site.model import Diagnostic, Site
 from md2site.nav import resolve_nav
-from md2site.render import RenderSession, render_landing, render_page
+from md2site.render import (
+    RenderSession,
+    build_nav_data_js,
+    render_landing,
+    render_page,
+    render_synthetic_dir_index,
+)
 from md2site.scanner import scan
 from md2site.search import build_search_index_js
 
@@ -88,6 +94,8 @@ def run_pipeline(
 
     has_mermaid = any(bool(config.mermaid and p.meta.get("_has_mermaid")) for p in site.pages)
     search_index_js = build_search_index_js(site) if config.search.enabled else None
+    session = RenderSession.create(site)
+    nav_data_js = build_nav_data_js(session) if session.nav_windowed else None
 
     written: list[Path] = []
     skipped = 0
@@ -97,12 +105,14 @@ def run_pipeline(
         out_dir,
         has_mermaid=has_mermaid,
         search_index_js=search_index_js,
+        nav_data_js=nav_data_js,
     )
     written.extend(static_written)
     static_expected = plan_static_rel_paths(
         config,
         has_mermaid=has_mermaid,
         has_search_index=config.search.enabled,
+        nav_windowed=session.nav_windowed,
     )
     skipped += max(0, len(static_expected) - len(static_written))
 
@@ -113,7 +123,6 @@ def run_pipeline(
     expected_rel_paths: list[PurePosixPath] = [*static_expected, *(a.dest_rel for a in site.assets)]
     has_root_index = False
 
-    session = RenderSession.create(site)
     for page in site.pages:
         if page.out_rel == PurePosixPath("index.html"):
             has_root_index = True
@@ -126,9 +135,18 @@ def run_pipeline(
         else:
             skipped += 1
 
+    for syn_out_rel, dir_node in session.synthetic_dirs:
+        syn_html = render_synthetic_dir_index(site, syn_out_rel, dir_node, session=session)
+        syn_dest = out_dir / syn_out_rel
+        expected_rel_paths.append(syn_out_rel)
+        if write_if_changed(syn_dest, syn_html.encode("utf-8")):
+            written.append(syn_dest)
+        else:
+            skipped += 1
+
     generated_landing = False
     if not has_root_index:
-        landing_html = render_landing(site)
+        landing_html = render_landing(site, session=session)
         landing_rel = PurePosixPath("index.html")
         landing_dest = out_dir / landing_rel
         expected_rel_paths.append(landing_rel)
