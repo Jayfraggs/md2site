@@ -47,6 +47,11 @@
         try {
           window.katex.render(source, el, opts);
           el.setAttribute("data-rendered", "true");
+          if (el.classList.contains("math-display") && el.scrollWidth > el.clientWidth) {
+            el.setAttribute("tabindex", "0");
+            el.setAttribute("role", "region");
+            el.setAttribute("aria-label", "Scrollable mathematical expression");
+          }
         } catch (err) {
           el.textContent = source;
           el.setAttribute("title", String(err && err.message ? err.message : err));

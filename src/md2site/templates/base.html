@@ -50,7 +50,7 @@
         id="nav-toggle"
         type="button"
         class="nav-toggle"
-        aria-label="Toggle navigation"
+        aria-label="Menu — toggle navigation"
         aria-controls="site-sidebar"
         aria-expanded="false"
       >Menu</button>
@@ -61,19 +61,19 @@
         id="search-open"
         type="button"
         class="search-trigger"
-        aria-label="Search documentation"
+        aria-keyshortcuts="Control+k Meta+k"
         data-search-enabled="{{ 'true' if search_enabled else 'false' }}"
         {%- if search_sharded %}
         data-search-sharded="true"
         {%- endif %}
         disabled
         hidden
-      >Search <kbd>Ctrl+K</kbd></button>
+      >Search<span class="sr-only"> documentation</span> <kbd aria-hidden="true">Ctrl+K</kbd></button>
       <button
         id="theme-toggle"
         type="button"
         class="theme-toggle"
-        aria-label="Toggle color theme"
+        aria-label="Theme toggle"
         aria-pressed="false"
       >Theme</button>
     </div>

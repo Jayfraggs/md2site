@@ -271,6 +271,7 @@
     var indexState = "idle"; // idle | loading | ready | error
     var lastFocused = null;
     var shardsStarted = false;
+    var shardErrors = 0;
 
     function ensureModal() {
       if (backdrop) {
@@ -316,7 +317,7 @@
       closeBtn = document.createElement("button");
       closeBtn.type = "button";
       closeBtn.className = "search-close";
-      closeBtn.setAttribute("aria-label", "Close search");
+      closeBtn.setAttribute("aria-label", "Esc — close search");
       closeBtn.textContent = "Esc";
       bar.appendChild(closeBtn);
 
@@ -469,8 +470,12 @@
           loadNext(shardIdx + 1);
         };
         s.onerror = function () {
+          shardErrors += 1;
           if (s.parentNode) {
             s.parentNode.removeChild(s);
+          }
+          if (backdrop && !backdrop.hidden && statusEl) {
+            renderResults();
           }
           loadNext(shardIdx + 1);
         };
@@ -565,9 +570,18 @@
         return;
       }
 
+      var shardNote =
+        shardErrors > 0
+          ? " (failed to load " + shardErrors + " body shard" + (shardErrors === 1 ? "" : "s") + ")"
+          : "";
+      statusEl.setAttribute("data-shard-error", shardErrors > 0 ? "true" : "false");
+
       var query = input.value.trim();
       if (!query) {
-        statusEl.textContent = "Type to search pages and headings.";
+        statusEl.textContent =
+          (shardErrors > 0
+            ? "Failed to load search body shard (" + shardErrors + "); searching titles and headings."
+            : "Type to search pages and headings.");
         input.setAttribute("aria-expanded", "false");
         return;
       }
@@ -576,25 +590,26 @@
       currentResults = matches;
 
       if (!matches.length) {
-        statusEl.textContent = "No matching pages found.";
+        statusEl.textContent = "No matching pages found" + shardNote + ".";
         input.setAttribute("aria-expanded", "false");
         return;
       }
 
       statusEl.textContent =
-        matches.length + (matches.length === 1 ? " result" : " results");
+        matches.length + (matches.length === 1 ? " result" : " results") + shardNote;
       input.setAttribute("aria-expanded", "true");
 
       for (var i = 0; i < matches.length; i++) {
         var res = matches[i];
         var li = document.createElement("li");
-        li.id = "search-opt-" + i;
         li.className = "search-result-item";
-        li.setAttribute("role", "option");
-        li.setAttribute("aria-selected", "false");
+        li.setAttribute("role", "none");
 
         var link = document.createElement("a");
+        link.id = "search-opt-" + i;
         link.className = "search-result-link";
+        link.setAttribute("role", "option");
+        link.setAttribute("aria-selected", "false");
         link.href = rootPrefix + res.url;
 
         var titleEl = document.createElement("div");

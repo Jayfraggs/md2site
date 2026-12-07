@@ -32,7 +32,7 @@
       toggle.textContent = isDark ? "Dark" : "Light";
       toggle.setAttribute(
         "aria-label",
-        isDark ? "Switch to light theme" : "Switch to dark theme"
+        isDark ? "Dark theme — switch to light" : "Light theme — switch to dark"
       );
     }
 
@@ -475,6 +475,7 @@
     var dlg = null;
     var dlgImg = null;
     var dlgCap = null;
+    var dlgClose = null;
     var lastTrigger = null;
 
     function ensureDialog() {
@@ -485,12 +486,12 @@
       dlg.className = "md2s-lightbox";
       dlg.setAttribute("aria-label", "Image preview");
 
-      var closeBtn = document.createElement("button");
-      closeBtn.type = "button";
-      closeBtn.className = "md2s-lightbox-close";
-      closeBtn.textContent = "Close";
-      closeBtn.setAttribute("aria-label", "Close image preview");
-      closeBtn.addEventListener("click", closeDialog);
+      dlgClose = document.createElement("button");
+      dlgClose.type = "button";
+      dlgClose.className = "md2s-lightbox-close";
+      dlgClose.textContent = "Close";
+      dlgClose.setAttribute("aria-label", "Close image preview");
+      dlgClose.addEventListener("click", closeDialog);
 
       dlgImg = document.createElement("img");
       dlgImg.className = "md2s-lightbox-img";
@@ -500,12 +501,18 @@
       dlgCap.className = "md2s-lightbox-caption";
       dlgCap.hidden = true;
 
-      dlg.appendChild(closeBtn);
+      dlg.appendChild(dlgClose);
       dlg.appendChild(dlgImg);
       dlg.appendChild(dlgCap);
       dlg.addEventListener("click", function (ev) {
         if (ev.target === dlg) {
           closeDialog();
+        }
+      });
+      dlg.addEventListener("keydown", function (ev) {
+        if (ev.key === "Tab" && dlgClose) {
+          ev.preventDefault();
+          dlgClose.focus();
         }
       });
       dlg.addEventListener("close", function () {
@@ -532,6 +539,9 @@
         dlg.showModal();
       } else {
         dlg.setAttribute("open", "");
+      }
+      if (dlgClose) {
+        dlgClose.focus();
       }
     }
 

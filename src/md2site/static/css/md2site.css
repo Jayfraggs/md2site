@@ -587,11 +587,18 @@ kbd {
   white-space: nowrap;
 }
 
-.code-block .hll {
+.code-block .hll,
+.code-block .highlight .hll {
   display: block;
-  background-color: rgba(124, 58, 237, 0.14);
+  background-color: #fefce8;
+  box-shadow: inset 3px 0 0 var(--accent);
   margin: 0 -0.9rem;
   padding: 0 0.9rem;
+}
+
+[data-theme="dark"] .code-block .hll,
+[data-theme="dark"] .code-block .highlight .hll {
+  background-color: rgba(167, 139, 250, 0.16);
 }
 
 .code-block .code-ln {
@@ -1116,8 +1123,10 @@ details.callout:not([open]) > summary.callout-title {
   border-radius: 0.45rem;
 }
 
-.search-result-item.is-selected {
+.search-result-item.is-selected,
+.search-result-link.is-selected {
   background-color: var(--bg-hover);
+  border-radius: 0.45rem;
 }
 
 .search-result-link {
@@ -1145,11 +1154,16 @@ details.callout:not([open]) > summary.callout-title {
 }
 
 .search-modal mark {
-  background-color: var(--bg-hover);
-  color: var(--accent);
+  background-color: #ede9fe;
+  color: #4c1d95;
   font-weight: 600;
   padding: 0 0.1em;
   border-radius: 0.15rem;
+}
+
+[data-theme="dark"] .search-modal mark {
+  background-color: #4c1d95;
+  color: #f5f3ff;
 }
 
 /* Mermaid diagrams */
