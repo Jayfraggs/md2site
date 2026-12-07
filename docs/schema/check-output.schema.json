@@ -12,12 +12,13 @@
     },
     "summary": {
       "type": "object",
-      "required": ["pages", "errors", "warnings", "duration_ms"],
+      "required": ["pages", "errors", "warnings", "infos", "duration_ms"],
       "additionalProperties": false,
       "properties": {
         "pages": { "type": "integer", "minimum": 0 },
         "errors": { "type": "integer", "minimum": 0 },
         "warnings": { "type": "integer", "minimum": 0 },
+        "infos": { "type": "integer", "minimum": 0 },
         "duration_ms": { "type": "integer", "minimum": 0 }
       }
     },
@@ -28,14 +29,16 @@
         "required": ["level", "code", "file", "line", "message", "target", "suggestion"],
         "additionalProperties": false,
         "properties": {
-          "level": { "type": "string", "enum": ["warning", "error"] },
+          "level": { "type": "string", "enum": ["info", "warning", "error"] },
           "code": { "type": "string", "pattern": "^MD2S[0-9]{3}$" },
           "file": { "type": "string" },
           "line": { "type": ["integer", "null"], "minimum": 1 },
           "message": { "type": "string" },
           "target": { "type": ["string", "null"] },
           "suggestion": { "type": ["string", "null"] },
-          "fixable": { "type": "boolean" }
+          "fixable": { "type": "boolean" },
+          "suppressed": { "type": "boolean" },
+          "baselined": { "type": "boolean" }
         }
       }
     },

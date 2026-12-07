@@ -19,6 +19,7 @@ from md2site.diagnostics import (
     MD2S007,
     MD2S008,
     MD2S010,
+    MD2S016,
     Collector,
     format_diagnostic,
     to_json,
@@ -713,7 +714,7 @@ def test_diagnostics_json_schema_sorting_and_suggestions(tmp_path: Path) -> None
     parsed_json = json.loads(to_json(site.diagnostics, pages=len(pages), duration_ms=12))
     assert parsed_json == {
         "version": 1,
-        "summary": {"pages": 2, "errors": 0, "warnings": 1, "duration_ms": 12},
+        "summary": {"pages": 2, "errors": 0, "warnings": 1, "infos": 0, "duration_ms": 12},
         "diagnostics": [
             {
                 "level": "warning",
@@ -732,9 +733,11 @@ def test_collector_sorting_and_counts() -> None:
     c = Collector()
     c.add(level="warning", code=MD2S002, file="b.md", line=5, message="m2")
     c.add(level="error", code=MD2S001, file="a.md", line=2, message="m1")
+    c.add(level="info", code=MD2S016, file=".", line=None, message="m3")
     assert c.error_count == 1
     assert c.warning_count == 1
-    assert [d.file for d in c.sorted_items()] == ["a.md", "b.md"]
+    assert c.info_count == 1
+    assert [d.file for d in c.sorted_items()] == [".", "a.md", "b.md"]
 
 
 def test_wikilink_folder_case_and_invalid_syntax(tmp_path: Path) -> None:

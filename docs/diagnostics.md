@@ -28,9 +28,10 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S013`](#md2s013) | Duplicate explicit heading ID | `warning` | no | 0.3.0 |
 | [`MD2S014`](#md2s014) | Math expression exceeds max_length | `warning` | no | 0.3.0 |
 | [`MD2S015`](#md2s015) | Unterminated container or nesting limit | `warning` | no | 0.3.0 |
-| [`MD2S016`](#md2s016) | Skipped non-Markdown files | `warning` | no | 0.4.0 |
+| [`MD2S016`](#md2s016) | Skipped non-Markdown files | `info` | no | 0.4.0 |
 | [`MD2S019`](#md2s019) | Alias or redirect collision | `warning` | no | 0.4.0 |
-| [`MD2S021`](#md2s021) | Dropped disallowed attribute | `warning` | no | 0.4.0 |
+| [`MD2S021`](#md2s021) | Dropped disallowed attribute | `info` | no | 0.4.0 |
+| [`MD2S022`](#md2s022) | Stale or invalid suppression / baseline | `info` | no | 0.4.0 |
 
 ## Details
 
@@ -156,7 +157,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 
 ### MD2S016 {#md2s016}
 
-**Skipped non-Markdown files** (`warning`, since `0.4.0`, auto-fixable: `false`)
+**Skipped non-Markdown files** (`info`, since `0.4.0`, auto-fixable: `false`)
 
 - **Cause:** Files with doc-like extensions such as `.mdx`, `.rst`, `.adoc`, or `.txt` were found under `docs_dir` and skipped rather than rendered as HTML pages.
 - **Example:** `89 .mdx files were not built`
@@ -172,8 +173,16 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 
 ### MD2S021 {#md2s021}
 
-**Dropped disallowed attribute** (`warning`, since `0.4.0`, auto-fixable: `false`)
+**Dropped disallowed attribute** (`info`, since `0.4.0`, auto-fixable: `false`)
 
 - **Cause:** An attribute list contained an attribute that is either always blocked for safety (such as `style`, `on*`, `href`, `src`, or `srcdoc`) or not listed in `attr_allowlist`.
 - **Example:** `[Link](page.md){ onclick="alert(1)" }`
 - **Fix:** Remove unsafe attributes or add safe attribute names to `attr_allowlist` in `md2site.config.json`.
+
+### MD2S022 {#md2s022}
+
+**Stale or invalid suppression / baseline** (`info`, since `0.4.0`, auto-fixable: `false`)
+
+- **Cause:** An entry in config `ignore` matches no diagnostics or lacks a `reason`, an inline `<!-- md2site-ignore-start -->`/`-end` comment is unmatched, or an entry in `md2site-baseline.json` no longer matches any emitted diagnostic.
+- **Example:** `Unused ignore rule for MD2S005 in md2site.config.json`
+- **Fix:** Remove stale `ignore` entries, add a non-empty `reason`, pair `-start`/`-end` comments, or run `md2site check --update-baseline` to refresh the baseline.

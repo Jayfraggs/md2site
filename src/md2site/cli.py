@@ -113,8 +113,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Include pages marked draft: true.",
     )
+    build_parser_cmd.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Show informational diagnostics in terminal output.",
+    )
 
-    # md2site check [PATH] [--config FILE] [--strict] [--json]
+    # md2site check [PATH] [--config FILE] [--strict] [--json] [-v]
     check_parser = subparsers.add_parser(
         "check",
         help="Validate links and references without writing output.",
@@ -134,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser.add_argument(
         "--strict",
         action="store_true",
-        help="Exit non-zero if any diagnostics are present.",
+        help="Exit non-zero if any warnings or errors are present.",
     )
     check_parser.add_argument(
         "--json",
@@ -146,6 +152,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--suggest-patch",
         action="store_true",
         help="Propose high-confidence unified diffs for fixable link diagnostics.",
+    )
+    check_parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Show informational diagnostics in terminal output.",
     )
 
     # md2site fix [PATH] [--config FILE] [--write] [--force] [--json]
@@ -299,14 +311,16 @@ def _print_grouped_diagnostics(
     diagnostics: list[Diagnostic],
     *,
     max_per_code: int = 200,
+    verbose: bool = False,
 ) -> None:
-    if not diagnostics:
+    visible = diagnostics if verbose else [d for d in diagnostics if d.level != "info"]
+    if not visible:
         return
 
     grouped: dict[str, list[tuple[Diagnostic, int]]] = defaultdict(list)
     seen_targets: dict[tuple[str, str, str], int] = {}
 
-    for diag in diagnostics:
+    for diag in visible:
         if diag.target is not None:
             key = (diag.file, diag.code, diag.target)
             pos = seen_targets.get(key)
@@ -339,7 +353,7 @@ def _print_grouped_diagnostics(
         breakdown = ", ".join(f"{c}: {n}" for c, n in sorted(suppressed_by_code.items()))
         lines.append(
             f"... {suppressed_total} more diagnostics suppressed ({breakdown}); "
-            f"showing up to {max_per_code} per code (use --json for all {len(diagnostics)})."
+            f"showing up to {max_per_code} per code (use --json for all {len(visible)})."
         )
 
     if lines:
@@ -401,7 +415,8 @@ def _handle_build(args: argparse.Namespace) -> int:
 
     diags = result.diagnostics
     has_errors = any(d.level == "error" for d in diags)
-    has_diags = bool(diags)
+    has_actionable = any(d.level in ("error", "warning") for d in diags)
+    verbose = bool(getattr(args, "verbose", False))
 
     if args.json_output:
         page_count = len(result.site.pages)
@@ -416,18 +431,24 @@ def _handle_build(args: argparse.Namespace) -> int:
             file=sys.stdout,
         )
     elif not args.quiet:
-        _print_grouped_diagnostics(diags, max_per_code=cfg.max_diagnostics_shown)
+        _print_grouped_diagnostics(
+            diags,
+            max_per_code=cfg.max_diagnostics_shown,
+            verbose=verbose,
+        )
         err_cnt = sum(1 for d in diags if d.level == "error")
         warn_cnt = sum(1 for d in diags if d.level == "warning")
+        info_cnt = sum(1 for d in diags if d.level == "info")
+        info_part = f", {info_cnt} infos" if verbose else ""
         print(
             f"Built {len(result.site.pages)} pages "
             f"({len(result.written_files)} written, {result.skipped_count} unchanged, "
             f"{len(result.removed_files)} removed) in {result.duration_ms} ms "
-            f"[{err_cnt} errors, {warn_cnt} warnings]",
+            f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]",
             file=sys.stderr,
         )
 
-    if has_errors or (args.strict and has_diags):
+    if has_errors or (args.strict and has_actionable):
         return 1
     return 0
 
@@ -444,7 +465,8 @@ def _handle_check(args: argparse.Namespace) -> int:
         return 2
 
     diags = result.diagnostics
-    has_diags = bool(diags)
+    has_actionable = any(d.level in ("error", "warning") for d in diags)
+    verbose = bool(getattr(args, "verbose", False))
     page_count = len(result.site.pages)
     duration_ms = result.duration_ms
     suggest_patch = bool(getattr(args, "suggest_patch", False))
@@ -470,18 +492,24 @@ def _handle_check(args: argparse.Namespace) -> int:
             file=sys.stdout,
         )
     else:
-        _print_grouped_diagnostics(diags, max_per_code=cfg.max_diagnostics_shown)
+        _print_grouped_diagnostics(
+            diags,
+            max_per_code=cfg.max_diagnostics_shown,
+            verbose=verbose,
+        )
         err_cnt = sum(1 for d in diags if d.level == "error")
         warn_cnt = sum(1 for d in diags if d.level == "warning")
+        info_cnt = sum(1 for d in diags if d.level == "info")
+        info_part = f", {info_cnt} infos" if verbose else ""
         print(
             f"Checked {page_count} pages in {duration_ms} ms "
-            f"[{err_cnt} errors, {warn_cnt} warnings]",
+            f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]",
             file=sys.stderr,
         )
         if unified_diff:
             sys.stdout.write(unified_diff)
 
-    return 1 if has_diags else 0
+    return 1 if has_actionable else 0
 
 
 def _handle_watch(args: argparse.Namespace) -> int:
@@ -616,7 +644,7 @@ def _handle_fix(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    return 1 if rem_diags else 0
+    return 1 if any(d.level in ("error", "warning") for d in rem_diags) else 0
 
 
 def _handle_graph(args: argparse.Namespace) -> int:

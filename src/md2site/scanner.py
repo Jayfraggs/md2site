@@ -193,7 +193,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
         noun = "file was" if count == 1 else "files were"
         diagnostics.append(
             Diagnostic(
-                level="warning",
+                level="info",
                 code=MD2S016,
                 file=".",
                 line=None,

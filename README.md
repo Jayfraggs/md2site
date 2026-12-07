@@ -177,6 +177,7 @@ See [docs/configuration.md](docs/configuration.md) for the complete default JSON
 | `MD2S016` | doc-like files with unsupported extensions were skipped | no | 0.4.0 |
 | `MD2S019` | two pages claim the same URL path or an alias shadows a real page | no | 0.4.0 |
 | `MD2S021` | unsafe or non-allowlisted attribute dropped from attribute list | no | 0.4.0 |
+| `MD2S022` | suppression rule, inline tag, or baseline entry is unused, unmatched, or invalid | no | 0.4.0 |
 
 ## Works offline, from `file://`
 

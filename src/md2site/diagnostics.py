@@ -63,6 +63,9 @@ from md2site.diagnostics_catalog import (
 from md2site.diagnostics_catalog import (
     MD2S021 as MD2S021,
 )
+from md2site.diagnostics_catalog import (
+    MD2S022 as MD2S022,
+)
 from md2site.model import Diagnostic
 
 
@@ -128,6 +131,10 @@ class Collector:
         return sum(1 for item in self._items if item.level == "warning")
 
     @property
+    def info_count(self) -> int:
+        return sum(1 for item in self._items if item.level == "info")
+
+    @property
     def has_errors(self) -> bool:
         return self.error_count > 0
 
@@ -176,7 +183,8 @@ def suggest_match(
 def format_diagnostic(diag: Diagnostic) -> str:
     """Format a diagnostic for human-readable terminal output."""
     loc = f"{diag.file}:{diag.line}" if diag.line is not None else diag.file
-    line = f"{loc}  {diag.code}  {diag.message}"
+    prefix = "[info] " if diag.level == "info" else ""
+    line = f"{prefix}{loc}  {diag.code}  {diag.message}"
     if diag.suggestion:
         line += f"  → did you mean {diag.suggestion}"
     return line
@@ -202,10 +210,12 @@ def to_json(
     ordered = sorted(diagnostics, key=sort_key)
     errors = sum(1 for d in ordered if d.level == "error")
     warnings = sum(1 for d in ordered if d.level == "warning")
+    infos = sum(1 for d in ordered if d.level == "info")
     summary = {
         "pages": pages,
         "errors": errors,
         "warnings": warnings,
+        "infos": infos,
         "duration_ms": duration_ms,
     }
     dumps = json.dumps
@@ -245,6 +255,10 @@ def to_json(
         if include_fixable:
             spec = CATALOG_BY_CODE.get(d.code)
             entry["fixable"] = bool(spec.fixable) if spec is not None else False
+        if d.suppressed:
+            entry["suppressed"] = True
+        if d.baselined:
+            entry["baselined"] = True
         items_json_parts.append(dumps(entry))
 
     items_json = ",\n    ".join(items_json_parts)

@@ -43,6 +43,7 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 | `MD2S016` | Skipped non-Markdown files | Convert files to `.md` or add them to `exclude` if intentionally omitted. |
 | `MD2S019` | Alias or redirect collision | Assign unique alias/permalink values or remove colliding `redirect_from` entries. |
 | `MD2S021` | Dropped disallowed attribute | Remove unsafe attributes or add safe attribute names to `attr_allowlist` in `md2site.config.json`. |
+| `MD2S022` | Stale or invalid suppression / baseline | Remove stale `ignore` entries, add a non-empty `reason`, pair `-start`/`-end` comments, or run `md2site check --update-baseline` to refresh the baseline. |
 
 ## Commands
 

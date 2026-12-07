@@ -1255,7 +1255,7 @@ def parse(
     for line_no, code, message, target in env.get("block_diagnostics", []):
         parse_diags.append(
             Diagnostic(
-                level="warning",
+                level="info" if code == MD2S021 else "warning",
                 code=code,
                 file=page_rel_str,
                 line=line_no + offset,

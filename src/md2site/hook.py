@@ -124,10 +124,10 @@ def run_hook(
     except (ConfigError, OSError):
         return 0, ""
 
-    if result.diagnostics:
+    diags = [d for d in result.diagnostics if d.level != "info"]
+    if diags:
         from md2site.patches import generate_patches
 
-        diags = result.diagnostics
         lines = [format_diagnostics(diags)]
         patches = generate_patches(result.site, diags, max_patches=10)
         if patches:
@@ -139,7 +139,8 @@ def run_hook(
         explain_targets = " ".join(codes[:3])
         lines.append(
             f"Run `md2site explain {codes[0]}` for details "
-            f"(codes: {explain_targets}; use `md2site check --suggest-patch` for full diff)."
+            f"(codes: {explain_targets}; use `md2site check --suggest-patch` for full diff; "
+            f"silence with `<!-- md2site-ignore {codes[0]} -->` if intentional)."
         )
         return 2, "\n".join(lines)
     return 0, ""

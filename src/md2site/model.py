@@ -63,7 +63,7 @@ class NavNode:
 
 @dataclass(frozen=True, slots=True)
 class Diagnostic:
-    """A structured warning or error produced during build or check."""
+    """A structured diagnostic (error, warning, or info) produced during build or check."""
 
     level: str
     code: str
@@ -72,6 +72,8 @@ class Diagnostic:
     message: str
     target: str | None = None
     suggestion: str | None = None
+    suppressed: bool = False
+    baselined: bool = False
 
 
 @dataclass

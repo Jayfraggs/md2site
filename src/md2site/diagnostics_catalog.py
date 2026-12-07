@@ -38,6 +38,7 @@ MD2S015 = "MD2S015"
 MD2S016 = "MD2S016"
 MD2S019 = "MD2S019"
 MD2S021 = "MD2S021"
+MD2S022 = "MD2S022"
 
 CATALOG: tuple[DiagnosticSpec, ...] = (
     DiagnosticSpec(
@@ -267,7 +268,7 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
     DiagnosticSpec(
         code=MD2S016,
         title="Skipped non-Markdown files",
-        level="warning",
+        level="info",
         summary="doc-like files with unsupported extensions were skipped",
         cause=(
             "Files with doc-like extensions such as `.mdx`, `.rst`, `.adoc`, or `.txt` were "
@@ -295,7 +296,7 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
     DiagnosticSpec(
         code=MD2S021,
         title="Dropped disallowed attribute",
-        level="warning",
+        level="info",
         summary="unsafe or non-allowlisted attribute dropped from attribute list",
         cause=(
             "An attribute list contained an attribute that is either always blocked for "
@@ -306,6 +307,24 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
         fix=(
             "Remove unsafe attributes or add safe attribute names to `attr_allowlist` in "
             "`md2site.config.json`."
+        ),
+        fixable=False,
+        since="0.4.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S022,
+        title="Stale or invalid suppression / baseline",
+        level="info",
+        summary="suppression rule, inline tag, or baseline entry is unused, unmatched, or invalid",
+        cause=(
+            "An entry in config `ignore` matches no diagnostics or lacks a `reason`, an inline "
+            "`<!-- md2site-ignore-start -->`/`-end` comment is unmatched, or an entry in "
+            "`md2site-baseline.json` no longer matches any emitted diagnostic."
+        ),
+        example="Unused ignore rule for MD2S005 in md2site.config.json",
+        fix=(
+            "Remove stale `ignore` entries, add a non-empty `reason`, pair `-start`/`-end` "
+            "comments, or run `md2site check --update-baseline` to refresh the baseline."
         ),
         fixable=False,
         since="0.4.0",
