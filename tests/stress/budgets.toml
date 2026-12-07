@@ -254,3 +254,6 @@ max_rss_mb = 200.0
 max_secs = 12.0
 max_rss_mb = 500.0
 
+
+[ext_500]
+max_secs = 6.0

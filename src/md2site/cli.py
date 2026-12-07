@@ -682,11 +682,14 @@ def _handle_check(args: argparse.Namespace) -> int:
             for warn in cfg.warnings:
                 print(f"warning: {warn}", file=sys.stderr)
         if upd_arg is not None:
+            if _external_flags_error(args, "md2site check"):
+                return 2
             result = run_pipeline(
                 cfg,
                 drafts=False,
                 write=False,
                 apply_configured_baseline=False,
+                external=_external_options(args),
             )
             bl_path, bl_entries = write_baseline_file(cfg, result.diagnostics, upd_arg)
             if args.json_output:
