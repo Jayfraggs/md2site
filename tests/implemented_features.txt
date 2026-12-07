@@ -35,3 +35,4 @@ mdx
 mdx_tabs
 includes
 nav_summary
+nav_mkdocs

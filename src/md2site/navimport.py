@@ -10,7 +10,7 @@ from urllib.parse import unquote
 
 from md2site.aliases import AliasTable, build_alias_table, normalize_alias_key
 from md2site.config import Config
-from md2site.diagnostics import MD2S020, suggest_match
+from md2site.diagnostics import MD2S009, MD2S020, suggest_match
 from md2site.frontmatter import split_front_matter
 from md2site.model import AssetCopy, Diagnostic, NavNode, Page
 from md2site.nav import _build_auto_children, _index_visible_dirs
@@ -502,14 +502,639 @@ def parse_summary_or_sidebar(
     return root_items, diags
 
 
+def _strip_yaml_comment(text: str) -> str:
+    """Strip an unquoted YAML ``# comment`` with exact ``''`` handling."""
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if in_double:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+        elif in_single:
+            if ch == "'":
+                if i + 1 < n and text[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+        else:
+            if ch == "'":
+                in_single = True
+            elif ch == '"':
+                in_double = True
+            elif ch == "#" and (i == 0 or text[i - 1] in (" ", "\t")):
+                return text[:i].rstrip()
+        i += 1
+    return text.rstrip()
+
+
+def _scan_quoted_end(text: str, start: int) -> int | None:
+    """Return index of closing quote matching ``text[start]``, or ``None`` if unclosed."""
+    q = text[start]
+    i = start + 1
+    n = len(text)
+    if q == "'":
+        while i < n:
+            if text[i] == "'":
+                if i + 1 < n and text[i + 1] == "'":
+                    i += 2
+                    continue
+                return i
+            i += 1
+        return None
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                return None
+            i += 2
+            continue
+        if ch == '"':
+            return i
+        i += 1
+    return None
+
+
+def _unquote_yaml_scalar(raw: str) -> tuple[str, str | None]:
+    """Decode a YAML single-quoted, double-quoted, or plain scalar."""
+    s = raw.strip()
+    if not s:
+        return "", None
+    if s[0] not in ("'", '"'):
+        return s, None
+    end = _scan_quoted_end(s, 0)
+    if end is None:
+        return "", "Unclosed quoted string in YAML nav"
+    if s[end + 1 :].strip():
+        return "", "Unexpected trailing characters after quoted string in YAML nav"
+    inner = s[1:end]
+    if s[0] == "'":
+        return inner.replace("''", "'"), None
+    out: list[str] = []
+    i = 0
+    n = len(inner)
+    esc_map = {
+        '"': '"',
+        "\\": "\\",
+        "/": "/",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "b": "\b",
+        "f": "\f",
+        "0": "\0",
+        " ": " ",
+    }
+    while i < n:
+        ch = inner[i]
+        if ch == "\\" and i + 1 < n:
+            nxt = inner[i + 1]
+            out.append(esc_map.get(nxt, nxt))
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out), None
+
+
+def _is_unsupported_yaml_token(raw: str) -> str | None:
+    """Detect unsupported YAML tags, anchors, aliases, or block scalars when unquoted."""
+    s = raw.strip()
+    if not s:
+        return None
+    if s[0] in ("'", '"'):
+        return None
+    if s.startswith("!!"):
+        return f"Unsupported YAML type tag '{s.split(None, 1)[0]}' in nav"
+    if s[0] == "!":
+        return f"Unsupported YAML tag '{s.split(None, 1)[0]}' in nav"
+    if s[0] == "&":
+        return f"Unsupported YAML anchor '{s.split(None, 1)[0]}' in nav"
+    if s[0] == "*":
+        return f"Unsupported YAML alias '{s.split(None, 1)[0]}' in nav"
+    if s in ("|", ">", "|-", ">-", "|+", ">+"):
+        return f"Unsupported YAML block scalar '{s}' in nav"
+    if s[0] in ("|", ">") and (len(s) == 1 or s[1] in ("+", "-", " ") or s[1].isdigit()):
+        return f"Unsupported YAML block scalar '{s.split(None, 1)[0]}' in nav"
+    return None
+
+
+def _split_yaml_kv(payload: str) -> tuple[str | None, str | None, str | None]:
+    """Split a YAML item payload into ``(raw_key, raw_val, error_msg)``."""
+    s = payload.strip()
+    if not s:
+        return None, "", None
+    if s[0] in ("'", '"'):
+        end = _scan_quoted_end(s, 0)
+        if end is None:
+            return None, None, "Unclosed quoted string in YAML nav"
+        rest = s[end + 1 :].lstrip(" \t")
+        if not rest:
+            return None, s, None
+        if rest[0] == ":":
+            if len(rest) == 1 or rest[1] in (" ", "\t"):
+                return s[: end + 1], rest[1:].strip(), None
+            return None, None, "Expected whitespace after ':' in YAML nav mapping"
+        return None, None, "Unexpected trailing characters after quoted string in YAML nav"
+
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if in_double:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+        elif in_single:
+            if ch == "'":
+                if i + 1 < n and s[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+        else:
+            if ch == "'":
+                in_single = True
+            elif ch == '"':
+                in_double = True
+            elif ch == ":" and (i + 1 == n or s[i + 1] in (" ", "\t")):
+                key_part = s[:i].strip()
+                if not key_part:
+                    return None, None, "Empty mapping key in YAML nav"
+                return key_part, s[i + 1 :].strip(), None
+        i += 1
+    return None, s, None
+
+
+def _split_yaml_flow_items(inner: str) -> tuple[list[str], str | None]:
+    """Split elements of a single-line YAML flow sequence ``[...]`` respecting quotes."""
+    items: list[str] = []
+    cur: list[str] = []
+    in_single = False
+    in_double = False
+    depth_brace = 0
+    depth_bracket = 0
+    i = 0
+    n = len(inner)
+    while i < n:
+        ch = inner[i]
+        if in_double:
+            cur.append(ch)
+            if ch == "\\" and i + 1 < n:
+                cur.append(inner[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+        elif in_single:
+            cur.append(ch)
+            if ch == "'":
+                if i + 1 < n and inner[i + 1] == "'":
+                    cur.append("'")
+                    i += 2
+                    continue
+                in_single = False
+        else:
+            if ch == "'":
+                in_single = True
+                cur.append(ch)
+            elif ch == '"':
+                in_double = True
+                cur.append(ch)
+            elif ch == "{":
+                depth_brace += 1
+                cur.append(ch)
+            elif ch == "}":
+                depth_brace = max(0, depth_brace - 1)
+                cur.append(ch)
+            elif ch == "[":
+                depth_bracket += 1
+                cur.append(ch)
+            elif ch == "]":
+                depth_bracket = max(0, depth_bracket - 1)
+                cur.append(ch)
+            elif ch == "," and depth_brace == 0 and depth_bracket == 0:
+                part = "".join(cur).strip()
+                if part:
+                    items.append(part)
+                cur.clear()
+            else:
+                cur.append(ch)
+        i += 1
+    if in_single or in_double:
+        return [], "Unclosed quoted string in YAML flow sequence"
+    tail = "".join(cur).strip()
+    if tail:
+        items.append(tail)
+    return items, None
+
+
+def _parse_mkdocs_flow_list(
+    raw_flow: str,
+    *,
+    lineno: int,
+    nav_display_file: str,
+) -> tuple[list[_RawNavEntry], list[Diagnostic]]:
+    """Parse a single-line YAML flow list ``[a.md, {Home: index.md}]`` inside ``nav:``."""
+    diags: list[Diagnostic] = []
+    s = raw_flow.strip()
+    if not (s.startswith("[") and s.endswith("]")):
+        diags.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S009,
+                file=nav_display_file,
+                line=lineno,
+                message="Unclosed or multiline YAML flow sequence '[' in nav",
+            )
+        )
+        return [], diags
+    parts, split_err = _split_yaml_flow_items(s[1:-1])
+    if split_err is not None:
+        diags.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S009,
+                file=nav_display_file,
+                line=lineno,
+                message=split_err,
+            )
+        )
+        return [], diags
+
+    entries: list[_RawNavEntry] = []
+    for part in parts:
+        item_s = part.strip()
+        if item_s.startswith("{") and item_s.endswith("}"):
+            item_s = item_s[1:-1].strip()
+        elif item_s.startswith("{") or item_s.startswith("["):
+            diags.append(
+                Diagnostic(
+                    level="warning",
+                    code=MD2S009,
+                    file=nav_display_file,
+                    line=lineno,
+                    message="Nested or unclosed inline collection in YAML flow nav",
+                )
+            )
+            continue
+        entry, item_diags = _parse_mkdocs_payload(
+            item_s, lineno=lineno, nav_display_file=nav_display_file
+        )
+        diags.extend(item_diags)
+        if entry is not None:
+            entries.append(entry)
+    return entries, diags
+
+
+def _parse_mkdocs_payload(
+    payload: str,
+    *,
+    lineno: int,
+    nav_display_file: str,
+) -> tuple[_RawNavEntry | None, list[Diagnostic]]:
+    """Parse the text after ``- `` inside a ``mkdocs.yml`` ``nav:`` block."""
+    diags: list[Diagnostic] = []
+    clean = _strip_yaml_comment(payload).strip()
+    if not clean:
+        return None, diags
+
+    bad_whole = _is_unsupported_yaml_token(clean)
+    if bad_whole is not None:
+        diags.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S009,
+                file=nav_display_file,
+                line=lineno,
+                message=bad_whole,
+            )
+        )
+        return None, diags
+
+    if clean.startswith("["):
+        children, flow_diags = _parse_mkdocs_flow_list(
+            clean, lineno=lineno, nav_display_file=nav_display_file
+        )
+        diags.extend(flow_diags)
+        if not children:
+            return None, diags
+        return _RawNavEntry(
+            kind="item", label="", target=None, line=lineno, children=children
+        ), diags
+
+    raw_key, raw_val, split_err = _split_yaml_kv(clean)
+    if split_err is not None:
+        diags.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S009,
+                file=nav_display_file,
+                line=lineno,
+                message=split_err,
+            )
+        )
+        return None, diags
+
+    if raw_key is not None:
+        for tok in (raw_key, raw_val or ""):
+            bad = _is_unsupported_yaml_token(tok)
+            if bad is not None:
+                diags.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S009,
+                        file=nav_display_file,
+                        line=lineno,
+                        message=bad,
+                    )
+                )
+                return None, diags
+        key_str, key_err = _unquote_yaml_scalar(raw_key)
+        if key_err is not None:
+            diags.append(
+                Diagnostic(
+                    level="warning",
+                    code=MD2S009,
+                    file=nav_display_file,
+                    line=lineno,
+                    message=key_err,
+                )
+            )
+            return None, diags
+
+        val_clean = (raw_val or "").strip()
+        if not val_clean:
+            return _RawNavEntry(kind="item", label=key_str, target=None, line=lineno), diags
+        if val_clean.startswith("["):
+            children, flow_diags = _parse_mkdocs_flow_list(
+                val_clean, lineno=lineno, nav_display_file=nav_display_file
+            )
+            diags.extend(flow_diags)
+            return (
+                _RawNavEntry(
+                    kind="item",
+                    label=key_str,
+                    target=None,
+                    line=lineno,
+                    children=children,
+                ),
+                diags,
+            )
+        val_str, val_err = _unquote_yaml_scalar(val_clean)
+        if val_err is not None:
+            diags.append(
+                Diagnostic(
+                    level="warning",
+                    code=MD2S009,
+                    file=nav_display_file,
+                    line=lineno,
+                    message=val_err,
+                )
+            )
+            return None, diags
+        return _RawNavEntry(kind="item", label=key_str, target=val_str, line=lineno), diags
+
+    assert raw_val is not None
+    bad_scalar = _is_unsupported_yaml_token(raw_val)
+    if bad_scalar is not None:
+        diags.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S009,
+                file=nav_display_file,
+                line=lineno,
+                message=bad_scalar,
+            )
+        )
+        return None, diags
+    val_str, val_err = _unquote_yaml_scalar(raw_val)
+    if val_err is not None:
+        diags.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S009,
+                file=nav_display_file,
+                line=lineno,
+                message=val_err,
+            )
+        )
+        return None, diags
+    if not val_str:
+        return None, diags
+    return _RawNavEntry(kind="item", label="", target=val_str, line=lineno), diags
+
+
+def _extract_mkdocs_nav_block(
+    raw_text: str,
+) -> tuple[int, str, list[tuple[int, str]]] | None:
+    """Locate the top-level ``nav:`` block while ignoring all other YAML keys."""
+    if raw_text.startswith("\ufeff"):
+        raw_text = raw_text[1:]
+    lines = raw_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+    nav_start_idx: int | None = None
+    nav_header_rest = ""
+    for idx, line in enumerate(lines):
+        if not line or line[0].isspace() or line[0] in ("#", "-"):
+            continue
+        colon = line.find(":")
+        if colon <= 0:
+            continue
+        if line[:colon].strip() == "nav" and (
+            colon + 1 == len(line) or line[colon + 1] in (" ", "\t", "#")
+        ):
+            nav_start_idx = idx
+            nav_header_rest = line[colon + 1 :]
+            break
+
+    if nav_start_idx is None:
+        return None
+
+    body: list[tuple[int, str]] = []
+    for idx in range(nav_start_idx + 1, len(lines)):
+        line = lines[idx]
+        if line.strip() == "" or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            if line in ("---", "..."):
+                break
+            # Column-0 sequence dashes directly under ``nav:`` remain part of ``nav:``
+            if not (line == "-" or line.startswith(("- ", "-\t"))):
+                break
+        body.append((idx + 1, line))
+
+    return nav_start_idx + 1, nav_header_rest, body
+
+
 def parse_mkdocs_nav(
     raw_text: str,
     *,
     nav_display_file: str,
 ) -> tuple[list[_RawNavEntry], list[Diagnostic]]:
-    """Placeholder hooked in Commit 2."""
-    _ = raw_text, nav_display_file
-    return [], []
+    """Parse only the top-level ``nav:`` block of ``mkdocs.yml`` in O(N) time.
+
+    Unsupported constructs (``!!python/...``, ``&anchor``, ``*alias``, tabs, etc.)
+    outside ``nav:`` are silently ignored; inside ``nav:`` they emit ``MD2S009``.
+    """
+    diags: list[Diagnostic] = []
+    block = _extract_mkdocs_nav_block(raw_text)
+    if block is None:
+        return [], diags
+
+    nav_lineno, header_rest, body_lines = block
+    header_val = _strip_yaml_comment(header_rest).strip()
+    if header_val:
+        bad = _is_unsupported_yaml_token(header_val)
+        if bad is not None:
+            diags.append(
+                Diagnostic(
+                    level="warning",
+                    code=MD2S009,
+                    file=nav_display_file,
+                    line=nav_lineno,
+                    message=bad,
+                )
+            )
+            return [], diags
+        if header_val.startswith("["):
+            return _parse_mkdocs_flow_list(
+                header_val, lineno=nav_lineno, nav_display_file=nav_display_file
+            )
+        diags.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S009,
+                file=nav_display_file,
+                line=nav_lineno,
+                message=f"Expected YAML sequence under 'nav:', got {header_val!r}",
+            )
+        )
+        return [], diags
+
+    root_items: list[_RawNavEntry] = []
+    # Stack of (list_indent, list_container)
+    list_stack: list[tuple[int, list[_RawNavEntry]]] = []
+    pending_parent: tuple[int, _RawNavEntry] | None = None
+    pending_bare_dash_indent: int | None = None
+
+    for lineno, line in body_lines:
+        ws_len = len(line) - len(line.lstrip(" \t"))
+        leading = line[:ws_len]
+        if "\t" in leading:
+            diags.append(
+                Diagnostic(
+                    level="warning",
+                    code=MD2S009,
+                    file=nav_display_file,
+                    line=lineno,
+                    message="Tab indentation in YAML nav; use spaces",
+                )
+            )
+        indent = sum(2 if c == "\t" else 1 for c in leading)
+        stripped = line[ws_len:].strip()
+
+        is_dash_item = stripped == "-" or stripped.startswith(("- ", "-\t"))
+        if not is_dash_item:
+            # Handle mapping on line following bare "-" (`-\n  Guide:`)
+            if pending_bare_dash_indent is not None and indent > pending_bare_dash_indent:
+                payload = stripped
+                effective_indent = pending_bare_dash_indent
+                pending_bare_dash_indent = None
+            else:
+                diags.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S009,
+                        file=nav_display_file,
+                        line=lineno,
+                        message="Expected YAML sequence entry '- ...' in nav",
+                    )
+                )
+                continue
+        else:
+            pending_bare_dash_indent = None
+            effective_indent = indent
+            if stripped == "-":
+                pending_bare_dash_indent = effective_indent
+                continue
+            if stripped.startswith("-\t"):
+                diags.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S009,
+                        file=nav_display_file,
+                        line=lineno,
+                        message="Tab after '-' in YAML nav; use a space",
+                    )
+                )
+            payload = stripped[1:].lstrip(" \t")
+
+        entry, item_diags = _parse_mkdocs_payload(
+            payload, lineno=lineno, nav_display_file=nav_display_file
+        )
+        diags.extend(item_diags)
+        if entry is None:
+            continue
+
+        if pending_parent is not None:
+            p_indent, p_entry = pending_parent
+            pending_parent = None
+            if effective_indent > p_indent:
+                list_stack.append((effective_indent, p_entry.children))
+            elif p_entry.children:
+                pass
+
+        while list_stack and effective_indent < list_stack[-1][0]:
+            list_stack.pop()
+
+        if not list_stack:
+            list_stack.append((effective_indent, root_items))
+        elif effective_indent > list_stack[-1][0]:
+            target_list = list_stack[-1][1]
+            if target_list:
+                diags.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S009,
+                        file=nav_display_file,
+                        line=lineno,
+                        message="Unexpected extra indentation under non-section YAML nav entry",
+                    )
+                )
+                list_stack.append((effective_indent, target_list[-1].children))
+            else:
+                list_stack.append((effective_indent, root_items))
+        elif effective_indent != list_stack[-1][0]:
+            diags.append(
+                Diagnostic(
+                    level="warning",
+                    code=MD2S009,
+                    file=nav_display_file,
+                    line=lineno,
+                    message="Inconsistent indentation in YAML nav",
+                )
+            )
+
+        target_container = list_stack[-1][1]
+        if entry.kind == "item" and entry.label == "" and entry.target is None and entry.children:
+            # Inline flow list inside sequence (`- [a.md, b.md]`) expands inline
+            target_container.extend(entry.children)
+            continue
+
+        target_container.append(entry)
+        if entry.target is None and not entry.children:
+            pending_parent = (effective_indent, entry)
+
+    return root_items, diags
 
 
 def _norm_rel_join(base_dir_rel: PurePosixPath, raw_target: str) -> tuple[str | None, bool]:
@@ -664,7 +1289,7 @@ def _resolve_nav_nodes(
                 ext_val = "#" if scheme in ("javascript", "vbscript") else raw_tgt
                 out.append(
                     NavNode(
-                        label=entry.label,
+                        label=entry.label if entry.label else ext_val,
                         page=None,
                         children=child_nodes,
                         is_dir=has_children,
@@ -693,7 +1318,7 @@ def _resolve_nav_nodes(
                 )
                 out.append(
                     NavNode(
-                        label=entry.label,
+                        label=entry.label if entry.label else path_part,
                         page=None,
                         children=child_nodes,
                         is_dir=has_children,
@@ -883,6 +1508,14 @@ def import_navigation(
 
     if kind == "mkdocs":
         raw_items, parse_diags = parse_mkdocs_nav(raw_text, nav_display_file=nav_display)
+        if not raw_items:
+            return ImportedNavResult(
+                nav=[],
+                diagnostics=(*sel_diags, *parse_diags),
+                nav_source=nav_path,
+                nav_source_kind="none",
+                unlisted_count=0,
+            )
     else:
         raw_items, parse_diags = parse_summary_or_sidebar(
             raw_text, nav_display_file=nav_display, is_summary=(kind == "summary")

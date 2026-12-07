@@ -9,7 +9,7 @@ from pathlib import Path
 from md2site.build import run_pipeline
 from md2site.cli import main
 from md2site.config import load_config
-from md2site.diagnostics import MD2S020
+from md2site.diagnostics import MD2S009, MD2S020
 
 
 def _write_site(
@@ -179,3 +179,123 @@ def test_cli_verbose_reports_nav_source(tmp_path: Path, capsys) -> None:
     assert rc == 0
     err = capsys.readouterr().err
     assert "Navigation: summary (SUMMARY.md); unlisted: 1 (append)" in err
+
+
+def test_mkdocs_full_grammar_quotes_comments_external_flow_and_ignored_outer(
+    tmp_path: Path,
+) -> None:
+    docs = _write_site(
+        tmp_path,
+        {
+            "mkdocs.yml": (
+                "\ufeffsite_name: My Site # header comment\n"
+                "theme:\n"
+                "  name: material\n"
+                "  custom_fn: !!python/name:materialx.emoji.twemoji\n"
+                "  anchor_def: &shared\n"
+                "    enabled: true\n"
+                "  alias_ref: *shared\n"
+                "  env_val: !ENV [CI, false]\n"
+                "nav: # primary nav\n"
+                "- Home: index.md # root\n"
+                '- "Guide: Part 1":\n'
+                "    - guide/intro.md\n"
+                "    - 'It''s Quoted': guide/quoted.md\n"
+                "    - Flow Group: [guide/flow1.md, {Sub Flow: guide/flow2.md}]\n"
+                "- External Docs: https://example.org/docs#frag\n"
+                "- https://example.org/bare\n"
+                "- Missing Page: guide/typo_intro.md\n"
+                "plugins:\n"
+                "  - search\n"
+            ),
+            "index.md": "# Welcome Home\n",
+            "guide/intro.md": "# Intro Page Title\n",
+            "guide/quoted.md": "# Quoted Original H1\n",
+            "guide/flow1.md": "# Flow One\n",
+            "guide/flow2.md": "# Flow Two\n",
+        },
+        config={"nav_from": "mkdocs"},
+    )
+    res = run_pipeline(load_config(docs), write=True)
+    assert res.site.nav_source_kind == "mkdocs"
+    assert all(p.rel.name != "mkdocs.yml" for p in res.site.pages)
+
+    # !!python / &anchor / *alias / !ENV OUTSIDE nav: must produce ZERO MD2S009 warnings
+    md09 = [d for d in res.diagnostics if d.code == MD2S009]
+    assert md09 == []
+
+    # Missing target gets exact MD2S020 line + suggestion
+    md20 = [d for d in res.diagnostics if d.code == MD2S020]
+    assert len(md20) == 1
+    assert md20[0].file == "mkdocs.yml"
+    assert md20[0].line == 17
+    assert md20[0].target == "guide/typo_intro.md"
+    assert md20[0].suggestion is not None
+
+    out = docs / "_site"
+    assert not (out / "mkdocs.yml").exists()
+    html = (out / "index.html").read_text(encoding="utf-8")
+    assert "Guide: Part 1" in html
+    assert "Intro Page Title" in html
+    assert "It&#39;s Quoted" in html or "It&#x27;s Quoted" in html or "It's Quoted" in html
+    assert "Flow One" in html and "Sub Flow" in html
+    assert 'href="https://example.org/docs#frag"' in html
+    assert 'href="https://example.org/bare"' in html
+
+
+def test_mkdocs_unsupported_inside_nav_emits_md2s009_and_recovers(tmp_path: Path) -> None:
+    docs = _write_site(
+        tmp_path,
+        {
+            "mkdocs.yml": (
+                "nav:\n"
+                "  - Home: index.md\n"
+                "  - Bad Anchor: &sec\n"
+                "  - *alias_item\n"
+                "  - !!python/name:bad.func\n"
+                "\t- Tabbed: tab.md\n"
+                "  - Valid After: valid.md\n"
+            ),
+            "index.md": "# Home\n",
+            "tab.md": "# Tab\n",
+            "valid.md": "# Valid\n",
+        },
+    )
+    res = run_pipeline(load_config(docs), write=False)
+    md09 = [d for d in res.diagnostics if d.code == MD2S009]
+    lines = sorted(d.line for d in md09 if d.line is not None)
+    assert lines == [3, 4, 5, 6]
+    assert all(d.file == "mkdocs.yml" for d in md09)
+
+    nav_pages = [n.page.rel.as_posix() for n in res.site.nav if n.page is not None]
+    assert nav_pages == ["index.md", "tab.md", "valid.md"]
+
+
+def test_mkdocs_parent_docs_dir_precedence_and_no_nav_fallback(tmp_path: Path) -> None:
+    # Auto-discovery matches parent mkdocs.yml when its docs_dir matches target dir
+    proj = tmp_path / "repo"
+    docs = proj / "content"
+    docs.mkdir(parents=True)
+    (proj / "mkdocs.yml").write_text(
+        "site_name: Parent\ndocs_dir: content\nnav:\n  - Second: b.md\n  - First: a.md\n",
+        encoding="utf-8",
+    )
+    (docs / "SUMMARY.md").write_text("- [Only A](a.md)\n", encoding="utf-8")
+    (docs / "a.md").write_text("# A\n", encoding="utf-8")
+    (docs / "b.md").write_text("# B\n", encoding="utf-8")
+
+    res = run_pipeline(load_config(docs), write=True)
+    # Precedence: mkdocs.yml beats SUMMARY.md
+    assert res.site.nav_source_kind == "mkdocs"
+    assert [n.page.rel.as_posix() for n in res.site.nav if n.page] == ["b.md", "a.md"]
+
+    # If mkdocs.yml omits nav: or defines nav: [], fallback cleanly to directory build_nav
+    (proj / "mkdocs.yml").write_text("site_name: No Nav\ndocs_dir: content\n", encoding="utf-8")
+    res_empty = run_pipeline(load_config(docs), write=False)
+    assert res_empty.site.nav_source_kind == "none"
+
+    (proj / "mkdocs.yml").write_text(
+        "site_name: Empty Flow Nav\ndocs_dir: content\nnav: []\n", encoding="utf-8"
+    )
+    res_flow_empty = run_pipeline(load_config(docs), write=False)
+    assert res_flow_empty.site.nav_source_kind == "none"
