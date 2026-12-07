@@ -41,6 +41,7 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 | `MD2S014` | Math expression exceeds max_length | Split or shorten the expression, or increase `math.max_length` in config. |
 | `MD2S015` | Unterminated container or nesting limit | Add a closing `:::` line for every opened container and keep nesting bounded. |
 | `MD2S016` | Skipped non-Markdown files | Convert files to `.md` or add them to `exclude` if intentionally omitted. |
+| `MD2S019` | Alias or redirect collision | Assign unique alias/permalink values or remove colliding `redirect_from` entries. |
 | `MD2S021` | Dropped disallowed attribute | Remove unsafe attributes or add safe attribute names to `attr_allowlist` in `md2site.config.json`. |
 
 ## Commands

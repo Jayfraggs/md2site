@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -11,6 +10,7 @@ from typing import Any
 from md2site.config import Config, ConfigError
 from md2site.diagnostics_catalog import MD2S009, MD2S016
 from md2site.frontmatter import split_front_matter
+from md2site.globs import CompiledGlob, compile_glob
 from md2site.model import Diagnostic, Page
 from md2site.paths import assign_out_rels
 from md2site.titles import page_title
@@ -21,48 +21,17 @@ DOC_LIKE_SKIP_EXTENSIONS = frozenset({".mdx", ".rst", ".adoc", ".txt"})
 _PASSTHROUGH_TXT_NAMES = frozenset({"robots.txt", "humans.txt", "ads.txt"})
 
 
-def _glob_to_regex(pattern: str) -> re.Pattern[str]:
-    """Compile a POSIX glob pattern supporting ``**``, ``*``, ``?``, and ``[...]``."""
-    parts: list[str] = ["^"]
-    i = 0
-    n = len(pattern)
-    while i < n:
-        ch = pattern[i]
-        if ch == "*":
-            if i + 1 < n and pattern[i + 1] == "*":
-                if i + 2 < n and pattern[i + 2] == "/":
-                    parts.append("(?:.+/)?")
-                    i += 3
-                else:
-                    parts.append(".*")
-                    i += 2
-            else:
-                parts.append("[^/]*")
-                i += 1
-        elif ch == "?":
-            parts.append("[^/]")
-            i += 1
-        elif ch == "[":
-            end = pattern.find("]", i + 1)
-            if end == -1:
-                parts.append(re.escape(ch))
-                i += 1
-            else:
-                parts.append(pattern[i : end + 1])
-                i = end + 1
-        else:
-            parts.append(re.escape(ch))
-            i += 1
-    parts.append("$")
-    return re.compile("".join(parts))
+def _glob_to_regex(pattern: str) -> CompiledGlob:
+    """Compile a POSIX glob pattern using the linear-time NFA matcher."""
+    return compile_glob(pattern)
 
 
 class ExcludeMatcher:
     """Compiled matcher for config exclude globs."""
 
     def __init__(self, patterns: tuple[str, ...]) -> None:
-        self._dir_patterns: list[tuple[bool, re.Pattern[str]]] = []
-        self._file_patterns: list[tuple[bool, re.Pattern[str]]] = []
+        self._dir_patterns: list[tuple[bool, CompiledGlob]] = []
+        self._file_patterns: list[tuple[bool, CompiledGlob]] = []
         for raw in patterns:
             norm = raw.strip().replace("\\", "/")
             if not norm:
@@ -70,7 +39,7 @@ class ExcludeMatcher:
             is_dir_only = norm.endswith("/")
             pat = norm.rstrip("/")
             has_slash = "/" in pat
-            compiled = _glob_to_regex(pat)
+            compiled = compile_glob(pat)
             if is_dir_only:
                 self._dir_patterns.append((has_slash, compiled))
             else:
@@ -80,18 +49,18 @@ class ExcludeMatcher:
     def matches_dir(self, rel: PurePosixPath) -> bool:
         posix = rel.as_posix()
         name = rel.name
-        for has_slash, regex in self._dir_patterns:
+        for has_slash, matcher in self._dir_patterns:
             target = posix if has_slash else name
-            if regex.match(target) or regex.match(posix):
+            if matcher.match(target) or matcher.match(posix):
                 return True
         return False
 
     def matches_file(self, rel: PurePosixPath) -> bool:
         posix = rel.as_posix()
         name = rel.name
-        for has_slash, regex in self._file_patterns:
+        for has_slash, matcher in self._file_patterns:
             target = posix if has_slash else name
-            if regex.match(target) or regex.match(posix):
+            if matcher.match(target) or matcher.match(posix):
                 return True
         return False
 

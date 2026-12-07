@@ -15,6 +15,7 @@ from urllib.parse import quote, unquote
 
 from markdown_it.token import Token
 
+from md2site.aliases import AliasTable, build_alias_table, parse_alias_declaration
 from md2site.config import Config
 from md2site.diagnostics import (
     MD2S001,
@@ -31,6 +32,7 @@ from md2site.diagnostics import (
     Collector,
     suggest_match,
 )
+from md2site.globs import CompiledGlob, compile_glob
 from md2site.graph import build_link_graph
 from md2site.markdown import extract_page_anchors
 from md2site.model import AssetCopy, Page, Site
@@ -437,6 +439,10 @@ def resolve_relative(
     link_style: str = "auto",
     tables: CleanLinkTables | None = None,
     include_broken_target: bool = True,
+    url_prefix: str = "",
+    alias_table: AliasTable | None = None,
+    _base_dir_override: PurePosixPath | None = None,
+    _allow_permalink_base: bool = True,
 ) -> Resolution:
     """Resolve a relative or docs-root-absolute target via precomputed tables / predicates."""
     stripped = href.strip()
@@ -459,6 +465,9 @@ def resolve_relative(
     ends_with_slash = clean_raw.endswith("/")
     decoded = unquote(clean_raw) if "%" in clean_raw else clean_raw
     if is_root_abs:
+        decoded = "/" + decoded.lstrip("/")
+        if url_prefix and (decoded == url_prefix or decoded.startswith(f"{url_prefix}/")):
+            decoded = decoded[len(url_prefix) :]
         decoded = decoded.lstrip("/")
 
     if tables is None:
@@ -467,8 +476,13 @@ def resolve_relative(
     if is_root_abs:
         doc_rel_str = "." if not decoded else posixpath.normpath(decoded)
     else:
-        page_dir = page.rel.parent
-        if page_dir == _DOT_POSIX:
+        if _base_dir_override is not None:
+            page_dir_str = _base_dir_override.as_posix()
+        else:
+            rel_s = page.rel.as_posix()
+            slash_idx = rel_s.rfind("/")
+            page_dir_str = "." if slash_idx == -1 else rel_s[:slash_idx]
+        if page_dir_str == ".":
             if decoded in ("", "."):
                 doc_rel_str = "."
             elif (
@@ -482,11 +496,7 @@ def resolve_relative(
             else:
                 doc_rel_str = posixpath.normpath(decoded)
         else:
-            joined = (
-                f"{page_dir.as_posix()}/{decoded}"
-                if decoded not in ("", ".")
-                else page_dir.as_posix()
-            )
+            joined = f"{page_dir_str}/{decoded}" if decoded not in ("", ".") else page_dir_str
             doc_rel_str = posixpath.normpath(joined)
 
     escapes_docs = (
@@ -670,6 +680,21 @@ def resolve_relative(
                             query=raw_query,
                         )
 
+            if alias_table is not None:
+                alias_page, alias_case = alias_table.lookup(
+                    doc_rel_str, ends_with_slash=ends_with_slash
+                )
+                if alias_page is not None:
+                    return Resolution(
+                        kind="page",
+                        target=alias_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=alias_page,
+                        case_mismatch_of=alias_case,
+                        query=raw_query,
+                    )
+
             is_md_like = _is_broken_page_like_str(doc_rel_str, ends_with_slash, link_style="strict")
             return Resolution(
                 kind="broken",
@@ -703,6 +728,18 @@ def resolve_relative(
                     case_mismatch_of=ci_root_idx.rel.as_posix(),
                     query=raw_query,
                 )
+            if alias_table is not None:
+                alias_page, alias_case = alias_table.lookup(".", ends_with_slash=ends_with_slash)
+                if alias_page is not None:
+                    return Resolution(
+                        kind="page",
+                        target=alias_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=alias_page,
+                        case_mismatch_of=alias_case,
+                        query=raw_query,
+                    )
             root_is_dir = is_dir is None or is_dir(_docs_norm())
             return Resolution(
                 kind="broken",
@@ -799,6 +836,19 @@ def resolve_relative(
                     case_mismatch_of=ci_out.rel.as_posix(),
                     query=raw_query,
                 )
+            if alias_table is not None:
+                # Normalize .htm -> .html for alias lookup too
+                alias_page, alias_case = alias_table.lookup(out_lookup, ends_with_slash=False)
+                if alias_page is not None:
+                    return Resolution(
+                        kind="page",
+                        target=alias_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=alias_page,
+                        case_mismatch_of=alias_case,
+                        query=raw_query,
+                    )
             return Resolution(
                 kind="broken",
                 target=_target_abs(),
@@ -840,6 +890,65 @@ def resolve_relative(
                     and is_dir(_target_abs())
                 )
             )
+            if not dir_exists:
+                clean_slash_match = tables.by_clean_file.get(doc_rel_str)
+                if clean_slash_match is not None:
+                    return Resolution(
+                        kind="page",
+                        target=clean_slash_match.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=clean_slash_match,
+                        query=raw_query,
+                    )
+                ci_slash_match = tables.by_clean_file_lower.get(doc_rel_str.lower())
+                if ci_slash_match is not None:
+                    return Resolution(
+                        kind="page",
+                        target=ci_slash_match.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=ci_slash_match,
+                        case_mismatch_of=ci_slash_match.rel.as_posix(),
+                        query=raw_query,
+                    )
+            if alias_table is not None:
+                alias_page, alias_case = alias_table.lookup(doc_rel_str, ends_with_slash=True)
+                if alias_page is not None:
+                    return Resolution(
+                        kind="page",
+                        target=alias_page.src,
+                        fragment=raw_frag,
+                        line_spec=None,
+                        page=alias_page,
+                        case_mismatch_of=alias_case,
+                        query=raw_query,
+                    )
+            if _allow_permalink_base and not is_root_abs and page.meta:
+                for fm_k in ("permalink", "url", "slug"):
+                    fm_v = page.meta.get(fm_k)
+                    if isinstance(fm_v, str) and fm_v.strip():
+                        p_decl = parse_alias_declaration(fm_v.strip(), url_prefix=url_prefix)
+                        if p_decl is not None and p_decl[1].parent != page.rel.parent:
+                            alt_res = resolve_relative(
+                                page,
+                                href,
+                                docs_dir=docs_dir,
+                                repo_root=repo_root,
+                                pages_by_rel=pages_by_rel,
+                                exists=exists,
+                                is_dir=is_dir,
+                                case_lookup=case_lookup,
+                                link_style=link_style,
+                                tables=tables,
+                                include_broken_target=include_broken_target,
+                                url_prefix=url_prefix,
+                                alias_table=alias_table,
+                                _base_dir_override=p_decl[1].parent,
+                                _allow_permalink_base=False,
+                            )
+                            if alt_res.kind != "broken":
+                                return alt_res
             return Resolution(
                 kind="broken",
                 target=_target_abs(),
@@ -963,7 +1072,49 @@ def resolve_relative(
                     query=raw_query,
                 )
 
-        # Step 5: Otherwise broken
+        # Step 4.5: Alias table fallback (after exact/.html/dir/extensionless)
+        if alias_table is not None:
+            alias_page, alias_case = alias_table.lookup(
+                doc_rel_str, ends_with_slash=ends_with_slash
+            )
+            if alias_page is not None:
+                return Resolution(
+                    kind="page",
+                    target=alias_page.src,
+                    fragment=raw_frag,
+                    line_spec=None,
+                    page=alias_page,
+                    case_mismatch_of=alias_case,
+                    query=raw_query,
+                )
+
+        # Step 5: Otherwise broken (try permalink/url/slug base once for relative links)
+        if _allow_permalink_base and not is_root_abs and page.meta:
+            for fm_k in ("permalink", "url", "slug"):
+                fm_v = page.meta.get(fm_k)
+                if isinstance(fm_v, str) and fm_v.strip():
+                    p_decl = parse_alias_declaration(fm_v.strip(), url_prefix=url_prefix)
+                    if p_decl is not None and p_decl[1].parent != page.rel.parent:
+                        alt_res = resolve_relative(
+                            page,
+                            href,
+                            docs_dir=docs_dir,
+                            repo_root=repo_root,
+                            pages_by_rel=pages_by_rel,
+                            exists=exists,
+                            is_dir=is_dir,
+                            case_lookup=case_lookup,
+                            link_style=link_style,
+                            tables=tables,
+                            include_broken_target=include_broken_target,
+                            url_prefix=url_prefix,
+                            alias_table=alias_table,
+                            _base_dir_override=p_decl[1].parent,
+                            _allow_permalink_base=False,
+                        )
+                        if alt_res.kind != "broken":
+                            return alt_res
+
         is_md_like = _is_broken_page_like_str(doc_rel_str, ends_with_slash, link_style="auto")
         return Resolution(
             kind="broken",
@@ -1351,6 +1502,7 @@ class SiteIndex:
     clean_tables: CleanLinkTables
     embed_index: EmbedIndex | None = None
     anchors: AnchorIndex | None = None
+    aliases: AliasTable | None = None
     _page_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
     _asset_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
     _wiki_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
@@ -1397,9 +1549,9 @@ class SiteIndex:
     def suggest_page(self, source_page: Page, query: str) -> str | None:
         if not query:
             return None
-        source_dir = (
-            "." if source_page.rel.parent == _DOT_POSIX else source_page.rel.parent.as_posix()
-        )
+        rel_s = source_page.rel.as_posix()
+        slash_idx = rel_s.rfind("/")
+        source_dir = "." if slash_idx == -1 else rel_s[:slash_idx]
         key = (source_dir, query)
         if key in self._page_sug_cache:
             return self._page_sug_cache[key]
@@ -1669,6 +1821,12 @@ def build_index(site: Site) -> SiteIndex:
         has_scan_sets=True,
         exclude=site.config.exclude,
     )
+    alias_table = build_alias_table(
+        site.pages,
+        site.nav,
+        url_prefix=site.config.url_prefix,
+        diagnostics=site.diagnostics,
+    )
 
     return SiteIndex(
         docs_dir=docs_dir,
@@ -1682,6 +1840,7 @@ def build_index(site: Site) -> SiteIndex:
         clean_tables=clean_tables,
         embed_index=build_embed_index(docs_non_md),
         anchors=anchor_index,
+        aliases=alias_table,
     )
 
 
@@ -1934,6 +2093,96 @@ def _token_line_advance(token: Token) -> int:
     return advance
 
 
+def _split_qf(href: str) -> tuple[str, str]:
+    """Split raw ``href`` into ``(path_part, query_and_fragment_suffix)``."""
+    q_idx = href.find("?")
+    h_idx = href.find("#")
+    if q_idx == -1 and h_idx == -1:
+        return href, ""
+    if q_idx == -1:
+        cut = h_idx
+    elif h_idx == -1:
+        cut = q_idx
+    else:
+        cut = min(q_idx, h_idx)
+    return href[:cut], href[cut:]
+
+
+def _docs_normalized_href(page: Page, path_part: str) -> str:
+    """Compute a docs-relative normalized path form for ``link_map`` / ``link_ignore``."""
+    clean = path_part.replace("\\", "/")
+    if "%" in clean:
+        clean = unquote(clean)
+    ends_slash = clean.endswith("/")
+    if clean.startswith("/"):
+        joined = clean.lstrip("/")
+    else:
+        page_dir = page.rel.parent.as_posix()
+        joined = f"{page_dir}/{clean}" if page_dir != "." else clean
+    norm = posixpath.normpath(joined) if joined else "."
+    if norm == ".":
+        return "/" if clean.startswith("/") else ""
+    if ends_slash and not norm.endswith("/"):
+        return f"{norm}/"
+    return norm
+
+
+def _match_link_map(
+    href: str,
+    page: Page,
+    link_map: tuple[tuple[str, str], ...],
+) -> str | None:
+    """Return mapped URL if any ``link_map`` prefix matches raw or normalized href."""
+    stripped = href.strip()
+    if not stripped or not link_map:
+        return None
+    path_part, suffix = _split_qf(stripped)
+    norm_path = _docs_normalized_href(page, path_part)
+    norm_full = f"{norm_path}{suffix}"
+
+    best_len = -1
+    best_result: str | None = None
+    # link_map is pre-sorted longest-prefix-first; iterate to compare raw vs normalized.
+    for prefix, repl in link_map:
+        if len(prefix) < best_len:
+            break
+        if stripped.startswith(prefix):
+            best_len = len(prefix)
+            best_result = repl + stripped[len(prefix) :]
+            break
+        if norm_full.startswith(prefix):
+            best_len = len(prefix)
+            best_result = repl + norm_full[len(prefix) :]
+            break
+    return best_result
+
+
+def _match_link_ignore(
+    href: str,
+    page: Page,
+    ignore_globs: tuple[CompiledGlob, ...],
+) -> bool:
+    """Return True if a local href (raw or docs-normalized) matches any ``link_ignore`` glob."""
+    if not ignore_globs:
+        return False
+    stripped = href.strip()
+    path_part, _ = _split_qf(stripped)
+    clean_raw = path_part.replace("\\", "/")
+    if "%" in clean_raw:
+        clean_raw = unquote(clean_raw)
+    norm_rel = _docs_normalized_href(page, path_part)
+    candidates = [clean_raw]
+    if clean_raw.startswith("/"):
+        candidates.append(clean_raw.lstrip("/"))
+    if norm_rel and norm_rel not in candidates:
+        candidates.append(norm_rel)
+    if norm_rel.endswith("/") and norm_rel != "/":
+        trimmed = norm_rel.rstrip("/")
+        if trimmed not in candidates:
+            candidates.append(trimmed)
+    return any(g.match(c) for g in ignore_globs for c in candidates)
+
+
 def resolve_site(site: Site) -> None:
     """Resolve and rewrite all page links, wikilinks, and assets on ``site``."""
     resolve_site_with_index(site)
@@ -1955,6 +2204,7 @@ def resolve_site_with_index(
     seen_md2s012: set[tuple[str, str]] = set()
     graph_edges: list[tuple[PurePosixPath, PurePosixPath]] = []
     config: Config = site.config
+    ignore_globs: tuple[CompiledGlob, ...] = tuple(compile_glob(pat) for pat in config.link_ignore)
     target_pages = (
         sorted(site.pages, key=lambda p: p.rel.as_posix()) if pages is None else list(pages)
     )
@@ -2270,6 +2520,17 @@ def resolve_site_with_index(
 
                     # Standard Markdown link_open
                     href = str(child.attrGet("href") or "")
+                    if config.link_map:
+                        mapped_href = _match_link_map(href, page, config.link_map)
+                        if mapped_href is not None:
+                            child.attrSet("href", mapped_href)
+                            if mapped_href.lower().startswith(("http://", "https://")):
+                                _add_token_attr_word(child, "class", "external")
+                                _add_token_attr_word(child, "rel", "noopener")
+                            new_children.append(child)
+                            idx += 1
+                            continue
+
                     kind, uri_scheme = classify_with_scheme(href)
 
                     if kind == "external":
@@ -2305,6 +2566,8 @@ def resolve_site_with_index(
                                     target=f"#{raw_frag}",
                                     suggestion=index.suggest_heading(page.rel, unquote(raw_frag)),
                                 )
+                    elif ignore_globs and _match_link_ignore(href, page, ignore_globs):
+                        pass
                     else:
                         res = resolve_relative(
                             page,
@@ -2318,6 +2581,8 @@ def resolve_site_with_index(
                             link_style=config.link_style,
                             tables=index.clean_tables,
                             include_broken_target=False,
+                            url_prefix=config.url_prefix,
+                            alias_table=index.aliases,
                         )
                         if res.case_mismatch_of is not None:
                             collector.add(

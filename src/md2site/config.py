@@ -13,6 +13,7 @@ LINK_STYLES = frozenset({"auto", "strict"})
 NAV_MODES = frozenset({"auto", "full", "windowed"})
 THEME_MODES = frozenset({"system", "light", "dark"})
 FRONTMATTER_PARSERS = frozenset({"builtin", "auto"})
+REDIRECT_FORMATS = frozenset({"html", "netlify"})
 DEFAULT_ATTR_ALLOWLIST: tuple[str, ...] = (
     "id",
     "class",
@@ -87,6 +88,14 @@ class FrontMatterConfig:
     """Front matter parser configuration."""
 
     parser: str = "builtin"
+
+
+@dataclass(frozen=True)
+class RedirectsConfig:
+    """Redirect stub and _redirects emission configuration."""
+
+    enabled: bool = True
+    formats: tuple[str, ...] = ("html",)
 
 
 @dataclass(frozen=True)
@@ -181,6 +190,10 @@ class Config:
     frontmatter: FrontMatterConfig = field(default_factory=FrontMatterConfig)
     attr_lists: bool = True
     attr_allowlist: tuple[str, ...] = DEFAULT_ATTR_ALLOWLIST
+    url_prefix: str = ""
+    link_map: tuple[tuple[str, str], ...] = ()
+    link_ignore: tuple[str, ...] = ()
+    redirects: RedirectsConfig = field(default_factory=RedirectsConfig)
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     nav: tuple[NavConfigEntry, ...] | None = None
@@ -203,6 +216,10 @@ def default_config_dict() -> dict[str, Any]:
         "repo_root": "auto",
         "exclude": [],
         "link_style": "auto",
+        "url_prefix": "",
+        "link_map": {},
+        "link_ignore": [],
+        "redirects": {"enabled": True, "formats": ["html"]},
         "nav_mode": "auto",
         "nav_window_threshold": 150,
         "nav_sibling_limit": 50,
@@ -682,6 +699,62 @@ def load_config(
         raise ConfigError("Invalid value for 'attr_allowlist': expected list of strings")
     attr_allowlist = tuple(raw_attr_allowlist)
 
+    url_prefix = _require_str(merged, "url_prefix").strip()
+    if url_prefix:
+        if not url_prefix.startswith("/") or url_prefix.endswith("/"):
+            raise ConfigError(
+                "Invalid value for 'url_prefix': must start with '/' and not end with '/'"
+            )
+        if "?" in url_prefix or "#" in url_prefix:
+            raise ConfigError("Invalid value for 'url_prefix': must not contain '?' or '#'")
+
+    raw_link_map = merged["link_map"]
+    if not isinstance(raw_link_map, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in raw_link_map.items()
+    ):
+        raise ConfigError("Invalid value for 'link_map': expected object mapping string->string")
+    link_map_items: list[tuple[str, str]] = []
+    for map_prefix, map_target in raw_link_map.items():
+        if not map_prefix:
+            raise ConfigError("Invalid value for 'link_map': prefix keys must be non-empty")
+        tgt_stripped = map_target.strip()
+        tgt_lower = tgt_stripped.lower()
+        is_abs_url = tgt_lower.startswith(("http://", "https://")) or (
+            ":" in tgt_stripped.split("/", 1)[0]
+            and not tgt_lower.startswith(("javascript:", "data:", "vbscript:"))
+        )
+        if not (is_abs_url or tgt_stripped.startswith("/")):
+            raise ConfigError(
+                f"Invalid link_map target {map_target!r} for {map_prefix!r}: "
+                "must be an absolute URL or site-absolute '/' path"
+            )
+        link_map_items.append((map_prefix, tgt_stripped))
+    link_map_items.sort(key=lambda kv: (-len(kv[0]), kv[0]))
+    link_map = tuple(link_map_items)
+
+    raw_link_ignore = merged["link_ignore"]
+    if not isinstance(raw_link_ignore, list) or not all(
+        isinstance(item, str) for item in raw_link_ignore
+    ):
+        raise ConfigError("Invalid value for 'link_ignore': expected list of strings")
+    link_ignore = tuple(item for item in raw_link_ignore if item.strip())
+
+    redirects_dict = merged["redirects"]
+    redirects_enabled = _require_bool(redirects_dict, "enabled", "redirects")
+    raw_formats = redirects_dict["formats"]
+    if not isinstance(raw_formats, list) or not all(isinstance(f, str) for f in raw_formats):
+        raise ConfigError("Invalid value for 'redirects.formats': expected list of strings")
+    seen_fmts: list[str] = []
+    for fmt in raw_formats:
+        if fmt not in REDIRECT_FORMATS:
+            allowed_fmts = ", ".join(sorted(REDIRECT_FORMATS))
+            raise ConfigError(
+                f"Invalid value in 'redirects.formats': {fmt!r} (expected one of: {allowed_fmts})"
+            )
+        if fmt not in seen_fmts:
+            seen_fmts.append(fmt)
+    redirects_cfg = RedirectsConfig(enabled=redirects_enabled, formats=tuple(seen_fmts))
+
     docs_dir = (base_dir / docs_dir_raw).resolve()
     output_dir = (base_dir / output_dir_raw).resolve()
     if repo_root_raw == "auto":
@@ -702,6 +775,10 @@ def load_config(
         repo_root=repo_root,
         exclude=exclude,
         link_style=link_style,
+        url_prefix=url_prefix,
+        link_map=link_map,
+        link_ignore=link_ignore,
+        redirects=redirects_cfg,
         nav_mode=nav_mode,
         nav_window_threshold=nav_window_threshold,
         nav_sibling_limit=nav_sibling_limit,

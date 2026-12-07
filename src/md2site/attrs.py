@@ -283,6 +283,8 @@ def parse_trailing_attr_list(
     for idx in range(window_start, end_pos):
         if trimmed[idx] != "{":
             continue
+        if trimmed[idx + 1] == "{":
+            continue
         if has_odd_trailing_backslashes(trimmed, idx):
             continue
         candidate = trimmed[idx : end_pos + 1]

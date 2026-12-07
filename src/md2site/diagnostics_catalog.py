@@ -36,6 +36,7 @@ MD2S013 = "MD2S013"
 MD2S014 = "MD2S014"
 MD2S015 = "MD2S015"
 MD2S016 = "MD2S016"
+MD2S019 = "MD2S019"
 MD2S021 = "MD2S021"
 
 CATALOG: tuple[DiagnosticSpec, ...] = (
@@ -274,6 +275,20 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
         ),
         example="89 .mdx files were not built",
         fix="Convert files to `.md` or add them to `exclude` if intentionally omitted.",
+        fixable=False,
+        since="0.4.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S019,
+        title="Alias or redirect collision",
+        level="warning",
+        summary="two pages claim the same URL path or an alias shadows a real page",
+        cause=(
+            "Multiple pages declare the same `permalink`, `slug`, `url`, `aliases`, or "
+            "`redirect_from` path, or a declared alias collides with an existing page's output URL."
+        ),
+        example="permalink: /docs/setup/ declared by two pages",
+        fix="Assign unique alias/permalink values or remove colliding `redirect_from` entries.",
         fixable=False,
         since="0.4.0",
     ),

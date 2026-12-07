@@ -29,6 +29,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S014`](#md2s014) | Math expression exceeds max_length | `warning` | no | 0.3.0 |
 | [`MD2S015`](#md2s015) | Unterminated container or nesting limit | `warning` | no | 0.3.0 |
 | [`MD2S016`](#md2s016) | Skipped non-Markdown files | `warning` | no | 0.4.0 |
+| [`MD2S019`](#md2s019) | Alias or redirect collision | `warning` | no | 0.4.0 |
 | [`MD2S021`](#md2s021) | Dropped disallowed attribute | `warning` | no | 0.4.0 |
 
 ## Details
@@ -160,6 +161,14 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** Files with doc-like extensions such as `.mdx`, `.rst`, `.adoc`, or `.txt` were found under `docs_dir` and skipped rather than rendered as HTML pages.
 - **Example:** `89 .mdx files were not built`
 - **Fix:** Convert files to `.md` or add them to `exclude` if intentionally omitted.
+
+### MD2S019 {#md2s019}
+
+**Alias or redirect collision** (`warning`, since `0.4.0`, auto-fixable: `false`)
+
+- **Cause:** Multiple pages declare the same `permalink`, `slug`, `url`, `aliases`, or `redirect_from` path, or a declared alias collides with an existing page's output URL.
+- **Example:** `permalink: /docs/setup/ declared by two pages`
+- **Fix:** Assign unique alias/permalink values or remove colliding `redirect_from` entries.
 
 ### MD2S021 {#md2s021}
 
