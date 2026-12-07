@@ -1,0 +1,85 @@
+{
+ "name": "obsidian_vault",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {
+    "obsidian": true
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "obsidian",
+     "page": "Note A.md",
+     "scope": "article",
+     "id": "comments-tags-blockids",
+     "regex": [
+      "href=\"[^\"]*tags/project-alpha\\.html\""
+     ],
+     "contains": [
+      "id=\"^blk1\""
+     ],
+     "not_contains": [
+      "%%hidden",
+      "comment%%",
+      "^blk1</p>"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "obsidian",
+     "page": "Note B.md",
+     "scope": "article",
+     "id": "transclusion",
+     "contains": [
+      "Body of section",
+      "data-source=\"Note A.md\""
+     ],
+     "count": {
+      "class=\"transclusion\"": 3
+     }
+    },
+    {
+     "type": "link",
+     "feature": "obsidian",
+     "page": "Note B.md",
+     "text": "the block",
+     "target": "Note A.html",
+     "fragment": "^blk1"
+    },
+    {
+     "type": "html",
+     "feature": "obsidian",
+     "page": "Note B.md",
+     "scope": "article",
+     "id": "foldable-callouts",
+     "regex": [
+      "<details class=\"callout callout-note\"[^>]*data-callout=\"note\"[^>]*>\\s*<summary class=\"callout-title\">Folded callout</summary>",
+      "<details class=\"callout callout-tip\"[^>]*\\sopen"
+     ],
+     "not_contains": [
+      "[!note]-",
+      "[!tip]+"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "obsidian",
+     "id": "note-b-clean",
+     "only_files": [
+      "Note B.md"
+     ],
+     "exact": true,
+     "expect": []
+    },
+    {
+     "type": "diagnostics",
+     "feature": "obsidian",
+     "id": "cycle-detected",
+     "contains_code": "MD2S017"
+    }
+   ]
+  }
+ ]
+}

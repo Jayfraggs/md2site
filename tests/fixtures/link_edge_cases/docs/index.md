@@ -1,0 +1,15 @@
+# Link edge cases
+
+- [irc](irc://irc.libera.chat/#jekyll)
+- [ftp](ftp://example.com/file)
+- [ssh](ssh://git@example.com/repo.git)
+- [slack](slack://channel?team=T1)
+- [sms](sms:+15551234567)
+- [hidden file](.github/ci.yml)
+- [search](?q=term)
+- [search root](/?q=term)
+- [html anchor](page.md#html-anchor)
+- [name anchor](page.md#old-name-anchor)
+- [raw h2](page.md#raw-h2)
+- [footnote](page.md#fn1)
+- [span id](page.md#span-id)

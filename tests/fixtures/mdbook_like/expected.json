@@ -1,0 +1,94 @@
+{
+ "name": "mdbook_like",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {
+    "nav_from": "summary",
+    "link_map": {
+     "../std/": "https://doc.rust-lang.org/std/"
+    },
+    "link_ignore": [
+     "legacy/**"
+    ]
+   },
+   "cases": [
+    {
+     "type": "nav_order",
+     "feature": "nav_summary",
+     "id": "summary-order",
+     "page": "intro.md",
+     "labels": [
+      "Introduction",
+      "Getting Started",
+      "Install",
+      "Reference",
+      "CLI",
+      "Appendix"
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "nav_summary",
+     "id": "summary-not-a-page",
+     "absent": [
+      "SUMMARY.html"
+     ]
+    },
+    {
+     "type": "link",
+     "feature": "link_map",
+     "page": "intro.md",
+     "text": "std",
+     "external_href": "https://doc.rust-lang.org/std/index.html"
+    },
+    {
+     "type": "html",
+     "feature": "link_ignore",
+     "page": "intro.md",
+     "scope": "article",
+     "id": "ignored-link-untouched",
+     "not_contains": [
+      "class=\"broken-link\""
+     ],
+     "contains": [
+      "legacy/old.html"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "includes",
+     "page": "install.md",
+     "scope": "article",
+     "id": "includes-expanded",
+     "regex": [
+      "println.*hello"
+     ],
+     "not_contains": [
+      "{{#include",
+      "{{#rustdoc_include"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "includes",
+     "id": "seeded",
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S001",
+       "file": "intro.md",
+       "line": 3
+      },
+      {
+       "code": "MD2S017",
+       "file": "install.md",
+       "line": 16
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

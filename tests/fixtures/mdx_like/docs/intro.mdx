@@ -1,0 +1,33 @@
+---
+title: MDX intro
+---
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import Foo from '../src/Foo';
+
+# MDX intro
+
+export const meta = {x: 1};
+
+Some **markdown** and <Foo bar="1" /> inline component.
+
+<Tabs>
+  <TabItem value="npm" label="npm">
+
+```bash
+npm i foo
+```
+
+  </TabItem>
+  <TabItem value="yarn" label="yarn">
+
+yarn add foo
+
+  </TabItem>
+</Tabs>
+
+:::note
+Docusaurus admonition
+:::
+
+Expression {1 + 1} stays literal.

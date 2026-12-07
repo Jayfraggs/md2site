@@ -49,7 +49,7 @@ class _Anchors(HTMLParser):
 
 def _out_path(rel: str) -> str:
     p = Path(rel)
-    if p.suffix.lower() in (".md", ".markdown"):
+    if p.suffix.lower() in (".md", ".markdown", ".mdx"):
         return str(p.with_suffix(".html")).replace("\\", "/")
     return rel
 
@@ -80,6 +80,20 @@ def _eval_case(case: dict[str, Any], out: Path, diags: list[dict[str, Any]]) -> 
             return f"expected >= {case['min_count']} diagnostics, got {len(diags)}"
         if "contains_code" in case and not any(d["code"] == case["contains_code"] for d in diags):
             return f"no {case['contains_code']} diagnostic"
+        if "absent" in case:
+            for a in case["absent"]:
+                hit = [
+                    d
+                    for d in diags
+                    if d["code"] == a["code"]
+                    and _norm_diag_file(d["file"]) == a["file"]
+                    and (a.get("line") is None or d.get("line") == a.get("line"))
+                ]
+                if hit:
+                    return (
+                        f"unexpected diagnostic {a['code']} at {a['file']}:{a.get('line')}: "
+                        f"{hit[0]['message'][:90]}"
+                    )
         if "expect" in case:
             actual = {(d["code"], _norm_diag_file(d["file"]), d.get("line")) for d in got}
             expected = {(e["code"], e["file"], e.get("line")) for e in case["expect"]}
@@ -162,6 +176,31 @@ def _eval_case(case: dict[str, Any], out: Path, diags: list[dict[str, Any]]) -> 
         for s, n in case.get("count", {}).items():
             if h.count(s) != n:
                 return f"count of {s!r} is {h.count(s)}, expected {n}"
+        return None
+
+    if t == "nav_order":
+        page = out / _out_path(case["page"])
+        if not page.exists():
+            return f"missing output page {case['page']}"
+        h = page.read_text(encoding="utf-8")
+        m = re.search(r'<nav[^>]*aria-label="Documentation"[^>]*>.*?</nav>', h, re.S)
+        if not m:
+            return 'no <nav aria-label="Documentation"> found'
+        parser = _Anchors()
+        parser.feed(m.group(0))
+        parser.close()
+        texts = [txt for _, txt in parser.items]
+        pos: list[int] = []
+        for lab in case["labels"]:
+            if lab not in texts:
+                return f"label {lab!r} not in sidebar (have {texts[:12]}...)"
+            pos.append(texts.index(lab))
+        if pos != sorted(pos):
+            actual_order = sorted(case["labels"], key=lambda lbl: texts.index(lbl))
+            return (
+                f"sidebar order wrong: expected {case['labels']}, "
+                f"got order of first occurrences {actual_order}"
+            )
         return None
 
     if t == "files":
