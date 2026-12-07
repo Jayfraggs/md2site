@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shutil
 import threading
 from collections.abc import Iterable, Sequence
 from pathlib import Path, PurePosixPath
@@ -129,6 +130,8 @@ def emit_static(
     search_meta_js: str | None = None,
     search_body_shards: Sequence[str] = (),
     nav_data_js: str | None = None,
+    skip_search_write: bool = False,
+    skip_nav_data_write: bool = False,
 ) -> list[Path]:
     """Emit built-in CSS/JS, vendored Mermaid/KaTeX (if needed), Pygments CSS, and custom.css.
 
@@ -148,11 +151,12 @@ def emit_static(
     _copy_pkg("css/md2site.css", "assets/md2site.css")
     _copy_pkg("js/app.js", "assets/app.js")
 
-    if nav_data_js is not None:
+    if nav_data_js is not None or skip_nav_data_write:
         _copy_pkg("js/nav-tree.js", "assets/nav-tree.js")
-        dest_nav = out_dir / "assets" / "nav-data.js"
-        if write_if_changed(dest_nav, nav_data_js.encode("utf-8")):
-            written.append(dest_nav)
+        if nav_data_js is not None:
+            dest_nav = out_dir / "assets" / "nav-data.js"
+            if write_if_changed(dest_nav, nav_data_js.encode("utf-8")):
+                written.append(dest_nav)
 
     if config.search.enabled:
         _copy_pkg("js/search.js", "assets/search.js")
@@ -217,39 +221,120 @@ def clean_stale_files(
     if not resolved_out.exists():
         return []
 
-    expected = sorted({PurePosixPath(p).as_posix() for p in expected_rel_paths})
+    expected = sorted({p if isinstance(p, str) else p.as_posix() for p in expected_rel_paths})
     expected_set = set(expected)
     expected_set.add(MANIFEST_FILENAME)
+    cache_dir_rel = PurePosixPath(config.cache.dir.strip("/")).as_posix()
 
     removed: list[Path] = []
-    dirs_bottom_up: list[Path] = []
+    dirs_bottom_up: list[str] = []
 
-    def _scan_dir(curr: Path, rel_dir: PurePosixPath | None) -> None:
-        with os.scandir(curr) as it:
+    def _scan_dir(curr_str: str, rel_dir_str: str) -> None:
+        with os.scandir(curr_str) as it:
             entries = sorted(it, key=lambda e: e.name)
         for entry in entries:
-            entry_rel = PurePosixPath(entry.name) if rel_dir is None else rel_dir / entry.name
-            entry_path = Path(entry.path)
+            name = entry.name
+            entry_rel_posix = name if not rel_dir_str else f"{rel_dir_str}/{name}"
+            if entry_rel_posix == cache_dir_rel:
+                continue
+            e_path_str = entry.path
             if entry.is_dir(follow_symlinks=False):
-                _scan_dir(entry_path, entry_rel)
-                dirs_bottom_up.append(entry_path)
+                _scan_dir(e_path_str, entry_rel_posix)
+                dirs_bottom_up.append(e_path_str)
             elif (
                 (entry.is_file(follow_symlinks=False) or entry.is_symlink())
-                and not entry.name.startswith(".tmp.")
-                and entry_rel.as_posix() not in expected_set
+                and not name.startswith(".tmp.")
+                and entry_rel_posix not in expected_set
             ):
-                entry_path.unlink(missing_ok=True)
-                removed.append(entry_path)
+                ep = Path(e_path_str)
+                ep.unlink(missing_ok=True)
+                removed.append(ep)
 
-    _scan_dir(resolved_out, None)
+    _scan_dir(str(resolved_out), "")
 
-    for directory in dirs_bottom_up:
+    for directory_str in dirs_bottom_up:
         try:
-            if not any(directory.iterdir()):
-                directory.rmdir()
+            with os.scandir(directory_str) as it:
+                if next(it, None) is None:
+                    os.rmdir(directory_str)
         except OSError:
             pass
 
     manifest_bytes = (json.dumps({"files": expected}, indent=2) + "\n").encode("utf-8")
     write_if_changed(resolved_out / MANIFEST_FILENAME, manifest_bytes)
     return sorted(removed)
+
+
+def clean_output_dir(out_dir: Path, config: Config) -> tuple[int, bool]:
+    """Remove manifest-tracked outputs and warm cache inside ``out_dir``.
+
+    Refuses unsafe directories via ``validate_safe_output_dir`` and ignores any
+    manifest path resolving outside ``out_dir``. Returns ``(removed_files, removed_cache)``.
+    """
+    validate_safe_output_dir(out_dir, config)
+    resolved_out = out_dir.resolve()
+    if not resolved_out.exists():
+        return 0, False
+    if not resolved_out.is_dir():
+        raise ConfigError(f"Output path is not a directory: {resolved_out}")
+
+    removed_count = 0
+    manifest_path = resolved_out / MANIFEST_FILENAME
+    if manifest_path.is_file():
+        try:
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        raw_files = data.get("files", []) if isinstance(data, dict) else []
+        if isinstance(raw_files, list):
+            for rel_item in raw_files:
+                if not isinstance(rel_item, str):
+                    continue
+                rel_posix = PurePosixPath(rel_item.replace("\\", "/"))
+                if (
+                    not rel_posix.parts
+                    or rel_posix.is_absolute()
+                    or ".." in rel_posix.parts
+                    or rel_posix == PurePosixPath(".")
+                ):
+                    continue
+                candidate = resolved_out / rel_posix
+                try:
+                    parent_res = candidate.parent.resolve()
+                except OSError:
+                    continue
+                if parent_res != resolved_out and resolved_out not in parent_res.parents:
+                    continue
+                if candidate.is_symlink() or candidate.is_file():
+                    candidate.unlink(missing_ok=True)
+                    removed_count += 1
+        manifest_path.unlink(missing_ok=True)
+        removed_count += 1
+
+    removed_cache = False
+    cache_rel = PurePosixPath(config.cache.dir.strip("/"))
+    if cache_rel.parts and ".." not in cache_rel.parts and not cache_rel.is_absolute():
+        cache_path = resolved_out / cache_rel
+        try:
+            cache_res = cache_path.resolve()
+        except OSError:
+            cache_res = cache_path
+        if (cache_path.is_dir() and not cache_path.is_symlink()) and (
+            resolved_out in cache_res.parents
+        ):
+            shutil.rmtree(cache_path)
+            removed_cache = True
+        elif cache_path.is_symlink():
+            cache_path.unlink(missing_ok=True)
+            removed_cache = True
+
+    # Prune now-empty directories inside resolved_out bottom-up
+    for root_str, _dirnames, _ in os.walk(resolved_out, topdown=False, followlinks=False):
+        root_p = Path(root_str)
+        if root_p == resolved_out:
+            continue
+        with contextlib.suppress(OSError):
+            if not any(root_p.iterdir()):
+                root_p.rmdir()
+
+    return removed_count, removed_cache

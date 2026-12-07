@@ -5,29 +5,20 @@ from __future__ import annotations
 import threading
 import time
 import webbrowser
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from markdown_it import MarkdownIt
-from markdown_it.token import Token
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
-from md2site.assets import MANIFEST_FILENAME, write_if_changed
+from md2site.assets import MANIFEST_FILENAME
 from md2site.build import BuildResult, run_pipeline
 from md2site.config import Config, ConfigError, load_config
 from md2site.diagnostics import format_diagnostics
-from md2site.diagnostics_catalog import MD2S008
-from md2site.frontmatter import split_front_matter
-from md2site.links import SiteIndex, build_index, resolve_site_with_index
-from md2site.markdown import make_engine, parse, render
-from md2site.model import Diagnostic, Page, Site
+from md2site.model import Diagnostic, Site
 from md2site.nav import flatten
-from md2site.render import RenderSession, render_page
-from md2site.search import build_search_payloads
 from md2site.server import first_page_url, start_server, stop_server
-from md2site.titles import page_title
 
 _EDITOR_TEMP_SUFFIXES = (".swp", ".swo", ".swx", ".tmp", "~")
 _MD_EXTENSIONS = frozenset({".md", ".mdx", ".markdown"})
@@ -118,43 +109,8 @@ class EventDebouncer:
             self._pending.clear()
 
 
-def _extract_outgoing_targets(tokens: Iterable[Token]) -> tuple[str, ...]:
-    targets: list[str] = []
-    for token in tokens:
-        if token.type == "inline" and token.children:
-            for child in token.children:
-                if child.type == "link_open":
-                    wl = child.meta.get("wikilink")
-                    if wl is not None:
-                        targets.append(f"wl:{wl.get('raw', '')}")
-                    else:
-                        targets.append(f"href:{child.attrGet('href') or ''}")
-                elif child.type == "image":
-                    wl = child.meta.get("wikilink")
-                    if wl is not None:
-                        targets.append(f"wlembed:{wl.get('raw', '')}")
-                    else:
-                        targets.append(f"src:{child.attrGet('src') or ''}")
-    return tuple(targets)
-
-
-def _page_signature(page: Page, outgoing: tuple[str, ...]) -> tuple[Any, ...]:
-    return (
-        page.title,
-        page.order,
-        page.hidden,
-        page.draft,
-        page.aliases,
-        page.meta.get("search"),
-        bool(page.meta.get("_has_mermaid")),
-        bool(page.meta.get("_has_math")),
-        tuple(page.headings),
-        outgoing,
-    )
-
-
 class WatchSession:
-    """Coordinates initial builds, incremental fast-path updates, and full rebuilds."""
+    """Coordinates initial builds and warm incremental rebuilds."""
 
     def __init__(
         self,
@@ -169,33 +125,35 @@ class WatchSession:
         self.config_file = Path(config_file).resolve() if config_file else config.config_path
         self.drafts = drafts
         self.last_result: BuildResult | None = None
-        self._engine: MarkdownIt = make_engine(config)
-        self._outgoing_by_rel: dict[PurePosixPath, tuple[str, ...]] = {}
-        self._page_by_src: dict[Path, Page] = {}
+        self._headings_by_rel: dict[PurePosixPath, tuple[Any, ...]] = {}
+        self._title_by_rel: dict[PurePosixPath, str] = {}
+        self._page_rel_by_src: dict[Path, PurePosixPath] = {}
         self._include_dependents: dict[Path, tuple[PurePosixPath, ...]] = {}
         self._nav_source: Path | None = None
-        self._site_index: SiteIndex | None = None
-        self._render_session: RenderSession | None = None
+        self._warm_cache: Any = None
+        self._watch_mem: dict[str, Any] = {}
         self._lock = threading.Lock()
 
     def initial_build(self) -> BuildResult:
         with self._lock:
-            result = run_pipeline(self.config, drafts=self.drafts, write=True)
+            result = run_pipeline(
+                self.config,
+                drafts=self.drafts,
+                write=True,
+                use_cache=True,
+                _watch_mem=self._watch_mem,
+            )
             self.last_result = result
-            self._refresh_outgoing_cache(result.site)
+            self._warm_cache = result._warm_cache
+            self._refresh_watch_state(result.site)
             return result
 
-    def _refresh_outgoing_cache(self, site: Site) -> None:
-        self._outgoing_by_rel = {p.rel: _extract_outgoing_targets(p.tokens) for p in site.pages}
-        self._page_by_src = {p.src: p for p in site.pages}
+    def _refresh_watch_state(self, site: Site) -> None:
+        self._headings_by_rel = {p.rel: tuple(p.headings) for p in site.pages}
+        self._title_by_rel = {p.rel: p.title for p in site.pages}
+        self._page_rel_by_src = {p.src: p.rel for p in site.pages}
         self._include_dependents = dict(site.include_dependents)
         self._nav_source = site.nav_source.resolve() if site.nav_source is not None else None
-        self._site_index = build_index(site)
-        sharded = (
-            self.config.search.enabled
-            and (self.config.output_dir / "assets" / "search-index-meta.js").is_file()
-        )
-        self._render_session = RenderSession.create(site, search_sharded=sharded)
 
     def handle_changes(
         self, changed_paths: set[Path]
@@ -212,166 +170,81 @@ class WatchSession:
     def _handle_changes_locked(
         self, changed_paths: set[Path]
     ) -> tuple[BuildResult | None, bool, str | None]:
-        t0 = time.perf_counter()
         resolved_changes = {p.resolve() for p in changed_paths}
 
-        # Config changed -> reload and full rebuild
-        if self.config_file is not None and self.config_file.resolve() in resolved_changes:
+        cfg_hit = self.config_file is not None and self.config_file.resolve() in resolved_changes
+        if cfg_hit:
             try:
                 new_cfg = load_config(self.path_arg, config_file=self.config_file)
-                # Preserve CLI overrides like --out or --mode if they differed from loaded file
-                if self.config.output_dir != new_cfg.output_dir and self.config_file is None:
-                    pass
                 self.config = new_cfg
-                self._engine = make_engine(self.config)
             except (ConfigError, OSError) as exc:
                 return None, False, f"Config error (serving previous build): {exc}"
 
         if self.last_result is None:
-            result = self.initial_build()
+            result = run_pipeline(
+                self.config,
+                drafts=self.drafts,
+                write=True,
+                use_cache=True,
+                _in_memory_cache=self._warm_cache,
+                _watch_mem=self._watch_mem,
+            )
+            self.last_result = result
+            self._warm_cache = result._warm_cache
+            self._refresh_watch_state(result.site)
             return result, False, None
 
-        # Changed file is an included dependency or active nav file -> full rebuild
         include_dep_hit = any(p in self._include_dependents for p in resolved_changes)
         nav_file_hit = self._nav_source is not None and self._nav_source in resolved_changes
 
-        # Attempt incremental fast path when exactly 1 existing Markdown page changed
-        if not include_dep_hit and not nav_file_hit and len(resolved_changes) == 1:
-            changed_file = next(iter(resolved_changes))
-            if changed_file.suffix.lower() in _MD_EXTENSIONS and changed_file.is_file():
-                target_page = self._page_by_src.get(changed_file)
-                if target_page is not None:
-                    inc_result = self._try_incremental(target_page, t0)
-                    if inc_result is not None:
-                        return inc_result, True, None
+        prev_headings = self._headings_by_rel
+        prev_titles = self._title_by_rel
+        prev_rel_by_src = self._page_rel_by_src
 
+        hints = (
+            resolved_changes if (not cfg_hit and not include_dep_hit and not nav_file_hit) else None
+        )
+        if hints is None:
+            self._watch_mem.clear()
+            self.last_result = None
         try:
-            result = run_pipeline(self.config, drafts=self.drafts, write=True)
-            self.last_result = result
-            self._refresh_outgoing_cache(result.site)
-            return result, False, None
+            result = run_pipeline(
+                self.config,
+                drafts=self.drafts,
+                write=True,
+                use_cache=True,
+                _in_memory_cache=self._warm_cache,
+                _watch_changed_hints=hints,
+                _watch_mem=self._watch_mem,
+            )
         except (ConfigError, OSError) as exc:
             return None, False, f"Build error (serving previous build): {exc}"
 
-    def _try_incremental(self, target_page: Page, t0: float) -> BuildResult | None:
-        """Re-render a single page + search index if structure/links are unchanged."""
-        assert self.last_result is not None
-        try:
-            raw_text = target_page.src.read_bytes().decode("utf-8-sig", errors="replace")
-        except OSError:
-            return None
+        single_page_body_only = False
+        if (
+            not cfg_hit
+            and not include_dep_hit
+            and not nav_file_hit
+            and len(resolved_changes) == 1
+            and result.cache_reused_count > 0
+            and result.cache_rendered_count <= 1
+            and not result.removed_files
+        ):
+            changed_file = next(iter(resolved_changes))
+            target_rel = prev_rel_by_src.get(changed_file)
+            if target_rel is not None:
+                cur_page = next((p for p in result.site.pages if p.rel == target_rel), None)
+                if (
+                    cur_page is not None
+                    and tuple(cur_page.headings) == prev_headings.get(target_rel)
+                    and cur_page.title == prev_titles.get(target_rel)
+                ):
+                    single_page_body_only = True
 
-        meta, body, body_offset, fm_err = split_front_matter(
-            raw_text,
-            max_bytes=self.config.max_front_matter_bytes,
-            parser=self.config.frontmatter.parser,
-        )
-        if fm_err is not None:
-            return None
-        if self.config.includes.enabled and ("{{#" in body or "--8<--" in body):
-            return None
-
-        new_title = page_title(meta, body, target_page.rel.name)
-        raw_order = meta.get("order")
-        new_order = (
-            float(raw_order)
-            if isinstance(raw_order, (int, float)) and not isinstance(raw_order, bool)
-            else None
-        )
-        new_hidden = bool(meta.get("hidden", False))
-        new_draft = bool(meta.get("draft", False))
-        raw_aliases = meta.get("aliases")
-        new_aliases = (
-            tuple(str(x) for x in raw_aliases if x is not None)
-            if isinstance(raw_aliases, list)
-            else ((raw_aliases,) if isinstance(raw_aliases, str) and raw_aliases else ())
-        )
-
-        probe = Page(
-            src=target_page.src,
-            rel=target_page.rel,
-            out_rel=target_page.out_rel,
-            title=new_title,
-            order=new_order,
-            hidden=new_hidden,
-            draft=new_draft,
-            aliases=new_aliases,
-            tags=target_page.tags,
-            meta=dict(meta),
-        )
-        parse(probe, body, self._engine, body_line_offset=body_offset)
-        site = self.last_result.site
-        target_file = target_page.rel.as_posix()
-        preserved_diags = [
-            d for d in site.diagnostics if d.file != target_file or d.code == MD2S008
-        ]
-        single_site = Site(
-            config=site.config,
-            pages=site.pages,
-            nav=site.nav,
-            by_rel=site.by_rel,
-            assets=list(site.assets),
-            diagnostics=preserved_diags,
-        )
-        resolve_site_with_index(single_site, index=self._site_index, pages=[probe])
-        new_outgoing = _extract_outgoing_targets(probe.tokens)
-
-        old_outgoing = self._outgoing_by_rel.get(target_page.rel, ())
-        if _page_signature(probe, new_outgoing) != _page_signature(target_page, old_outgoing):
-            return None
-
-        # Structural metadata, headings, and outgoing links match -> incremental update
-        target_page.tokens = probe.tokens
-        target_page.text = probe.text
-        target_page.meta = probe.meta
-
-        written: list[Path] = []
-        skipped = 0
-        body_html = render(target_page, self._engine)
-        full_html = render_page(site, target_page, body_html, session=self._render_session)
-        dest_html = self.config.output_dir / target_page.out_rel
-        if write_if_changed(dest_html, full_html.encode("utf-8")):
-            written.append(dest_html)
-        else:
-            skipped += 1
-
-        if self.config.search.enabled:
-            assets_dir = self.config.output_dir / "assets"
-            was_sharded = (assets_dir / "search-index-meta.js").is_file()
-            payloads = build_search_payloads(site)
-            if payloads.sharded != was_sharded:
-                return None
-            if payloads.sharded and payloads.meta_js is not None:
-                dest_meta = assets_dir / "search-index-meta.js"
-                if write_if_changed(dest_meta, payloads.meta_js.encode("utf-8")):
-                    written.append(dest_meta)
-                else:
-                    skipped += 1
-                for idx, shard_js in enumerate(payloads.body_shards):
-                    dest_shard = assets_dir / f"search-body-{idx}.js"
-                    if write_if_changed(dest_shard, shard_js.encode("utf-8")):
-                        written.append(dest_shard)
-                    else:
-                        skipped += 1
-            elif payloads.index_js is not None:
-                dest_idx = assets_dir / "search-index.js"
-                if write_if_changed(dest_idx, payloads.index_js.encode("utf-8")):
-                    written.append(dest_idx)
-                else:
-                    skipped += 1
-
-        site.diagnostics = single_site.diagnostics
-        duration_ms = int((time.perf_counter() - t0) * 1000)
-        result = BuildResult(
-            site=site,
-            diagnostics=list(site.diagnostics),
-            written_files=written,
-            skipped_count=skipped,
-            removed_files=[],
-            duration_ms=duration_ms,
-        )
         self.last_result = result
-        return result
+        self._warm_cache = result._warm_cache
+        self._refresh_watch_state(result.site)
+        return result, single_page_body_only, None
 
 
 class _WatchdogHandler(FileSystemEventHandler):
@@ -474,6 +347,7 @@ def watch_and_serve(
         if nav_dir not in watched_dirs and docs_res not in nav_dir.parents:
             observer.schedule(handler, str(nav_dir), recursive=False)
             watched_dirs.add(nav_dir)
+    del initial
     observer.start()
 
     try:

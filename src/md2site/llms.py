@@ -26,13 +26,16 @@ class LlmsOutputs:
     md_copies: tuple[tuple[PurePosixPath, str], ...]
 
 
+_NOT_FOUND_OUT_REL = PurePosixPath("404.html")
+
+
 def is_llms_eligible(page: Page) -> bool:
     """Return True if ``page`` should be included in ``llms.txt`` and ``llms-full.txt``."""
     if page.draft or page.hidden:
         return False
     if page.meta.get("llms") is False:
         return False
-    return page.out_rel != PurePosixPath("404.html")
+    return page.out_rel != _NOT_FOUND_OUT_REL
 
 
 def _collect_eligible_sections(site: Site) -> list[tuple[str, list[Page]]]:
@@ -83,11 +86,27 @@ def _collect_eligible_sections(site: Site) -> list[tuple[str, list[Page]]]:
 
 
 def _md_copy_rel(page: Page) -> PurePosixPath:
+    s = page.out_rel.as_posix()
+    if s.endswith(".html"):
+        return PurePosixPath(s[:-5] + ".md")
     return page.out_rel.with_suffix(".md")
+
+
+def _md_copy_rel_str(out_rel_str: str) -> str:
+    if out_rel_str.endswith(".html"):
+        return out_rel_str[:-5] + ".md"
+    return PurePosixPath(out_rel_str).with_suffix(".md").as_posix()
 
 
 def _llms_url(config: Config, rel: PurePosixPath) -> str:
     quoted = quote_posix_path(rel)
+    if config.site_url:
+        return f"{config.site_url}{quoted}"
+    return quoted
+
+
+def _llms_url_str(config: Config, rel_str: str) -> str:
+    quoted = quote_posix_path(rel_str)
     if config.site_url:
         return f"{config.site_url}{quoted}"
     return quoted
@@ -363,6 +382,8 @@ def build_llms_outputs(
     *,
     raw_bodies: dict[PurePosixPath, str] | None = None,
     index: SiteIndex | None = None,
+    cached_rewritten: dict[str, str] | None = None,
+    rewritten_out: dict[str, str] | None = None,
 ) -> LlmsOutputs | None:
     """Build ``llms.txt``, optional ``llms-full.txt``, and stripped ``<page>.md`` copies."""
     config = site.config
@@ -372,8 +393,6 @@ def build_llms_outputs(
     sections = _collect_eligible_sections(site)
     eligible_pages = [p for _, sec_pages in sections for p in sec_pages]
     eligible_out_rels = {p.out_rel for p in eligible_pages}
-    if index is None:
-        index = build_index(site)
 
     # 1. Build llms.txt
     summary = " ".join(config.description.split())
@@ -381,11 +400,14 @@ def build_llms_outputs(
         summary = f"Documentation for {config.site_title}."
 
     txt_lines: list[str] = [f"# {config.site_title}", "", f"> {summary}"]
+    md_url_cache: dict[PurePosixPath, tuple[PurePosixPath, str]] = {}
     for sec_title, sec_pages in sections:
         txt_lines.extend(["", f"## {sec_title}", ""])
         for page in sec_pages:
-            md_rel = _md_copy_rel(page)
-            url = _llms_url(config, md_rel)
+            md_rel_str = _md_copy_rel_str(page.out_rel.as_posix())
+            md_rel = PurePosixPath(md_rel_str)
+            url = _llms_url_str(config, md_rel_str)
+            md_url_cache[page.rel] = (md_rel, url)
             desc = extract_meta_description(page, "")
             if desc:
                 txt_lines.append(f"- [{page.title}]({url}): {desc}")
@@ -403,29 +425,36 @@ def build_llms_outputs(
     full_exceeded = False
 
     for page in eligible_pages:
-        if raw_bodies is not None and page.rel in raw_bodies:
-            body_text = raw_bodies[page.rel]
+        rel_str = page.rel.as_posix()
+        if cached_rewritten is not None and rel_str in cached_rewritten:
+            rewritten = cached_rewritten[rel_str]
         else:
-            raw_text = page.src.read_bytes().decode("utf-8-sig", errors="replace")
-            _, body_text, _, _ = split_front_matter(
-                raw_text, max_bytes=config.max_front_matter_bytes
+            if index is None:
+                index = build_index(site)
+            if raw_bodies is not None and page.rel in raw_bodies:
+                body_text = raw_bodies[page.rel]
+            else:
+                raw_text = page.src.read_bytes().decode("utf-8-sig", errors="replace")
+                _, body_text, _, _ = split_front_matter(
+                    raw_text, max_bytes=config.max_front_matter_bytes
+                )
+
+            rewritten = rewrite_markdown_for_llms(
+                body_text,
+                page=page,
+                index=index,
+                config=config,
+                eligible_out_rels=eligible_out_rels,
             )
+            if rewritten and not rewritten.endswith("\n"):
+                rewritten += "\n"
+        if rewritten_out is not None:
+            rewritten_out[rel_str] = rewritten
 
-        rewritten = rewrite_markdown_for_llms(
-            body_text,
-            page=page,
-            index=index,
-            config=config,
-            eligible_out_rels=eligible_out_rels,
-        )
-        if rewritten and not rewritten.endswith("\n"):
-            rewritten += "\n"
-
-        md_rel = _md_copy_rel(page)
+        md_rel, url = md_url_cache[page.rel]
         md_copies.append((md_rel, rewritten))
 
         if want_full and not full_exceeded:
-            url = _llms_url(config, md_rel)
             chunk_body = rewritten.strip()
             chunk = (
                 f"# {page.title}\nSource: {url}\n\n{chunk_body}"
@@ -433,7 +462,8 @@ def build_llms_outputs(
                 else f"# {page.title}\nSource: {url}"
             )
             if auto_limit is not None:
-                full_bytes_est += len(chunk.encode("utf-8")) + 7
+                chunk_len = len(chunk) if chunk.isascii() else len(chunk.encode("utf-8"))
+                full_bytes_est += chunk_len + 7
                 if full_bytes_est > auto_limit:
                     full_exceeded = True
                     full_chunks.clear()

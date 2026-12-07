@@ -98,17 +98,26 @@ def build_wikilink_index(pages: Sequence[Page]) -> WikilinkIndex:
 
     for page in sorted(pages, key=lambda p: p.rel.as_posix()):
         rel_str = page.rel.as_posix()
-        no_ext = page.rel.with_suffix("").as_posix()
-        page_meta[page.rel] = (_parent_parts(page.rel), len(page.rel.parts), rel_str, no_ext)
+        parts = rel_str.split("/")
+        name = parts[-1]
+        dot = name.rfind(".")
+        if dot > 0:
+            no_ext = rel_str[: len(rel_str) - (len(name) - dot)]
+            stem_lower = name[:dot].lower()
+        else:
+            no_ext = rel_str
+            stem_lower = name.lower()
+        page_meta[page.rel] = (tuple(parts[:-1]), len(parts), rel_str, no_ext)
 
         by_rel[rel_str] = page
         by_rel_no_ext.setdefault(no_ext, page)
         by_rel_lower[rel_str.lower()].append(page)
         by_rel_no_ext_lower[no_ext.lower()].append(page)
-        by_stem_lower[page.rel.stem.lower()].append(page)
+        by_stem_lower[stem_lower].append(page)
 
-        if page.title.strip():
-            by_title_lower[page.title.strip().lower()].append(page)
+        title_stripped = page.title.strip()
+        if title_stripped:
+            by_title_lower[title_stripped.lower()].append(page)
 
         for alias in page.aliases:
             cleaned = alias.strip().lower()

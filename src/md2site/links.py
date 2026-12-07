@@ -296,8 +296,15 @@ def build_clean_tables(
         by_out_path.setdefault(out_str, page)
         by_out_path_lower.setdefault(out_str.lower(), page)
 
-        clean_str = rel.with_suffix("").as_posix()
-        ext_lower = rel.suffix.lower()
+        slash = rel_str.rfind("/")
+        name = rel_str[slash + 1 :] if slash != -1 else rel_str
+        dot = name.rfind(".")
+        if dot > 0:
+            clean_str = rel_str[: len(rel_str) - (len(name) - dot)]
+            ext_lower = name[dot:].lower()
+        else:
+            clean_str = rel_str
+            ext_lower = ""
         ext_rank = (
             0
             if ext_lower == ".md"
@@ -309,18 +316,22 @@ def build_clean_tables(
             by_clean_file[clean_str] = page
         by_clean_file_lower.setdefault(clean_str.lower(), page)
 
-        idx_rank = _INDEX_PRECEDENCE.get(rel.name)
+        parent_str = rel_str[:slash] if slash != -1 else "."
+        idx_rank = _INDEX_PRECEDENCE.get(name)
         if idx_rank is not None:
-            parent_str = rel.parent.as_posix()
             prev_dir_rank = dir_index_rank.get(parent_str)
             if prev_dir_rank is None or idx_rank < prev_dir_rank:
                 dir_index_rank[parent_str] = idx_rank
                 dir_index_map[parent_str] = page
 
-        curr_dir = rel.parent
-        while curr_dir != PurePosixPath("."):
-            known_dirs.add(curr_dir.as_posix())
-            curr_dir = curr_dir.parent
+        if parent_str != ".":
+            cur = parent_str
+            while cur:
+                if cur in known_dirs:
+                    break
+                known_dirs.add(cur)
+                p_slash = cur.rfind("/")
+                cur = cur[:p_slash] if p_slash != -1 else ""
 
     for dir_str, idx_page in sorted(dir_index_map.items()):
         dir_index_lower.setdefault(dir_str.lower(), idx_page)
@@ -328,13 +339,17 @@ def build_clean_tables(
     non_md_list = sorted(p.as_posix() for p in docs_non_md_files)
     non_md_set = frozenset(non_md_list)
     non_md_lower: dict[str, str] = {}
-    for asset_rel in docs_non_md_files:
-        asset_str = asset_rel.as_posix()
+    for asset_str in non_md_list:
         non_md_lower.setdefault(asset_str.lower(), asset_str)
-        curr_dir = asset_rel.parent
-        while curr_dir != PurePosixPath("."):
-            known_dirs.add(curr_dir.as_posix())
-            curr_dir = curr_dir.parent
+        a_slash = asset_str.rfind("/")
+        if a_slash != -1:
+            cur = asset_str[:a_slash]
+            while cur:
+                if cur in known_dirs:
+                    break
+                known_dirs.add(cur)
+                p_slash = cur.rfind("/")
+                cur = cur[:p_slash] if p_slash != -1 else ""
     # Ensure deterministic lexicographical first-wins on case collisions
     non_md_lower_sorted: dict[str, str] = {}
     for asset_str in non_md_list:
@@ -1806,7 +1821,12 @@ def _scan_docs_non_md_files(
     return files
 
 
-def build_index(site: Site) -> SiteIndex:
+def build_index(
+    site: Site,
+    *,
+    docs_non_md: Sequence[PurePosixPath] | None = None,
+    docs_dirs: frozenset[PurePosixPath] | set[PurePosixPath] | None = None,
+) -> SiteIndex:
     """Build lookup tables for pages, headings, anchors, wikilinks, and doc assets."""
     docs_dir = _norm_path(site.config.docs_dir.resolve())
     repo_root = _norm_path(site.config.repo_root.resolve())
@@ -1817,10 +1837,13 @@ def build_index(site: Site) -> SiteIndex:
 
     for page in sorted(site.pages, key=lambda p: p.rel.as_posix()):
         pages_by_rel[page.rel] = page
-        for anchor_id, source in extract_page_anchors(
-            page,
-            allow_html=site.config.allow_html,
-        ):
+        cached_anchors = page.meta.get("_cached_anchors") if not page.tokens else None
+        anchors_list = (
+            cached_anchors
+            if isinstance(cached_anchors, (list, tuple))
+            else extract_page_anchors(page, allow_html=site.config.allow_html)
+        )
+        for anchor_id, source in anchors_list:
             anchor_index.add(page.rel, anchor_id, source)
         heading_ids[page.rel] = anchor_index.ids_for(page.rel)
         text_map: dict[str, str] = {}
@@ -1829,16 +1852,20 @@ def build_index(site: Site) -> SiteIndex:
         heading_text_map[page.rel] = text_map
 
     site.by_rel = pages_by_rel
-    docs_non_md, docs_dirs = _scan_docs_non_md_and_dirs(
-        docs_dir,
-        site.config.output_dir,
-        exclude=site.config.exclude,
-        include_mdx=site.config.mdx,
-    )
+    if docs_non_md is None or docs_dirs is None:
+        scanned_non_md, scanned_dirs = _scan_docs_non_md_and_dirs(
+            docs_dir,
+            site.config.output_dir,
+            exclude=site.config.exclude,
+            include_mdx=site.config.mdx,
+        )
+    else:
+        scanned_non_md = list(docs_non_md)
+        scanned_dirs = set(docs_dirs)
     clean_tables = build_clean_tables(
         pages_by_rel,
-        docs_non_md,
-        docs_dirs,
+        scanned_non_md,
+        scanned_dirs,
         has_scan_sets=True,
         exclude=site.config.exclude,
     )
@@ -1856,10 +1883,10 @@ def build_index(site: Site) -> SiteIndex:
         heading_ids=heading_ids,
         heading_text_map=heading_text_map,
         wikilinks=build_wikilink_index(site.pages),
-        docs_non_md_files=docs_non_md,
+        docs_non_md_files=scanned_non_md,
         dir_cache={},
         clean_tables=clean_tables,
-        embed_index=build_embed_index(docs_non_md),
+        embed_index=build_embed_index(scanned_non_md),
         anchors=anchor_index,
         aliases=alias_table,
     )
@@ -1990,8 +2017,11 @@ def _register_asset(
     collector: Collector,
     source_file: str,
     line: int | None,
+    page_assets: dict[PurePosixPath, Path] | None = None,
 ) -> None:
     resolved_src = src.resolve() if src.exists() else src
+    if page_assets is not None and dest_rel not in page_assets:
+        page_assets[dest_rel] = resolved_src
     existing = asset_map.get(dest_rel)
     if existing is None:
         asset_map[dest_rel] = resolved_src
@@ -2214,6 +2244,7 @@ def resolve_site_with_index(
     *,
     index: SiteIndex | None = None,
     pages: Sequence[Page] | None = None,
+    collect_page_targets: bool | None = None,
 ) -> SiteIndex:
     """Resolve links on ``pages`` (all ``site.pages`` if omitted) reusing ``index``."""
     if index is None:
@@ -2341,9 +2372,10 @@ def resolve_site_with_index(
                 img_tok.attrSet("height", str(dims[1]))
 
     existing_diags = set(site.diagnostics)
-    collect_graph = pages is None
+    collect_graph = (pages is None) if collect_page_targets is None else bool(collect_page_targets)
     for page in target_pages:
         page_file = page.rel.as_posix()
+        page_assets: dict[PurePosixPath, Path] = {}
         page_targets: set[PurePosixPath] = (
             set(page.meta.get("_graph_targets", ())) if collect_graph else set()
         )
@@ -2663,7 +2695,13 @@ def resolve_site_with_index(
                         elif res.kind == "doc_asset" and res.target is not None:
                             dest_rel = _rel_posix(res.target, index.docs_dir)
                             _register_asset(
-                                res.target, dest_rel, asset_map, collector, page_file, line
+                                res.target,
+                                dest_rel,
+                                asset_map,
+                                collector,
+                                page_file,
+                                line,
+                                page_assets=page_assets,
                             )
                             url = rel_url(page.out_rel, dest_rel)
                             if res.query:
@@ -2795,6 +2833,7 @@ def resolve_site_with_index(
                             collector,
                             page_file,
                             line,
+                            page_assets=page_assets,
                         )
                         child.attrSet("src", rel_url(page.out_rel, asset_rel))
                         _apply_image_attrs(child, src_img_path, page_img_idx == 0)
@@ -2841,7 +2880,13 @@ def resolve_site_with_index(
                         if res.kind == "doc_asset" and res.target is not None:
                             dest_rel = _rel_posix(res.target, index.docs_dir)
                             _register_asset(
-                                res.target, dest_rel, asset_map, collector, page_file, line
+                                res.target,
+                                dest_rel,
+                                asset_map,
+                                collector,
+                                page_file,
+                                line,
+                                page_assets=page_assets,
                             )
                             url = rel_url(page.out_rel, dest_rel)
                             if res.query:
@@ -2854,7 +2899,13 @@ def resolve_site_with_index(
                             repo_rel = _rel_posix(res.target, index.repo_root)
                             dest_rel = PurePosixPath("_external") / repo_rel
                             _register_asset(
-                                res.target, dest_rel, asset_map, collector, page_file, line
+                                res.target,
+                                dest_rel,
+                                asset_map,
+                                collector,
+                                page_file,
+                                line,
+                                page_assets=page_assets,
                             )
                             url = rel_url(page.out_rel, dest_rel)
                             if res.query:
@@ -2901,7 +2952,13 @@ def resolve_site_with_index(
                         elif res.kind == "doc_asset" and res.target is not None:
                             dest_rel = _rel_posix(res.target, index.docs_dir)
                             _register_asset(
-                                res.target, dest_rel, asset_map, collector, page_file, line
+                                res.target,
+                                dest_rel,
+                                asset_map,
+                                collector,
+                                page_file,
+                                line,
+                                page_assets=page_assets,
                             )
                             open_tok.attrSet("href", rel_url(page.out_rel, dest_rel))
                         elif res.kind == "repo_file" and res.target is not None:
@@ -2917,6 +2974,14 @@ def resolve_site_with_index(
                 idx += 1
 
             token.children = new_children
+
+        if page_assets:
+            page.meta["_resolved_assets"] = [
+                (str(src_p), d_rel.as_posix())
+                for d_rel, src_p in sorted(page_assets.items(), key=lambda kv: kv[0].as_posix())
+            ]
+        else:
+            page.meta.pop("_resolved_assets", None)
 
         if collect_graph and page_targets:
             sorted_targets = tuple(sorted(page_targets, key=lambda p: p.as_posix()))

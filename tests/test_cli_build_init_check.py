@@ -14,7 +14,7 @@ from md2site.cli import main
 def _tree_hashes(root: Path) -> dict[str, str]:
     result: dict[str, str] = {}
     for path in sorted(root.rglob("*")):
-        if path.is_file():
+        if path.is_file() and ".md2site-cache" not in path.relative_to(root).parts:
             rel = path.relative_to(root).as_posix()
             result[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
     return result

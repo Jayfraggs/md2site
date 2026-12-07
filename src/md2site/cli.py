@@ -9,9 +9,10 @@ from dataclasses import replace
 from pathlib import Path
 
 from md2site import __version__
+from md2site.assets import clean_output_dir
 from md2site.baseline import BaselineError, write_baseline_file
 from md2site.build import run_pipeline
-from md2site.config import Config, ConfigError, load_config
+from md2site.config import Config, ConfigError, load_config, parse_jobs_value
 from md2site.diagnostics import format_diagnostic, to_json
 from md2site.model import Diagnostic
 
@@ -127,6 +128,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="FILE",
         help="Apply baseline JSON file (default: configured baseline or md2site-baseline.json).",
+    )
+    build_parser_cmd.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Disable reading and writing the warm incremental build cache.",
+    )
+    build_parser_cmd.add_argument(
+        "--jobs",
+        default=None,
+        metavar="N|auto",
+        help="Number of worker processes for parallel builds (default: config jobs or 1).",
     )
 
     # md2site check [PATH] [--config FILE] [--strict] [--json] [-v] [--baseline [FILE]]
@@ -353,6 +365,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable doctor report JSON to stdout.",
     )
 
+    # md2site clean [PATH] [--config FILE] [--out DIR] [--quiet]
+    clean_parser = subparsers.add_parser(
+        "clean",
+        help="Remove manifest-tracked build artifacts and warm cache inside output_dir.",
+    )
+    clean_parser.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Target docs directory (default: .).",
+    )
+    clean_parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default=None,
+        help="Path to md2site.config.json.",
+    )
+    clean_parser.add_argument(
+        "--out",
+        metavar="DIR",
+        default=None,
+        help="Override output directory.",
+    )
+    clean_parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress output.",
+    )
+
     return parser
 
 
@@ -454,6 +495,9 @@ def _handle_build(args: argparse.Namespace) -> int:
             mode=args.mode,
             out_dir=args.out,
         )
+        raw_jobs = getattr(args, "jobs", None)
+        if raw_jobs is not None:
+            cfg = replace(cfg, jobs=parse_jobs_value(raw_jobs, field_name="--jobs"))
         if not args.quiet:
             for warn in cfg.warnings:
                 print(f"warning: {warn}", file=sys.stderr)
@@ -462,6 +506,7 @@ def _handle_build(args: argparse.Namespace) -> int:
             drafts=args.drafts,
             write=True,
             baseline_path=getattr(args, "baseline", None),
+            use_cache=not getattr(args, "no_cache", False),
         )
     except (ConfigError, BaselineError, OSError) as exc:
         print(f"md2site build: {exc}", file=sys.stderr)
@@ -506,13 +551,20 @@ def _handle_build(args: argparse.Namespace) -> int:
             f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]{bl_part}",
             file=sys.stderr,
         )
-        if verbose and result.site.nav_source_kind in ("config", "mkdocs", "summary", "sidebar"):
-            src_name = result.site.nav_source.name if result.site.nav_source else "config"
+        if verbose:
             print(
-                f"Navigation: {result.site.nav_source_kind} ({src_name}); "
-                f"unlisted: {result.site.nav_unlisted_count} ({cfg.nav_unlisted})",
+                f"{result.cache_rendered_count} pages re-rendered, "
+                f"{result.cache_reused_count} reused, "
+                f"{result.cache_parsed_count} parsed",
                 file=sys.stderr,
             )
+            if result.site.nav_source_kind in ("config", "mkdocs", "summary", "sidebar"):
+                src_name = result.site.nav_source.name if result.site.nav_source else "config"
+                print(
+                    f"Navigation: {result.site.nav_source_kind} ({src_name}); "
+                    f"unlisted: {result.site.nav_unlisted_count} ({cfg.nav_unlisted})",
+                    file=sys.stderr,
+                )
 
     if has_errors or (args.strict and has_actionable):
         return 1
@@ -813,6 +865,27 @@ def _handle_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_clean(args: argparse.Namespace) -> int:
+    try:
+        cfg = _load_cli_config(
+            args.path,
+            config_file=args.config,
+            out_dir=args.out,
+        )
+        removed_files, removed_cache = clean_output_dir(cfg.output_dir, cfg)
+    except (ConfigError, OSError) as exc:
+        print(f"md2site clean: {exc}", file=sys.stderr)
+        return 2
+
+    if not args.quiet:
+        cache_note = " and warm cache" if removed_cache else ""
+        print(
+            f"Cleaned {removed_files} file(s){cache_note} in {cfg.output_dir}",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a process exit code."""
     parser = build_parser()
@@ -841,6 +914,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_graph(args)
     if args.command == "doctor":
         return _handle_doctor(args)
+    if args.command == "clean":
+        return _handle_clean(args)
 
     print(f"md2site {args.command}: not implemented yet", file=sys.stderr)
     return 2

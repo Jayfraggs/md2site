@@ -41,77 +41,100 @@ def assign_out_rels(
     ``MD2S008`` warning diagnostic is emitted. Any remaining output path or
     Unicode NFC/NFD collisions also emit ``MD2S008``.
     """
-    by_dir: dict[PurePosixPath, list[PurePosixPath]] = defaultdict(list)
-    for rel in sorted(rels, key=lambda p: p.as_posix()):
-        by_dir[rel.parent].append(rel)
+    by_dir: dict[str, list[tuple[str, str, PurePosixPath]]] = defaultdict(list)
+    items: list[tuple[str, PurePosixPath]] = sorted(
+        ((rel.as_posix(), rel) for rel in rels), key=lambda kv: kv[0]
+    )
+    for rel_str, rel in items:
+        slash = rel_str.rfind("/")
+        if slash != -1:
+            dir_str = rel_str[:slash]
+            name = rel_str[slash + 1 :]
+        else:
+            dir_str = "."
+            name = rel_str
+        by_dir[dir_str].append((rel_str, name, rel))
 
     mapping: dict[PurePosixPath, PurePosixPath] = {}
     diagnostics: list[Diagnostic] = []
-    seen_out: dict[PurePosixPath, PurePosixPath] = {}
-    seen_nfc: dict[str, PurePosixPath] = {}
+    seen_out: dict[str, str] = {}
+    seen_nfc: dict[str, str] = {}
 
-    for directory in sorted(by_dir, key=lambda p: p.as_posix()):
-        files = by_dir[directory]
-        index_files = [p for p in files if p.stem == "index"]
-        readme_files = [p for p in files if p.stem == "README"]
-        has_index = len(index_files) > 0
+    for dir_str in sorted(by_dir):
+        files = by_dir[dir_str]
+        first_index_rel: str | None = None
+        first_index_name = ""
+        for rel_str, name, _rel in files:
+            dot = name.rfind(".")
+            stem = name[:dot] if dot > 0 else name
+            if stem == "index":
+                first_index_rel = rel_str
+                first_index_name = name
+                break
+        has_index = first_index_rel is not None
 
-        for rel in files:
-            if has_index and rel in readme_files:
-                candidate = rel.with_name("README.html")
+        for rel_str, name, rel in files:
+            dot = name.rfind(".")
+            stem = name[:dot] if dot > 0 else name
+            prefix = "" if dir_str == "." else f"{dir_str}/"
+            if has_index and stem == "README":
+                assert first_index_rel is not None
+                cand_str = f"{prefix}README.html"
                 diagnostics.append(
                     Diagnostic(
                         level="warning",
                         code=MD2S008,
-                        file=rel.as_posix(),
+                        file=rel_str,
                         line=None,
                         message=(
-                            f"Folder already has {index_files[0].name}; "
-                            f"emitting {rel.name} as {candidate.as_posix()}"
+                            f"Folder already has {first_index_name}; emitting {name} as {cand_str}"
                         ),
-                        target=index_files[0].as_posix(),
-                        suggestion=candidate.as_posix(),
+                        target=first_index_rel,
+                        suggestion=cand_str,
                     )
                 )
+            elif stem in INDEX_STEMS:
+                cand_str = f"{prefix}index.html"
+            elif dot > 0:
+                cand_str = f"{rel_str[: len(rel_str) - (len(name) - dot)]}.html"
             else:
-                candidate = out_rel_for(rel)
+                cand_str = f"{rel_str}.html"
 
-            if candidate in seen_out:
-                first = seen_out[candidate]
+            if cand_str in seen_out:
+                first_str = seen_out[cand_str]
                 diagnostics.append(
                     Diagnostic(
                         level="warning",
                         code=MD2S008,
-                        file=rel.as_posix(),
+                        file=rel_str,
                         line=None,
                         message=(
-                            f"Output path collision at {candidate.as_posix()} "
-                            f"(already claimed by {first.as_posix()})"
+                            f"Output path collision at {cand_str} (already claimed by {first_str})"
                         ),
-                        target=first.as_posix(),
+                        target=first_str,
                     )
                 )
             else:
-                seen_out[candidate] = rel
-                nfc_key = unicodedata.normalize("NFC", candidate.as_posix())
+                seen_out[cand_str] = rel_str
+                nfc_key = unicodedata.normalize("NFC", cand_str)
                 if nfc_key in seen_nfc:
-                    first = seen_nfc[nfc_key]
+                    first_str = seen_nfc[nfc_key]
                     diagnostics.append(
                         Diagnostic(
                             level="warning",
                             code=MD2S008,
-                            file=rel.as_posix(),
+                            file=rel_str,
                             line=None,
                             message=(
-                                f"Output path Unicode NFC/NFD collision at {candidate.as_posix()} "
-                                f"(conflicts with {first.as_posix()})"
+                                f"Output path Unicode NFC/NFD collision at {cand_str} "
+                                f"(conflicts with {first_str})"
                             ),
-                            target=first.as_posix(),
+                            target=first_str,
                         )
                     )
                 else:
-                    seen_nfc[nfc_key] = rel
-            mapping[rel] = candidate
+                    seen_nfc[nfc_key] = rel_str
+            mapping[rel] = PurePosixPath(cand_str)
 
     return mapping, diagnostics
 
@@ -125,6 +148,9 @@ def root_prefix(out_rel: PurePosixPath) -> str:
     return "../" * depth
 
 
+_SAFE_POSIX_PATH_RE = re.compile(r"^[A-Za-z0-9._~/-]+$")
+
+
 @lru_cache(maxsize=16384)
 def _quote_posix_str(s: str) -> str:
     if not s or s == ".":
@@ -132,12 +158,16 @@ def _quote_posix_str(s: str) -> str:
     if s.startswith("/"):
         parts = PurePosixPath(s).parts
         return "/".join(_quote_seg(part) for part in parts)
+    if _SAFE_POSIX_PATH_RE.match(s):
+        return s
     return "/".join(_quote_seg(part) for part in s.split("/"))
 
 
 def quote_posix_path(path: PurePosixPath | str) -> str:
     """Percent-encode each segment of a POSIX path while preserving ``/``."""
     s = path if isinstance(path, str) else path.as_posix()
+    if s and s != "." and not s.startswith("/") and _SAFE_POSIX_PATH_RE.match(s):
+        return s
     return _quote_posix_str(s)
 
 

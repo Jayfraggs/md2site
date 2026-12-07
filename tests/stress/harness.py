@@ -63,7 +63,11 @@ def tree_hash(out_dir: Path) -> str:
         return hashlib.sha256(b"").hexdigest()
     hasher = hashlib.sha256()
     files = sorted(
-        (p for p in out_dir.rglob("*") if p.is_file()),
+        (
+            p
+            for p in out_dir.rglob("*")
+            if p.is_file() and ".md2site-cache" not in p.relative_to(out_dir).parts
+        ),
         key=lambda p: p.relative_to(out_dir).as_posix(),
     )
     for path in files:

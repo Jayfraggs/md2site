@@ -89,7 +89,7 @@ def _split_url_to_path(raw: str) -> str:
         s = unquote(s)
     while "//" in s:
         s = s.replace("//", "/")
-    return s
+    return s.strip()
 
 
 def normalize_alias_key(raw: str, *, url_prefix: str = "") -> str:

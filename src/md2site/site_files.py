@@ -125,6 +125,14 @@ def extract_meta_description(page: Page, site_description: str = "") -> str:
         return " ".join(fm_desc.split())
 
     tokens = page.tokens
+    if not tokens:
+        cached_desc = page.meta.get("_cached_desc")
+        if isinstance(cached_desc, str):
+            if cached_desc:
+                return cached_desc
+            if site_description.strip():
+                return " ".join(site_description.split())
+            return ""
     has_h1 = any(t.type == "heading_open" and t.tag == "h1" for t in tokens)
     seen_h1 = not has_h1
     in_h1 = False

@@ -47,18 +47,27 @@ def build_tag_index(
     if not config.tags:
         return TagIndex(tags=(), by_name={}, index_out_rel=None)
 
+    has_any_tag = False
+    for page in pages:
+        if not page.draft and page.tags:
+            has_any_tag = True
+            break
+    if not has_any_tag:
+        return TagIndex(tags=(), by_name={}, index_out_rel=None)
+
     grouped: dict[str, list[Page]] = defaultdict(list)
-    seen_page_tag: set[tuple[str, PurePosixPath]] = set()
-    existing_out_rels = {p.out_rel for p in pages}
+    seen_page_tag: set[tuple[str, str]] = set()
+    existing_out_rel_strs = {p.out_rel.as_posix() for p in pages}
 
     for page in sorted(pages, key=lambda p: p.rel.as_posix()):
-        if page.draft:
+        if page.draft or not page.tags:
             continue
+        rel_str = page.rel.as_posix()
         for raw_tag in page.tags:
             clean = raw_tag.strip()
             if not clean:
                 continue
-            key = (clean, page.rel)
+            key = (clean, rel_str)
             if key in seen_page_tag:
                 continue
             seen_page_tag.add(key)
@@ -79,9 +88,7 @@ def build_tag_index(
         candidate = base
         counter = 2
         collided = False
-        while (
-            candidate in used_slugs or PurePosixPath(f"tags/{candidate}.html") in existing_out_rels
-        ):
+        while candidate in used_slugs or f"tags/{candidate}.html" in existing_out_rel_strs:
             collided = True
             candidate = f"{base}-{counter}"
             counter += 1
@@ -111,7 +118,7 @@ def build_tag_index(
         by_name[name] = info
 
     tags_index_rel = PurePosixPath("tags/index.html")
-    index_out_rel = None if tags_index_rel in existing_out_rels else tags_index_rel
+    index_out_rel = None if "tags/index.html" in existing_out_rel_strs else tags_index_rel
 
     return TagIndex(
         tags=tuple(tag_infos),

@@ -29,7 +29,7 @@ class AssetCopy:
     dest_rel: PurePosixPath
 
 
-@dataclass
+@dataclass(slots=True)
 class Page:
     """A single Markdown page and its parsed/resolved artifacts."""
 
@@ -50,7 +50,7 @@ class Page:
     _body_line_offset: int = field(default=0, init=False, repr=False)
 
 
-@dataclass
+@dataclass(slots=True)
 class NavNode:
     """A node in the hierarchical navigation tree."""
 

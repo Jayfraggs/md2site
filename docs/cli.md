@@ -12,7 +12,8 @@ Implemented in [`cli.py`](../src/md2site/cli.py).
 | Command | Synopsis | Purpose |
 |---|---|---|
 | `init` | `md2site init [PATH] [--force] [--with-skill]` | Create config, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` |
-| `build` | `md2site build [PATH] [--config FILE] [--mode ...] [--out DIR] [--strict] [--json] [--quiet] [--drafts] [-v] [--baseline [FILE]]` | Build the static HTML site into `_site/` |
+| `build` | `md2site build [PATH] [--config FILE] [--mode ...] [--out DIR] [--strict] [--json] [--quiet] [--drafts] [-v] [--baseline [FILE]] [--no-cache] [--jobs N\|auto]` | Build the static HTML site into `_site/` |
+| `clean` | `md2site clean [PATH] [--config FILE] [--out DIR] [--quiet]` | Remove built files, `.md2site-manifest.json`, and `.md2site-cache/` |
 | `check` | `md2site check [PATH] [--config FILE] [--strict] [--json] [--suggest-patch] [-v] [--baseline [FILE]] [--update-baseline [FILE]]` | Validate links/references, propose diffs, or check/update a baseline |
 | `fix` | `md2site fix [PATH] [--config FILE] [--write] [--force] [--json]` | Dry-run or apply high-confidence link fixes inside `docs_dir` cleanly |
 | `explain` | `md2site explain [CODE] [--list] [--json]` | Print cause, example, and fix for any code ([Diagnostics Reference](./diagnostics.md)) |

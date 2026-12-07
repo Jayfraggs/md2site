@@ -823,8 +823,16 @@ def test_vitepress_links_crawler_and_determinism(tmp_path: Path) -> None:
                 if k in ("href", "src") and v is not None:
                     self.hrefs.append(v)
 
-    files_a = sorted(p.relative_to(out_a).as_posix() for p in out_a.rglob("*") if p.is_file())
-    files_b = sorted(p.relative_to(out_b).as_posix() for p in out_b.rglob("*") if p.is_file())
+    files_a = sorted(
+        p.relative_to(out_a).as_posix()
+        for p in out_a.rglob("*")
+        if p.is_file() and ".md2site-cache" not in p.relative_to(out_a).parts
+    )
+    files_b = sorted(
+        p.relative_to(out_b).as_posix()
+        for p in out_b.rglob("*")
+        if p.is_file() and ".md2site-cache" not in p.relative_to(out_b).parts
+    )
     assert files_a == files_b
 
     for rel_str in files_a:

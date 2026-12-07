@@ -363,13 +363,17 @@ def test_redirects_crawler_exclusions_canonical_netlify_and_determinism(tmp_path
 
     # Determinism check
     bytes_run1 = {
-        p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*")) if p.is_file()
+        p.relative_to(out).as_posix(): p.read_bytes()
+        for p in sorted(out.rglob("*"))
+        if p.is_file() and ".md2site-cache" not in p.relative_to(out).parts
     }
     res2 = run_pipeline(load_config(docs), write=True)
     assert res2.written_files == []
     assert res2.removed_files == []
     bytes_run2 = {
-        p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*")) if p.is_file()
+        p.relative_to(out).as_posix(): p.read_bytes()
+        for p in sorted(out.rglob("*"))
+        if p.is_file() and ".md2site-cache" not in p.relative_to(out).parts
     }
     assert bytes_run1 == bytes_run2
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -109,6 +110,36 @@ class IncludesConfig:
     max_depth: int = 8
     max_bytes: int = 1_000_000
     roots: tuple[str, ...] = ("file", "docs", "repo")
+
+
+@dataclass(frozen=True)
+class CacheConfig:
+    """Warm incremental build cache settings."""
+
+    enabled: bool = True
+    dir: str = ".md2site-cache"
+
+
+def parse_jobs_value(raw: Any, *, field_name: str = "jobs") -> int:
+    """Parse ``jobs`` config or ``--jobs`` flag (positive int or ``'auto'``)."""
+    if isinstance(raw, bool):
+        raise ConfigError(f"Invalid type for '{field_name}': expected integer or 'auto'")
+    if isinstance(raw, int):
+        if raw < 1:
+            raise ConfigError(f"Invalid value for '{field_name}': must be >= 1")
+        return raw
+    if isinstance(raw, str):
+        cleaned = raw.strip().lower()
+        if cleaned == "auto":
+            return max(1, os.cpu_count() or 1)
+        if cleaned.isdigit() and int(cleaned) >= 1:
+            return int(cleaned)
+        raise ConfigError(
+            f"Invalid value for '{field_name}': expected positive integer or 'auto', got {raw!r}"
+        )
+    raise ConfigError(
+        f"Invalid type for '{field_name}': expected integer or 'auto', got {type(raw).__name__}"
+    )
 
 
 @dataclass(frozen=True)
@@ -224,6 +255,8 @@ class Config:
     foreign_syntax_warnings: bool = True
     includes: IncludesConfig = field(default_factory=IncludesConfig)
     redirects: RedirectsConfig = field(default_factory=RedirectsConfig)
+    cache: CacheConfig = field(default_factory=CacheConfig)
+    jobs: int = 1
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     nav: tuple[NavConfigEntry, ...] | None = None
@@ -260,6 +293,8 @@ def default_config_dict() -> dict[str, Any]:
             "roots": ["file", "docs", "repo"],
         },
         "redirects": {"enabled": True, "formats": ["html"]},
+        "cache": {"enabled": True, "dir": ".md2site-cache"},
+        "jobs": 1,
         "nav_mode": "auto",
         "nav_from": "auto",
         "nav_unlisted": "append",
@@ -876,6 +911,23 @@ def load_config(
             seen_fmts.append(fmt)
     redirects_cfg = RedirectsConfig(enabled=redirects_enabled, formats=tuple(seen_fmts))
 
+    cache_dict = merged["cache"]
+    cache_enabled = _require_bool(cache_dict, "enabled", "cache")
+    cache_dir_raw = _require_str(cache_dict, "dir", "cache").strip().replace("\\", "/")
+    if (
+        not cache_dir_raw
+        or cache_dir_raw.startswith("/")
+        or (len(cache_dir_raw) >= 2 and cache_dir_raw[1] == ":")
+    ):
+        raise ConfigError(
+            f"Invalid value for 'cache.dir': must be relative inside output_dir ({cache_dir_raw!r})"
+        )
+    cache_rel = PurePosixPath(cache_dir_raw.strip("/"))
+    if not cache_rel.parts or ".." in cache_rel.parts or cache_rel == PurePosixPath("."):
+        raise ConfigError(f"Invalid value for 'cache.dir': unsafe path {cache_dir_raw!r}")
+    cache_cfg = CacheConfig(enabled=cache_enabled, dir=cache_rel.as_posix())
+    jobs_val = parse_jobs_value(merged["jobs"], field_name="jobs")
+
     docs_dir = (base_dir / docs_dir_raw).resolve()
     output_dir = (base_dir / output_dir_raw).resolve()
     if repo_root_raw == "auto":
@@ -905,6 +957,8 @@ def load_config(
         foreign_syntax_warnings=foreign_syntax_warnings,
         includes=includes_cfg,
         redirects=redirects_cfg,
+        cache=cache_cfg,
+        jobs=jobs_val,
         nav_mode=nav_mode,
         nav_from=nav_from,
         nav_unlisted=nav_unlisted,

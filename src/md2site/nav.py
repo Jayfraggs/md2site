@@ -19,6 +19,8 @@ _NUMERIC_PREFIX_RE = re.compile(r"^(\d+)[_\-. ]+")
 
 
 def _numeric_prefix(name: str) -> float:
+    if not name or not ("0" <= name[0] <= "9"):
+        return float("inf")
     match = _NUMERIC_PREFIX_RE.match(name)
     if match:
         return float(int(match.group(1)))
@@ -37,18 +39,33 @@ def _sort_key(node: NavNode, raw_name: str) -> tuple[float, float, str, int, str
 def _index_visible_dirs(
     visible: Sequence[Page],
 ) -> tuple[dict[PurePosixPath, list[Page]], dict[PurePosixPath, set[PurePosixPath]]]:
-    pages_by_dir: dict[PurePosixPath, list[Page]] = defaultdict(list)
-    subdirs_by_dir: dict[PurePosixPath, set[PurePosixPath]] = defaultdict(set)
+    pages_by_dir_str: dict[str, list[Page]] = defaultdict(list)
+    subdirs_by_dir_str: dict[str, set[str]] = defaultdict(set)
+    visited_dirs: set[str] = {"."}
 
     for page in visible:
-        parent = page.rel.parent
-        pages_by_dir[parent].append(page)
-        curr = parent
-        while curr != PurePosixPath("."):
-            anc = curr.parent
-            subdirs_by_dir[anc].add(curr)
+        rel_str = page.rel.as_posix()
+        slash = rel_str.rfind("/")
+        parent_str = rel_str[:slash] if slash != -1 else "."
+        pages_by_dir_str[parent_str].append(page)
+        curr = parent_str
+        while curr not in visited_dirs:
+            visited_dirs.add(curr)
+            p_slash = curr.rfind("/")
+            anc = curr[:p_slash] if p_slash != -1 else "."
+            subdirs_by_dir_str[anc].add(curr)
             curr = anc
+
+    dir_paths = {d: PurePosixPath(d) for d in visited_dirs}
+    pages_by_dir = {dir_paths[k]: v for k, v in pages_by_dir_str.items()}
+    subdirs_by_dir = {
+        dir_paths[k]: {dir_paths[s] for s in v} for k, v in subdirs_by_dir_str.items()
+    }
     return pages_by_dir, subdirs_by_dir
+
+
+_ROOT_DIR = PurePosixPath(".")
+_ROOT_INDEX_OUT = PurePosixPath("index.html")
 
 
 def _build_auto_children(
@@ -56,22 +73,62 @@ def _build_auto_children(
     pages_by_dir: dict[PurePosixPath, list[Page]],
     subdirs_by_dir: dict[PurePosixPath, set[PurePosixPath]],
 ) -> list[NavNode]:
-    items: list[tuple[tuple[float, float, str, int, str], NavNode]] = []
+    pages_by_dir_s = {k.as_posix(): v for k, v in pages_by_dir.items()}
+    subdirs_by_dir_s: dict[str, list[str]] = {
+        k.as_posix(): sorted(s.as_posix() for s in v) for k, v in subdirs_by_dir.items()
+    }
 
-    for page in sorted(pages_by_dir.get(dir_rel, []), key=lambda p: p.rel.as_posix()):
-        if page.out_rel.name == "index.html":
-            # Index page serves as its folder's landing link, not a child.
-            continue
-        node = NavNode(label=page.title, page=page, children=[], is_dir=False)
-        items.append((_sort_key(node, page.rel.stem), node))
+    def _children_for(d_str: str) -> list[NavNode]:
+        items: list[tuple[tuple[float, float, str, int, str], NavNode]] = []
+        raw_pages = pages_by_dir_s.get(d_str)
+        if raw_pages:
+            raw_pages_iter = (
+                sorted(raw_pages, key=lambda p: p.rel.as_posix())
+                if len(raw_pages) > 1
+                else raw_pages
+            )
+            for page in raw_pages_iter:
+                out_str = page.out_rel.as_posix()
+                if out_str == "index.html" or out_str.endswith("/index.html"):
+                    continue
+                rel_str = page.rel.as_posix()
+                slash = rel_str.rfind("/")
+                name = rel_str[slash + 1 :] if slash != -1 else rel_str
+                dot = name.rfind(".")
+                stem = name[:dot] if dot > 0 else name
+                node = NavNode(label=page.title, page=page, children=[], is_dir=False)
+                items.append((_sort_key(node, stem), node))
 
-    for sub_rel in sorted(subdirs_by_dir.get(dir_rel, set()), key=lambda p: p.as_posix()):
-        sub_node = _build_auto_dir_node(sub_rel, pages_by_dir, subdirs_by_dir)
-        if sub_node is not None:
-            items.append((_sort_key(sub_node, sub_rel.name), sub_node))
+        sub_list = subdirs_by_dir_s.get(d_str)
+        if sub_list:
+            for sub_str in sub_list:
+                sub_index: Page | None = None
+                expected_idx_str = f"{sub_str}/index.html"
+                cand_pages = pages_by_dir_s.get(sub_str)
+                if cand_pages:
+                    for candidate in cand_pages:
+                        if candidate.out_rel.as_posix() == expected_idx_str:
+                            sub_index = candidate
+                            break
+                children = _children_for(sub_str)
+                if sub_index is None and not children:
+                    continue
+                s_slash = sub_str.rfind("/")
+                sub_name = sub_str[s_slash + 1 :] if s_slash != -1 else sub_str
+                label = sub_index.title if sub_index is not None else humanize(sub_name)
+                sub_node = NavNode(
+                    label=label,
+                    page=sub_index,
+                    children=children,
+                    is_dir=True,
+                    dir_rel=PurePosixPath(sub_str),
+                )
+                items.append((_sort_key(sub_node, sub_name), sub_node))
 
-    items.sort(key=lambda pair: pair[0])
-    return [pair[1] for pair in items]
+        items.sort(key=lambda pair: pair[0])
+        return [pair[1] for pair in items]
+
+    return _children_for(dir_rel.as_posix())
 
 
 def _build_auto_dir_node(
@@ -80,8 +137,9 @@ def _build_auto_dir_node(
     subdirs_by_dir: dict[PurePosixPath, set[PurePosixPath]],
 ) -> NavNode | None:
     sub_index: Page | None = None
+    expected_idx_str = f"{sub_rel.as_posix()}/index.html"
     for candidate in pages_by_dir.get(sub_rel, []):
-        if candidate.out_rel == sub_rel / "index.html":
+        if candidate.out_rel.as_posix() == expected_idx_str:
             sub_index = candidate
             break
     children = _build_auto_children(sub_rel, pages_by_dir, subdirs_by_dir)
@@ -102,12 +160,11 @@ def build_nav(pages: list[Page]) -> list[NavNode]:
     visible = [p for p in pages if not p.hidden]
     pages_by_dir, subdirs_by_dir = _index_visible_dirs(visible)
 
-    root_dir = PurePosixPath(".")
-    top_nodes = _build_auto_children(root_dir, pages_by_dir, subdirs_by_dir)
+    top_nodes = _build_auto_children(_ROOT_DIR, pages_by_dir, subdirs_by_dir)
 
     root_index: Page | None = None
-    for candidate in pages_by_dir.get(root_dir, []):
-        if candidate.out_rel == PurePosixPath("index.html"):
+    for candidate in pages_by_dir.get(_ROOT_DIR, []):
+        if candidate.out_rel == _ROOT_INDEX_OUT:
             root_index = candidate
             break
 

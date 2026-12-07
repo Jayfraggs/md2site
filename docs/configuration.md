@@ -32,6 +32,8 @@ order: 3
   "foreign_syntax_warnings": true,
   "includes": { "enabled": true, "max_depth": 8, "max_bytes": 1000000, "roots": ["file", "docs", "repo"] },
   "redirects": { "enabled": true, "formats": ["html"] },
+  "cache": { "enabled": true, "dir": ".md2site-cache" },
+  "jobs": 1,
   "source_link_mode": "relative",
   "remote_repo_url": "",
   "remote_branch": "main",
@@ -99,6 +101,8 @@ order: 3
 - `foreign_syntax_warnings`: When `true` (default), scans non-code regions during build and emits at most one `MD2S016` `info` diagnostic per page per detected foreign syntax family (Liquid, Hugo shortcodes, unexpanded mdBook directives, ESM/JSX in `.md`, MyST/Sphinx, Docsify/Kramdown).
 - `includes`: Object `{"enabled": true, "max_depth": 8, "max_bytes": 1000000, "roots": ["file", "docs", "repo"]}` enabling build-time expansion of `{{#include path[:range|anchor]}}`, `{{#rustdoc_include ...}}`, `{{#playground ...}}`, and `--8<-- "path[:range]"` with root confinement, cycle/depth/byte caps (`MD2S017`), and diagnostic line remapping `(via path:line)`.
 - `redirects`: Object `{"enabled": true, "formats": ["html"]}` controlling emission of static HTML `<meta http-equiv="refresh">` redirect stubs and/or Netlify/Cloudflare Pages `_redirects` rules for declared `permalink`, `url`, `slug`, `aliases`, and `redirect_from` front matter (supports `"html"` and `"netlify"`).
+- `cache`: Object `{"enabled": true, "dir": ".md2site-cache"}` enabling the warm incremental build cache stored inside `output_dir` (always excluded from `clean_stale_files`, dev server serving, and search/output assets). Set `enabled: false` (or pass `--no-cache`) to force cold builds, and run `md2site clean` to remove both build outputs and `.md2site-cache`.
+- `jobs`: Positive integer worker count or `"auto"` controlling optional spawn-safe multiprocessing (`1` default). Builds with at least `200` parse/render misses parallelize Stage A/B across worker processes while preserving byte-identical output and deterministic diagnostics; single-process builds (`jobs: 1`) remain the default because process-pool startup adds overhead on smaller sites.
 - `source_link_mode`: One of `relative`, `editor`, `remote`, or `auto`. See [Link Resolution](./link-resolution.md#source-file-link-modes).
 - `autolink_code_paths`: When `true`, inline code spans like `` `src/server.py:42` `` automatically link if the file exists under `repo_root`.
 - `linkify`: Autolink bare `http://`, `https://`, `www.` (to `https://`), and email addresses outside code/links (`true` default).

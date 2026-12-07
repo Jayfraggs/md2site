@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections import Counter
 from pathlib import Path, PurePosixPath
@@ -48,23 +49,25 @@ class ExcludeMatcher:
                 self._file_patterns.append((has_slash, compiled))
                 self._dir_patterns.append((has_slash, compiled))
 
-    def matches_dir(self, rel: PurePosixPath) -> bool:
-        posix = rel.as_posix()
-        name = rel.name
+    def matches_dir_str(self, posix: str, name: str) -> bool:
         for has_slash, matcher in self._dir_patterns:
             target = posix if has_slash else name
             if matcher.match(target) or matcher.match(posix):
                 return True
         return False
 
-    def matches_file(self, rel: PurePosixPath) -> bool:
-        posix = rel.as_posix()
-        name = rel.name
+    def matches_file_str(self, posix: str, name: str) -> bool:
         for has_slash, matcher in self._file_patterns:
             target = posix if has_slash else name
             if matcher.match(target) or matcher.match(posix):
                 return True
         return False
+
+    def matches_dir(self, rel: PurePosixPath) -> bool:
+        return self.matches_dir_str(rel.as_posix(), rel.name)
+
+    def matches_file(self, rel: PurePosixPath) -> bool:
+        return self.matches_file_str(rel.as_posix(), rel.name)
 
 
 _ExcludeMatcher = ExcludeMatcher
@@ -135,69 +138,156 @@ def _is_inside_output(path: Path, output_dir: Path) -> bool:
     return resolved == output_dir or output_dir in resolved.parents
 
 
-def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], list[Diagnostic]]:
+def _inc_deps_unchanged(
+    inc_deps: list[tuple[str, tuple[int, int, int, int] | None, str]],
+    header_mtime_ns: int,
+) -> bool:
+    """Verify every recorded include dependency (and missing candidate probe) is unchanged."""
+    for idx, (dep_abs, dep_stat, dep_sha) in enumerate(inc_deps):
+        try:
+            st = os.stat(dep_abs)
+            cur_st: tuple[int, int, int, int] | None = (
+                int(st.st_mtime_ns),
+                int(st.st_ctime_ns),
+                int(st.st_size),
+                int(st.st_ino),
+            )
+        except OSError:
+            cur_st = None
+        if dep_sha == "":
+            if cur_st is not None:
+                return False
+            continue
+        if cur_st is None:
+            return False
+        if (
+            dep_stat is not None
+            and cur_st == dep_stat
+            and (header_mtime_ns <= 0 or cur_st[0] < header_mtime_ns)
+        ):
+            continue
+        try:
+            with open(dep_abs, "rb") as fh:
+                cur_sha = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            return False
+        if cur_sha != dep_sha:
+            return False
+        inc_deps[idx] = (dep_abs, cur_st, dep_sha)
+    return True
+
+
+def scan(
+    config: Config,
+    *,
+    include_drafts: bool = False,
+    warm_cache: Any = None,
+    collect_cache_info: bool = False,
+    preserved_draft_entries: dict[str, Any] | None = None,
+    scan_extra: dict[str, Any] | None = None,
+) -> tuple[list[Page], list[Diagnostic]]:
     """Deterministically scan ``config.docs_dir`` for Markdown pages."""
     docs_dir = config.docs_dir.resolve()
     if not docs_dir.is_dir():
         raise ConfigError(f"docs_dir does not exist or is not a directory: {docs_dir}")
 
     output_dir = config.output_dir.resolve()
+    output_dir_str = str(output_dir)
     matcher = ExcludeMatcher(config.exclude)
+    has_dir_pat = bool(matcher._dir_patterns)
+    has_file_pat = bool(matcher._file_patterns)
     diagnostics: list[Diagnostic] = []
 
-    raw_entries: list[tuple[PurePosixPath, Path, bool]] = []
+    raw_entries: list[tuple[str, PurePosixPath, str, bool, tuple[int, int, int, int] | None]] = []
     skipped_doc_exts: Counter[str] = Counter()
+    need_non_md = scan_extra is not None
+    non_md_rels: list[PurePosixPath] = []
+    non_md_stats: list[tuple[str, int, int]] = []
+    docs_dirs: set[PurePosixPath] = set()
 
     allowed_exts = MDX_MARKDOWN_EXTENSIONS if config.mdx else MARKDOWN_EXTENSIONS
     excluded_nav_file = active_nav_page_file(config)
+    excluded_nav_name = excluded_nav_file.name if excluded_nav_file is not None else ""
+    want_stat = warm_cache is not None or collect_cache_info
 
-    def _walk(current_dir: Path, rel_dir: PurePosixPath | None) -> None:
-        with os.scandir(current_dir) as it:
+    def _walk(current_dir_str: str, rel_dir_str: str) -> None:
+        with os.scandir(current_dir_str) as it:
             entries = sorted(it, key=lambda e: e.name)
 
         for entry in entries:
             name = entry.name
-            entry_rel = PurePosixPath(name) if rel_dir is None else rel_dir / name
-            entry_path = Path(entry.path)
+            entry_rel_str = name if not rel_dir_str else f"{rel_dir_str}/{name}"
+            e_path_str = entry.path
 
             if entry.is_dir(follow_symlinks=False):
                 if name in DEFAULT_EXCLUDE_DIRS or name.startswith("."):
                     continue
-                if entry_path == output_dir or (
-                    entry.is_symlink() and _is_inside_output(entry_path, output_dir)
+                if e_path_str == output_dir_str or (
+                    entry.is_symlink() and _is_inside_output(Path(e_path_str), output_dir)
                 ):
                     continue
-                if os.path.exists(os.path.join(entry.path, ".md2site-manifest.json")):
+                if os.path.exists(os.path.join(e_path_str, ".md2site-manifest.json")):
                     continue
-                if matcher.matches_dir(entry_rel):
+                if has_dir_pat and matcher.matches_dir_str(entry_rel_str, name):
                     continue
-                _walk(entry_path, entry_rel)
+                if need_non_md:
+                    docs_dirs.add(PurePosixPath(entry_rel_str))
+                _walk(e_path_str, entry_rel_str)
             elif entry.is_file(follow_symlinks=True):
                 is_sym = entry.is_symlink()
-                if entry_path == output_dir or (
-                    is_sym and _is_inside_output(entry_path, output_dir)
+                if e_path_str == output_dir_str or (
+                    is_sym and _is_inside_output(Path(e_path_str), output_dir)
                 ):
                     continue
                 if (
                     excluded_nav_file is not None
-                    and name == excluded_nav_file.name
-                    and entry_path.resolve() == excluded_nav_file
+                    and name == excluded_nav_name
+                    and Path(e_path_str).resolve() == excluded_nav_file
                 ):
                     continue
-                if matcher.matches_file(entry_rel):
+                if has_file_pat and matcher.matches_file_str(entry_rel_str, name):
                     continue
-                suffix = os.path.splitext(name)[1].lower()
+                dot_idx = name.rfind(".")
+                suffix = name[dot_idx:].lower() if dot_idx != -1 else ""
                 if suffix not in allowed_exts:
                     if (
                         suffix in DOC_LIKE_SKIP_EXTENSIONS
                         and name.lower() not in _PASSTHROUGH_TXT_NAMES
                     ):
                         skipped_doc_exts[suffix] += 1
+                    if need_non_md:
+                        non_md_rels.append(PurePosixPath(entry_rel_str))
+                        try:
+                            nst = entry.stat(follow_symlinks=True)
+                            non_md_stats.append(
+                                (entry_rel_str, int(nst.st_mtime_ns), int(nst.st_size))
+                            )
+                        except OSError:
+                            non_md_stats.append((entry_rel_str, 0, -1))
                     continue
-                raw_entries.append((entry_rel, entry_path, is_sym))
+                st_tuple: tuple[int, int, int, int] | None = None
+                if want_stat:
+                    try:
+                        st = entry.stat(follow_symlinks=True)
+                        st_tuple = (
+                            int(st.st_mtime_ns),
+                            int(st.st_ctime_ns),
+                            int(st.st_size),
+                            int(st.st_ino),
+                        )
+                    except OSError:
+                        st_tuple = None
+                raw_entries.append(
+                    (entry_rel_str, PurePosixPath(entry_rel_str), e_path_str, is_sym, st_tuple)
+                )
 
     if not _is_inside_output(docs_dir, output_dir):
-        _walk(docs_dir, None)
+        _walk(str(docs_dir), "")
+
+    if scan_extra is not None:
+        scan_extra["docs_non_md"] = sorted(non_md_rels, key=lambda p: p.as_posix())
+        scan_extra["docs_dirs"] = docs_dirs
+        scan_extra["non_md_stats"] = sorted(non_md_stats)
 
     for ext in sorted(skipped_doc_exts):
         count = skipped_doc_exts[ext]
@@ -213,15 +303,116 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             )
         )
 
+    restore_meta_fn = None
+    if warm_cache is not None:
+        from md2site.cache import CachedPageEntry, restore_page_meta
+
+        restore_meta_fn = restore_page_meta
+    elif collect_cache_info and preserved_draft_entries is not None:
+        from md2site.cache import CachedPageEntry  # noqa: F401
+
     candidates: list[dict[str, Any]] = []
-    for rel, src_path, is_sym in raw_entries:
-        rel_str = rel.as_posix()
-        raw_bytes = src_path.read_bytes()
+    header_mtime_ns = warm_cache.header_mtime_ns if warm_cache is not None else 0
+    cached_pages_map = warm_cache.pages if warm_cache is not None else None
+
+    for rel_str, rel, src_path_str, is_sym, cur_stat in raw_entries:
+        src_path = Path(src_path_str)
+        resolved_src = src_path.resolve() if is_sym else src_path
+        resolved_src_str = str(resolved_src) if is_sym else src_path_str
+        cached = cached_pages_map.get(rel_str) if cached_pages_map is not None else None
+
+        if cached is not None and cur_stat is not None and cached.src_abs == resolved_src_str:
+            stat_hit = cur_stat == cached.src_stat and (
+                header_mtime_ns <= 0 or cur_stat[0] < header_mtime_ns
+            )
+            if stat_hit and _inc_deps_unchanged(cached.inc_deps, header_mtime_ns):
+                if cached.draft and not include_drafts:
+                    if preserved_draft_entries is not None:
+                        preserved_draft_entries[rel_str] = cached
+                    continue
+                assert restore_meta_fn is not None
+                meta_restored = restore_meta_fn(cached.meta_public)
+                meta_restored["_warm_cached_parse"] = cached
+                meta_restored["_cached_anchors"] = list(cached.anchors)
+                if cached.page_desc:
+                    meta_restored["_cached_desc"] = cached.page_desc
+                if cached.parse_diags:
+                    meta_restored["_parse_diagnostics"] = list(cached.parse_diags)
+                if cached.scan_diags:
+                    diagnostics.extend(cached.scan_diags)
+                candidates.append(
+                    {
+                        "src": resolved_src,
+                        "rel": rel,
+                        "title": cached.title,
+                        "order": cached.order,
+                        "hidden": cached.hidden,
+                        "draft": cached.draft,
+                        "aliases": cached.aliases,
+                        "tags": cached.tags,
+                        "meta": meta_restored,
+                        "body": None,
+                        "body_offset": 0,
+                        "headings": list(cached.headings),
+                        "text": cached.text,
+                    }
+                )
+                continue
+
+        with open(src_path_str, "rb") as fh:
+            raw_bytes = fh.read()
+        cur_sha = (
+            hashlib.sha256(raw_bytes).hexdigest()
+            if (warm_cache is not None or collect_cache_info)
+            else ""
+        )
+        if (
+            cached is not None
+            and cur_stat is not None
+            and cached.src_abs == resolved_src_str
+            and cur_sha == cached.src_sha256
+            and _inc_deps_unchanged(cached.inc_deps, header_mtime_ns)
+        ):
+            cached.src_stat = cur_stat
+            if cached.draft and not include_drafts:
+                if preserved_draft_entries is not None:
+                    preserved_draft_entries[rel_str] = cached
+                continue
+            assert restore_meta_fn is not None
+            meta_restored = restore_meta_fn(cached.meta_public)
+            meta_restored["_warm_cached_parse"] = cached
+            meta_restored["_cached_anchors"] = list(cached.anchors)
+            if cached.page_desc:
+                meta_restored["_cached_desc"] = cached.page_desc
+            if cached.parse_diags:
+                meta_restored["_parse_diagnostics"] = list(cached.parse_diags)
+            if cached.scan_diags:
+                diagnostics.extend(cached.scan_diags)
+            candidates.append(
+                {
+                    "src": resolved_src,
+                    "rel": rel,
+                    "title": cached.title,
+                    "order": cached.order,
+                    "hidden": cached.hidden,
+                    "draft": cached.draft,
+                    "aliases": cached.aliases,
+                    "tags": cached.tags,
+                    "meta": meta_restored,
+                    "body": None,
+                    "body_offset": 0,
+                    "headings": list(cached.headings),
+                    "text": cached.text,
+                }
+            )
+            continue
+
+        page_scan_diags: list[Diagnostic] = []
         try:
             text = raw_bytes.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = raw_bytes.decode("utf-8-sig", errors="replace")
-            diagnostics.append(
+            page_scan_diags.append(
                 Diagnostic(
                     level="warning",
                     code=MD2S009,
@@ -237,7 +428,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             parser=config.frontmatter.parser,
         )
         if fm_err is not None:
-            diagnostics.append(
+            page_scan_diags.append(
                 Diagnostic(
                     level="warning",
                     code=MD2S009,
@@ -247,19 +438,65 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                 )
             )
 
-        draft = _coerce_bool(meta, "draft", rel_str, diagnostics)
+        draft = _coerce_bool(meta, "draft", rel_str, page_scan_diags)
         if draft and not include_drafts:
+            diagnostics.extend(page_scan_diags)
+            if (
+                (collect_cache_info or warm_cache is not None)
+                and preserved_draft_entries is not None
+                and cur_stat is not None
+            ):
+                from md2site.cache import CachedPageEntry, sanitize_meta_for_cache
+
+                preserved_draft_entries[rel_str] = CachedPageEntry(
+                    rel=rel_str,
+                    out_rel="",
+                    src_abs=str(resolved_src),
+                    src_stat=cur_stat,
+                    src_sha256=cur_sha,
+                    inc_deps=[],
+                    title="",
+                    order=None,
+                    hidden=False,
+                    draft=True,
+                    aliases=(),
+                    tags=(),
+                    meta_public=sanitize_meta_for_cache(meta),
+                    headings=[],
+                    anchors=[],
+                    text="",
+                    llms_raw_body=None,
+                    scan_diags=list(page_scan_diags),
+                    parse_diags=[],
+                    outgoing_refs=[],
+                )
             continue
 
-        hidden = _coerce_bool(meta, "hidden", rel_str, diagnostics)
-        order = _coerce_order(meta, rel_str, diagnostics)
-        aliases = _coerce_str_tuple(meta, "aliases", rel_str, diagnostics)
-        tags = _coerce_str_tuple(meta, "tags", rel_str, diagnostics)
+        hidden = _coerce_bool(meta, "hidden", rel_str, page_scan_diags)
+        order = _coerce_order(meta, rel_str, page_scan_diags)
+        aliases = _coerce_str_tuple(meta, "aliases", rel_str, page_scan_diags)
+        tags = _coerce_str_tuple(meta, "tags", rel_str, page_scan_diags)
         title = page_title(meta, body, rel.name)
+        diagnostics.extend(page_scan_diags)
+
+        if collect_cache_info or warm_cache is not None:
+            if cur_stat is None:
+                try:
+                    st = resolved_src.stat()
+                    cur_stat = (
+                        int(st.st_mtime_ns),
+                        int(st.st_ctime_ns),
+                        int(st.st_size),
+                        int(st.st_ino),
+                    )
+                except OSError:
+                    cur_stat = (0, 0, len(raw_bytes), 0)
+            meta["_warm_src_info"] = (str(resolved_src), cur_stat, cur_sha)
+            meta["_warm_scan_diags"] = list(page_scan_diags)
 
         candidates.append(
             {
-                "src": src_path.resolve() if is_sym else src_path,
+                "src": resolved_src,
                 "rel": rel,
                 "title": title,
                 "order": order,
@@ -270,10 +507,33 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                 "meta": meta,
                 "body": body,
                 "body_offset": body_offset,
+                "headings": [],
+                "text": "",
             }
         )
 
-    out_map, path_diags = assign_out_rels([c["rel"] for c in candidates])
+    cached_all_hits = (
+        warm_cache is not None
+        and len(candidates) > 0
+        and all(
+            "_warm_cached_parse" in c["meta"] and c["meta"]["_warm_cached_parse"].out_rel
+            for c in candidates
+        )
+    )
+    if cached_all_hits and warm_cache is not None:
+        cached_visible_rels = {
+            k for k, v in warm_cache.pages.items() if v.out_rel and (include_drafts or not v.draft)
+        }
+        cur_rels = {c["rel"].as_posix() for c in candidates}
+        if cur_rels == cached_visible_rels:
+            out_map = {
+                c["rel"]: PurePosixPath(c["meta"]["_warm_cached_parse"].out_rel) for c in candidates
+            }
+            path_diags = []
+        else:
+            out_map, path_diags = assign_out_rels([c["rel"] for c in candidates])
+    else:
+        out_map, path_diags = assign_out_rels([c["rel"] for c in candidates])
     diagnostics.extend(path_diags)
 
     pages: list[Page] = []
@@ -289,9 +549,147 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             aliases=c["aliases"],
             tags=c["tags"],
             meta=c["meta"],
+            headings=c["headings"],
+            text=c["text"],
         )
         page._body = c["body"]
         page._body_line_offset = c["body_offset"]
         pages.append(page)
+    pages.sort(key=lambda p: p.rel.as_posix())
+    return pages, diagnostics
+
+
+def try_incremental_scan(
+    config: Config,
+    prev_pages_by_src: dict[Path, Page],
+    changed_paths: set[Path],
+    *,
+    warm_cache: Any,
+    include_drafts: bool = False,
+    preserved_draft_entries: dict[str, Any] | None = None,
+    prev_non_md_diags: list[Diagnostic] | None = None,
+) -> tuple[list[Page], list[Diagnostic]] | None:
+    """Fast-path scan for watch mode when only known Markdown files were edited."""
+    if warm_cache is None or not changed_paths:
+        return None
+    for cp in changed_paths:
+        if cp not in prev_pages_by_src or not cp.is_file():
+            return None
+
+    from md2site.cache import restore_page_meta
+
+    cached_pages = warm_cache.pages
+    if not include_drafts and preserved_draft_entries is not None:
+        for rel_k, cent in cached_pages.items():
+            if cent.draft:
+                preserved_draft_entries[rel_k] = cent
+
+    diagnostics: list[Diagnostic] = list(prev_non_md_diags) if prev_non_md_diags else []
+    pages: list[Page] = []
+
+    for src_p, old_p in prev_pages_by_src.items():
+        rel_str = old_p.rel.as_posix()
+        if src_p not in changed_paths:
+            cached = cached_pages.get(rel_str)
+            if cached is None or (cached.draft and not include_drafts):
+                return None
+            meta_r = restore_page_meta(cached.meta_public) if cached.meta_public else {}
+            meta_r["_warm_cached_parse"] = cached
+            meta_r["_cached_anchors"] = list(cached.anchors)
+            if cached.page_desc:
+                meta_r["_cached_desc"] = cached.page_desc
+            if cached.parse_diags:
+                meta_r["_parse_diagnostics"] = list(cached.parse_diags)
+            if cached.scan_diags:
+                diagnostics.extend(cached.scan_diags)
+            pages.append(
+                Page(
+                    src=src_p,
+                    rel=old_p.rel,
+                    out_rel=old_p.out_rel,
+                    title=cached.title,
+                    order=cached.order,
+                    hidden=cached.hidden,
+                    draft=cached.draft,
+                    aliases=cached.aliases,
+                    tags=cached.tags,
+                    meta=meta_r,
+                    headings=list(cached.headings),
+                    text=cached.text,
+                )
+            )
+            continue
+
+        try:
+            st = os.stat(src_p)
+            cur_stat = (int(st.st_mtime_ns), int(st.st_ctime_ns), int(st.st_size), int(st.st_ino))
+            with open(src_p, "rb") as fh:
+                raw_bytes = fh.read()
+        except OSError:
+            return None
+        cur_sha = hashlib.sha256(raw_bytes).hexdigest()
+        page_scan_diags: list[Diagnostic] = []
+        try:
+            text = raw_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw_bytes.decode("utf-8-sig", errors="replace")
+            page_scan_diags.append(
+                Diagnostic(
+                    level="warning",
+                    code=MD2S009,
+                    file=rel_str,
+                    line=None,
+                    message="File is not valid UTF-8; invalid byte sequences were replaced",
+                )
+            )
+        meta, body, body_offset, fm_err = split_front_matter(
+            text,
+            max_bytes=config.max_front_matter_bytes,
+            parser=config.frontmatter.parser,
+        )
+        if fm_err is not None:
+            page_scan_diags.append(
+                Diagnostic(level="warning", code=MD2S009, file=rel_str, line=1, message=fm_err)
+            )
+        draft = _coerce_bool(meta, "draft", rel_str, page_scan_diags)
+        if draft != old_p.draft:
+            return None
+        hidden = _coerce_bool(meta, "hidden", rel_str, page_scan_diags)
+        order = _coerce_order(meta, rel_str, page_scan_diags)
+        aliases = _coerce_str_tuple(meta, "aliases", rel_str, page_scan_diags)
+        tags = _coerce_str_tuple(meta, "tags", rel_str, page_scan_diags)
+        title = page_title(meta, body, old_p.rel.name)
+        for ak in ("permalink", "url", "slug", "redirect_from"):
+            if meta.get(ak) != old_p.meta.get(ak):
+                return None
+        if (
+            hidden != old_p.hidden
+            or order != old_p.order
+            or aliases != old_p.aliases
+            or tags != old_p.tags
+            or title != old_p.title
+        ):
+            return None
+        diagnostics.extend(page_scan_diags)
+        meta["_warm_src_info"] = (str(src_p), cur_stat, cur_sha)
+        meta["_warm_scan_diags"] = list(page_scan_diags)
+        new_p = Page(
+            src=src_p,
+            rel=old_p.rel,
+            out_rel=old_p.out_rel,
+            title=title,
+            order=order,
+            hidden=hidden,
+            draft=draft,
+            aliases=aliases,
+            tags=tags,
+            meta=meta,
+            headings=[],
+            text="",
+        )
+        new_p._body = body
+        new_p._body_line_offset = body_offset
+        pages.append(new_p)
+
     pages.sort(key=lambda p: p.rel.as_posix())
     return pages, diagnostics
