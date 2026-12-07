@@ -15,7 +15,7 @@ max_rss_mb = 512.0
 [corpus.docusaurus_docs.baseline]
 pages = 0
 errors = 0
-warnings = 0
+warnings = 1
 MD2S001 = 0
 MD2S002 = 0
 MD2S004 = 0
@@ -51,8 +51,8 @@ max_rss_mb = 512.0
 [corpus.jekyll_docs.baseline]
 pages = 90
 errors = 0
-warnings = 66
-MD2S001 = 65
+warnings = 64
+MD2S001 = 63
 MD2S002 = 1
 MD2S004 = 0
 MD2S005 = 0
@@ -86,9 +86,9 @@ max_rss_mb = 512.0
 [corpus.linux_insides.baseline]
 pages = 83
 errors = 0
-warnings = 1
+warnings = 0
 MD2S001 = 0
-MD2S002 = 1
+MD2S002 = 0
 MD2S004 = 0
 MD2S005 = 0
 unrendered_math_pct = 0.00
@@ -121,8 +121,8 @@ max_rss_mb = 768.0
 [corpus.mkdocs_material.baseline]
 pages = 85
 errors = 0
-warnings = 104
-MD2S001 = 5
+warnings = 100
+MD2S001 = 1
 MD2S002 = 0
 MD2S004 = 0
 MD2S005 = 86
@@ -156,11 +156,11 @@ max_rss_mb = 512.0
 [corpus.rust_book.baseline]
 pages = 112
 errors = 0
-warnings = 47
+warnings = 33
 MD2S001 = 0
 MD2S002 = 33
 MD2S004 = 0
-MD2S005 = 14
+MD2S005 = 0
 unrendered_math_pct = 0.00
 
 [corpus.rust_book.baseline.syntax_leaks]
@@ -191,11 +191,11 @@ max_rss_mb = 512.0
 [corpus.vuejs_docs.baseline]
 pages = 119
 errors = 0
-warnings = 7
+warnings = 6
 MD2S001 = 0
 MD2S002 = 0
 MD2S004 = 0
-MD2S005 = 7
+MD2S005 = 5
 unrendered_math_pct = 0.00
 
 [corpus.vuejs_docs.baseline.syntax_leaks]

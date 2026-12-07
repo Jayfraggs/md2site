@@ -21,19 +21,24 @@ Every reference in Markdown is resolved during the second pass in [`links.py`](.
 | `![[img.png]]`, `![](./img.png)` | Asset in docs | Copied to mirrored path, relative URL |
 | `[x](../src/server.py#L42)` | File outside docs, inside `repo_root` | Rewritten according to `source_link_mode` |
 | `![](../assets/logo.png)` | Image outside docs | Copied to `_site/_external/<repo-relative path>` |
-| `http(s)://`, `//cdn/x`, `mailto:`, `tel:`, `javascript:`, `data:` | External / ignored scheme | Untouched; `http(s)://` and `//` gain `class="external"` and `rel="noopener"` |
-| `#anchor` | Same page | Validated case-sensitively against auto and `{#custom-id}` anchors (`#` targets top) |
+| `http(s)://`, `//cdn/x`, `mailto:`, `tel:` | HTTP(S) / mail / phone | Untouched; `http(s)://` and `//` gain `class="external" rel="noopener"` |
+| `irc://`, `ftp://`, `ssh://`, `slack://`, `sms:`, … | Any other RFC 3986 URI scheme | Preserved byte-for-byte with `data-scheme="<scheme>"` (no `MD2S001`/`MD2S002`) |
+| `javascript:`, `data:`, `vbscript:` | Dangerous scheme | Neutralized cleanly |
+| `?q=x`, `?q=x#frag`, `/?q=x` | Query-only / root query links | `?q=x` resolves to current page (`page.html?q=x`); `/?q=x` resolves to root `index.html?q=x` |
+| `.github/ci.yml`, `.vscode/…`, `node_modules/…`, `exclude` | Files in excluded dirs inside `docs_dir` | Resolved as repo-file links via disk lookup without copying into output |
+| `#anchor` | Same page | Validated case-sensitively against headings, `{#id}`, footnote IDs (`#fn1`, `#fnref1`), and raw HTML `id=`/`name=` |
 | `/abs/path` | Root-relative | Treated as relative to `docs_dir` |
 
 ## Resolution Order (`link_style: "auto"`)
 
 When `link_style` is `"auto"` (the default), local paths inside `docs_dir` are resolved using precomputed O(1) index tables in order (first match wins):
 
-1. **Exact file:** exact `.md`/`.markdown` page or exact non-Markdown asset (such as `LICENSE`).
-2. **`.html` / `.htm` alias:** output path lookup (`foo.html` → `foo.md`, `dir/index.html` → `dir/index.md` or `dir/README.md`).
-3. **Trailing `/` directory:** directory index (`index.md`, else `README.md`). Missing index emits `MD2S001` (`directory has no index page`).
-4. **Extensionless probe** (including dotted names like `v1.2`): `P.md` → `P.markdown` → `P/index.md` → `P/README.md`. If both `P.md` and `P/index.md` exist, `P.md` wins and `MD2S012` is emitted once per source page + target.
-5. **Broken link:** page-like targets (including missing `.html`/`.htm` and extensionless paths) emit `MD2S001` with nearest page `suggestion`; asset extensions emit `MD2S002`.
+1. **Query-only / empty path:** `?q=x`, `?q=x#frag`, `#frag`, and `""` always resolve to the current source page (never falling back to directory index), while `/?q=x` resolves to docs-root `index.html`.
+2. **Exact file or excluded repo file:** exact `.md`/`.markdown` page, excluded/hidden directory target (checked directly on disk without copying to `_site/`), or exact non-Markdown asset (such as `LICENSE`).
+3. **`.html` / `.htm` alias:** output path lookup (`foo.html` → `foo.md`, `dir/index.html` → `dir/index.md` or `dir/README.md`).
+4. **Trailing `/` directory:** directory index (`index.md`, else `README.md`). Missing index emits `MD2S001` (`directory has no index page` only when the directory actually exists).
+5. **Extensionless probe** (including dotted names like `v1.2`): `P.md` → `P.markdown` → `P/index.md` → `P/README.md`. If both `P.md` and `P/index.md` exist, `P.md` wins and `MD2S012` is emitted once per source page + target.
+6. **Broken link:** page-like targets (including missing `.html`/`.htm` and extensionless paths) emit `MD2S001` with nearest page `suggestion`; asset extensions emit `MD2S002`.
 
 Set `"link_style": "strict"` in `md2site.config.json` to restrict local resolution to v0.2 rules (explicit `.md` extensions and directory paths only).
 
@@ -49,9 +54,15 @@ Set `"link_style": "strict"` in `md2site.config.json` to restrict local resoluti
 > [!NOTE]
 > When `--out` / `output_dir` is placed outside `repo_root` under `relative` or `auto` mode, same-mount builds compute working relative paths on that filesystem. For portable hosting across machines—or cross-drive Windows paths (which fall back to `remote_repo_url` if set, otherwise `file:///` with diagnostic `MD2S011`)—pass `--mode remote` or `--mode editor`.
 
-## Custom Heading IDs & Fragments
+## Anchors, Custom Heading IDs & Footnotes
 
-Headings ending with `{#custom-id}` reserve their explicit ID before automatic GitHub-style slugs are assigned, ensuring later headings with matching text receive non-colliding `-1`, `-2` suffixes. Reusing an explicit `{#id}` on the same page emits `MD2S013` (first wins; later duplicates receive automatic slugs). Fragment validation (`MD2S005`) validates both automatic and custom IDs case-sensitively.
+[`AnchorIndex`](../src/md2site/links.py) indexes valid case-sensitive targets per page from four sources:
+
+- Markdown headings and explicit `{#custom-id}` attributes (later colliding headings receive `-1`, `-2` suffixes; duplicate `{#id}` emits `MD2S013`).
+- Footnote targets (`fn1`, `fnref1`, `fnref1:1`, …) emitted by Markdown footnotes.
+- Raw HTML `id=` and `name=` attributes inside `html_block` / `html_inline` tokens (bounded linear scan ignoring comments, CDATA, `<script>`, `<style>`, code spans, and fenced code blocks).
+
+Broken anchors (`MD2S005`) report candidate IDs found on that page alongside the closest suggestion. Skipped doc-like files (`.mdx`, `.rst`, `.adoc`, `.txt`) emit one `MD2S016` summary notice per extension rather than disappearing silently.
 
 ## Diagnostics Codes
 

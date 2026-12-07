@@ -11,9 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Playwright multi-engine `file://` browser suite (`tests/browser/`, `pytest -m browser`) covering Chromium, Firefox, and WebKit across 6 representative sites (global offline isolation, dark-mode no-flash paint, sharded search vs `tests/search_ref.py` Python reference scorer parity across 22 queries, missing-shard error state, `<dialog>` lightbox keyboard/focus, content tabs, KaTeX MathML layout/contrast, windowed lazy nav-data loading, Mermaid theme re-render, and code copy excluding line numbers).
 - Offline `axe-core` accessibility suite (`tests/vendor/axe.min.js`, test-only MPL-2.0) auditing 6 pages across light, dark, and mobile viewports, plus `.github/workflows/browser.yml` and fast `browser-smoke` CI job in `.github/workflows/ci.yml`.
+- Bounded linear RFC 3986 URI scheme classifier (`scan_uri_scheme`), `AnchorIndex` tracking headings, footnotes (`fn*`/`fnref*`), and raw HTML `id=`/`name=` attributes, `MD2S016` per-extension notices for skipped doc-like files (`.mdx`, `.rst`, `.adoc`, `.txt`), and four additional pinned real-world corpora (`rust_book`, `docusaurus_docs`, `jekyll_docs`, `linux_insides`).
 
 ### Fixed
 
+- Non-HTTP RFC 3986 URI schemes (`irc://`, `ftp://`, `ssh://`, `slack://`, `sms:`, etc.) now preserve their `href` byte-for-byte with `data-scheme="<scheme>"` without emitting false `MD2S001`/`MD2S002` errors; Windows drive paths stay local and dangerous schemes (`javascript:`, `data:`, `vbscript:`) remain neutralized.
+- Query-only and fragment-only links (`?q=x`, `?q=x#frag`, `#frag`) now resolve to the current source page instead of falling back to a directory index, while `/?q=x` resolves to docs-root `index.html`.
+- Links to files under excluded/hidden directories inside `docs_dir` (`.github/`, `.vscode/`, `node_modules/`, and user `exclude` globs) now resolve on disk as repo-file links (never copied to output, `MD2S006`/`MD2S007` enforced).
+- Truthfulness improvements: `"directory has no index page"` diagnostics are now emitted only for real directories, and `MD2S005` messages cite IDs actually found on the target page alongside the closest suggestion.
 - Search body-shard `onerror` handler in `search.js` now tracks `shardErrors` and displays a visible partial-index error state in `#search-status` (`data-shard-error="true"`) instead of failing silently.
 - Moved `role="option"`, `id="search-opt-N"`, and `aria-selected` onto `<a class="search-result-link">` (with `role="none"` on `<li>`) in `search.js` to resolve ARIA `nested-interactive` violations.
 - Added Tab/Shift+Tab focus trapping and explicit close-button focus to the `<dialog class="md2s-lightbox">` modal in `app.js`.
