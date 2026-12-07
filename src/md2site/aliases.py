@@ -107,6 +107,7 @@ def normalize_alias_key(raw: str, *, url_prefix: str = "") -> str:
             s = s[len(url_prefix) :]
     parts: list[str] = []
     for seg in s.split("/"):
+        seg = seg.strip()
         if not seg or seg == ".":
             continue
         if seg == "..":
