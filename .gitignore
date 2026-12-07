@@ -25,6 +25,7 @@ htmlcov/
 _site/
 tests/stress/stress-report.json
 stress-report.md
+test-results/
 
 # Editors / OS
 .vscode/

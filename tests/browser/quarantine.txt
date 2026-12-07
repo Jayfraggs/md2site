@@ -1,0 +1,2 @@
+# Quarantined browser test entries (non-comment lines require: node_id_substring | owner | issue | added_date).
+# Tests needing auto-retry twice in a week may be quarantined here temporarily; never silently skip.

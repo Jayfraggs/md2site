@@ -4,15 +4,39 @@ from __future__ import annotations
 
 import pytest
 
+from tests.browser.plugin import (
+    browser_addoption,
+    browser_instance,
+    make_ctx,
+    playwright_instance,
+    pytest_collection_modifyitems,
+    pytest_generate_tests,
+    pytest_pyfunc_call,
+    pytest_runtest_makereport,
+)
 from tests.stress.conftest import (
     stress_addoption,
     stress_sessionfinish,
     stress_terminal_summary,
 )
 
+__all__ = [
+    "browser_instance",
+    "make_ctx",
+    "playwright_instance",
+    "pytest_addoption",
+    "pytest_collection_modifyitems",
+    "pytest_generate_tests",
+    "pytest_pyfunc_call",
+    "pytest_runtest_makereport",
+    "pytest_sessionfinish",
+    "pytest_terminal_summary",
+    "update_golden",
+]
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Register golden snapshot and stress suite CLI flags."""
+    """Register golden snapshot, stress, and browser CLI flags."""
     parser.addoption(
         "--update-golden",
         action="store_true",
@@ -20,6 +44,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="Regenerate golden HTML files under tests/golden/.",
     )
     stress_addoption(parser)
+    browser_addoption(parser)
 
 
 @pytest.fixture
