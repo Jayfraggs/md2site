@@ -23,3 +23,5 @@ query_only_links
 link_hidden_dirs
 html_anchors
 link_edge_cases
+frontmatter_yaml
+frontmatter_toml

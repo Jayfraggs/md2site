@@ -29,6 +29,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S014`](#md2s014) | Math expression exceeds max_length | `warning` | no | 0.3.0 |
 | [`MD2S015`](#md2s015) | Unterminated container or nesting limit | `warning` | no | 0.3.0 |
 | [`MD2S016`](#md2s016) | Skipped non-Markdown files | `warning` | no | 0.4.0 |
+| [`MD2S021`](#md2s021) | Dropped disallowed attribute | `warning` | no | 0.4.0 |
 
 ## Details
 
@@ -159,3 +160,11 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** Files with doc-like extensions such as `.mdx`, `.rst`, `.adoc`, or `.txt` were found under `docs_dir` and skipped rather than rendered as HTML pages.
 - **Example:** `89 .mdx files were not built`
 - **Fix:** Convert files to `.md` or add them to `exclude` if intentionally omitted.
+
+### MD2S021 {#md2s021}
+
+**Dropped disallowed attribute** (`warning`, since `0.4.0`, auto-fixable: `false`)
+
+- **Cause:** An attribute list contained an attribute that is either always blocked for safety (such as `style`, `on*`, `href`, `src`, or `srcdoc`) or not listed in `attr_allowlist`.
+- **Example:** `[Link](page.md){ onclick="alert(1)" }`
+- **Fix:** Remove unsafe attributes or add safe attribute names to `attr_allowlist` in `md2site.config.json`.

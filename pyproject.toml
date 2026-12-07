@@ -50,6 +50,9 @@ stress = [
 browser = [
     "playwright>=1.45",
 ]
+yaml = [
+    "pyyaml>=6",
+]
 
 [project.scripts]
 md2site = "md2site.cli:main"

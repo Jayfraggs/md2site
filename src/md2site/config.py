@@ -12,6 +12,23 @@ SOURCE_LINK_MODES = frozenset({"relative", "editor", "remote", "auto"})
 LINK_STYLES = frozenset({"auto", "strict"})
 NAV_MODES = frozenset({"auto", "full", "windowed"})
 THEME_MODES = frozenset({"system", "light", "dark"})
+FRONTMATTER_PARSERS = frozenset({"builtin", "auto"})
+DEFAULT_ATTR_ALLOWLIST: tuple[str, ...] = (
+    "id",
+    "class",
+    "title",
+    "lang",
+    "dir",
+    "width",
+    "height",
+    "loading",
+    "decoding",
+    "align",
+    "target",
+    "rel",
+    "data-*",
+    "aria-*",
+)
 
 
 def is_valid_lang_tag(tag: str) -> bool:
@@ -63,6 +80,13 @@ class SearchConfig:
     body_chars: int = 6000
     max_index_bytes: int = 0
     shard_threshold_bytes: int = DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES
+
+
+@dataclass(frozen=True)
+class FrontMatterConfig:
+    """Front matter parser configuration."""
+
+    parser: str = "builtin"
 
 
 @dataclass(frozen=True)
@@ -154,6 +178,9 @@ class Config:
     max_highlight_bytes: int = DEFAULT_MAX_HIGHLIGHT_BYTES
     max_front_matter_bytes: int = DEFAULT_MAX_FRONT_MATTER_BYTES
     max_diagnostics_shown: int = 200
+    frontmatter: FrontMatterConfig = field(default_factory=FrontMatterConfig)
+    attr_lists: bool = True
+    attr_allowlist: tuple[str, ...] = DEFAULT_ATTR_ALLOWLIST
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     nav: tuple[NavConfigEntry, ...] | None = None
@@ -210,6 +237,9 @@ def default_config_dict() -> dict[str, Any]:
         "max_highlight_bytes": DEFAULT_MAX_HIGHLIGHT_BYTES,
         "max_front_matter_bytes": DEFAULT_MAX_FRONT_MATTER_BYTES,
         "max_diagnostics_shown": 200,
+        "frontmatter": {"parser": "builtin"},
+        "attr_lists": True,
+        "attr_allowlist": list(DEFAULT_ATTR_ALLOWLIST),
         "nav": None,
         "search": {
             "enabled": True,
@@ -635,6 +665,23 @@ def load_config(
     raw_nav = merged["nav"]
     nav_cfg = _parse_nav_list(raw_nav, "nav") if raw_nav is not None else None
 
+    fm_dict = merged["frontmatter"]
+    fm_parser = _require_str(fm_dict, "parser", "frontmatter")
+    if fm_parser not in FRONTMATTER_PARSERS:
+        allowed = ", ".join(sorted(FRONTMATTER_PARSERS))
+        raise ConfigError(
+            f"Invalid value for 'frontmatter.parser': {fm_parser!r} (expected one of: {allowed})"
+        )
+    frontmatter_cfg = FrontMatterConfig(parser=fm_parser)
+
+    attr_lists = _require_bool(merged, "attr_lists")
+    raw_attr_allowlist = merged["attr_allowlist"]
+    if not isinstance(raw_attr_allowlist, list) or not all(
+        isinstance(item, str) for item in raw_attr_allowlist
+    ):
+        raise ConfigError("Invalid value for 'attr_allowlist': expected list of strings")
+    attr_allowlist = tuple(raw_attr_allowlist)
+
     docs_dir = (base_dir / docs_dir_raw).resolve()
     output_dir = (base_dir / output_dir_raw).resolve()
     if repo_root_raw == "auto":
@@ -681,6 +728,9 @@ def load_config(
         max_highlight_bytes=max_highlight_bytes,
         max_front_matter_bytes=max_front_matter_bytes,
         max_diagnostics_shown=max_diagnostics_shown,
+        frontmatter=frontmatter_cfg,
+        attr_lists=attr_lists,
+        attr_allowlist=attr_allowlist,
         search=search_cfg,
         theme=theme_cfg,
         nav=nav_cfg,

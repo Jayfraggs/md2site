@@ -36,6 +36,7 @@ MD2S013 = "MD2S013"
 MD2S014 = "MD2S014"
 MD2S015 = "MD2S015"
 MD2S016 = "MD2S016"
+MD2S021 = "MD2S021"
 
 CATALOG: tuple[DiagnosticSpec, ...] = (
     DiagnosticSpec(
@@ -273,6 +274,24 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
         ),
         example="89 .mdx files were not built",
         fix="Convert files to `.md` or add them to `exclude` if intentionally omitted.",
+        fixable=False,
+        since="0.4.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S021,
+        title="Dropped disallowed attribute",
+        level="warning",
+        summary="unsafe or non-allowlisted attribute dropped from attribute list",
+        cause=(
+            "An attribute list contained an attribute that is either always blocked for "
+            "safety (such as `style`, `on*`, `href`, `src`, or `srcdoc`) or not listed in "
+            "`attr_allowlist`."
+        ),
+        example='[Link](page.md){ onclick="alert(1)" }',
+        fix=(
+            "Remove unsafe attributes or add safe attribute names to `attr_allowlist` in "
+            "`md2site.config.json`."
+        ),
         fixable=False,
         since="0.4.0",
     ),

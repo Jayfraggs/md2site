@@ -175,6 +175,7 @@ See [docs/configuration.md](docs/configuration.md) for the complete default JSON
 | `MD2S014` | math expression exceeds math.max_length (left as literal text) | no | 0.3.0 |
 | `MD2S015` | unterminated container/admonition/tab block (auto-closed at end of document) | no | 0.3.0 |
 | `MD2S016` | doc-like files with unsupported extensions were skipped | no | 0.4.0 |
+| `MD2S021` | unsafe or non-allowlisted attribute dropped from attribute list | no | 0.4.0 |
 
 ## Works offline, from `file://`
 

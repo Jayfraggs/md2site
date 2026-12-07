@@ -254,7 +254,9 @@ class WatchSession:
             return None
 
         meta, body, body_offset, fm_err = split_front_matter(
-            raw_text, max_bytes=self.config.max_front_matter_bytes
+            raw_text,
+            max_bytes=self.config.max_front_matter_bytes,
+            parser=self.config.frontmatter.parser,
         )
         if fm_err is not None:
             return None

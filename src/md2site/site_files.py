@@ -433,6 +433,8 @@ def extract_page_updated(meta: dict[str, Any]) -> tuple[str, str] | None:
     import datetime as _dt
 
     raw = meta.get("updated") or meta.get("date") or meta.get("_git_updated")
+    if isinstance(raw, dict):
+        raw = raw.get("updated") or raw.get("created")
     if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, _dt.datetime):

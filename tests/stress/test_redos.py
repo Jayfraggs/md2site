@@ -111,16 +111,6 @@ def _glob_test_fn() -> Callable[[str], object]:
 _CUSTOM_ENGINE = make_engine(Config())
 
 REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[int], str]]]] = {
-    "frontmatter.py:_KEY_VALUE_RE": [
-        (frontmatter._KEY_VALUE_RE.match, lambda n: "key_name: " + ("v" * n)),
-        (frontmatter._KEY_VALUE_RE.match, lambda n: "a" * n + "\t" * 50),
-    ],
-    "frontmatter.py:_INT_RE": [
-        (frontmatter._INT_RE.match, lambda n: "-" + ("9" * n) + "x"),
-    ],
-    "frontmatter.py:_FLOAT_RE": [
-        (frontmatter._FLOAT_RE.match, lambda n: ("1" * n) + "." + ("2" * n) + "x"),
-    ],
     "links.py:_FRAG_LINE_RE": [
         (links._FRAG_LINE_RE.match, lambda n: "L" + ("9" * n) + "-L" + ("8" * n) + "z"),
     ],
@@ -289,6 +279,21 @@ def test_math_one_million_braces_bounded_quickly() -> None:
             "markdown.extract_html_anchor_ids_comments",
             markdown.extract_html_anchor_ids,
             lambda n: "<!-- " + ('<a id="fake"> ' * max(1, n // 15)),
+        ),
+        (
+            "frontmatter.yaml_open_flow_brackets",
+            frontmatter._parse_yaml_subset,
+            lambda n: "a: " + ("[" * n),
+        ),
+        (
+            "frontmatter.yaml_folded_scalar_pump",
+            frontmatter._parse_yaml_subset,
+            lambda n: "description: >\n" + ("  " + ("word " * 16) + "\n") * max(1, n // 80),
+        ),
+        (
+            "frontmatter.yaml_quoted_escapes_pump",
+            frontmatter._parse_yaml_subset,
+            lambda n: 'title: "' + ('\\"' * max(1, n // 2)),
         ),
     ],
 )

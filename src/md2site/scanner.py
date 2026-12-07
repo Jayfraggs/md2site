@@ -144,6 +144,8 @@ def _coerce_str_tuple(
     if isinstance(val, list):
         return tuple(str(item) for item in val if item is not None and str(item) != "")
     if isinstance(val, str):
+        if key == "tags":
+            return tuple(part.strip() for part in val.split(",") if part.strip())
         return (val,) if val else ()
     diags.append(
         Diagnostic(
@@ -250,7 +252,9 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
             )
 
         meta, body, body_offset, fm_err = split_front_matter(
-            text, max_bytes=config.max_front_matter_bytes
+            text,
+            max_bytes=config.max_front_matter_bytes,
+            parser=config.frontmatter.parser,
         )
         if fm_err is not None:
             diagnostics.append(

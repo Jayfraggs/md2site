@@ -451,6 +451,7 @@ def make_engine(config: Config) -> MarkdownIt:
             "md2site_mermaid": config.mermaid,
             "md2site_math": config.math.enabled,
             "md2site_max_front_matter_bytes": config.max_front_matter_bytes,
+            "md2site_frontmatter_parser": config.frontmatter.parser,
             "md2site_toc_depth": config.toc_depth,
         },
     ).enable(["table", "strikethrough"])
@@ -834,7 +835,8 @@ def parse(
     """Parse ``text`` into ``page.tokens``, ``page.headings``, and ``page.text``."""
     if body_line_offset is None:
         max_fm_bytes = int(engine.options.get("md2site_max_front_matter_bytes", 262144))
-        _, body, offset, _ = split_front_matter(text, max_bytes=max_fm_bytes)
+        fm_parser = str(engine.options.get("md2site_frontmatter_parser", "builtin"))
+        _, body, offset, _ = split_front_matter(text, max_bytes=max_fm_bytes, parser=fm_parser)
     else:
         body = text
         offset = body_line_offset
