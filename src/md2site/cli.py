@@ -506,6 +506,13 @@ def _handle_build(args: argparse.Namespace) -> int:
             f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]{bl_part}",
             file=sys.stderr,
         )
+        if verbose and result.site.nav_source_kind in ("config", "mkdocs", "summary", "sidebar"):
+            src_name = result.site.nav_source.name if result.site.nav_source else "config"
+            print(
+                f"Navigation: {result.site.nav_source_kind} ({src_name}); "
+                f"unlisted: {result.site.nav_unlisted_count} ({cfg.nav_unlisted})",
+                file=sys.stderr,
+            )
 
     if has_errors or (args.strict and has_actionable):
         return 1
@@ -605,6 +612,13 @@ def _handle_check(args: argparse.Namespace) -> int:
             f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]{bl_part}",
             file=sys.stderr,
         )
+        if verbose and result.site.nav_source_kind in ("config", "mkdocs", "summary", "sidebar"):
+            src_name = result.site.nav_source.name if result.site.nav_source else "config"
+            print(
+                f"Navigation: {result.site.nav_source_kind} ({src_name}); "
+                f"unlisted: {result.site.nav_unlisted_count} ({cfg.nav_unlisted})",
+                file=sys.stderr,
+            )
         if unified_diff:
             sys.stdout.write(unified_diff)
 

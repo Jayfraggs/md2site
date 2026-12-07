@@ -25,9 +25,14 @@ _QUOTED_CODE_RE = re.compile(r"""["']MD2S\d{3}["']""")
 
 
 def test_catalog_completeness_and_single_source_of_truth() -> None:
-    expected_codes = [f"MD2S{i:03d}" for i in range(1, 18)] + ["MD2S019", "MD2S021", "MD2S022"]
+    expected_codes = [f"MD2S{i:03d}" for i in range(1, 18)] + [
+        "MD2S019",
+        "MD2S020",
+        "MD2S021",
+        "MD2S022",
+    ]
     assert list(ALL_CODES) == expected_codes
-    assert len(CATALOG) == 20
+    assert len(CATALOG) == 21
 
     for spec in CATALOG:
         assert spec.title.strip()

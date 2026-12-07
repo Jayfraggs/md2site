@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 SOURCE_LINK_MODES = frozenset({"relative", "editor", "remote", "auto"})
 LINK_STYLES = frozenset({"auto", "strict"})
 NAV_MODES = frozenset({"auto", "full", "windowed"})
+NAV_FROM_MODES = frozenset({"auto", "none", "summary", "mkdocs", "sidebar"})
+NAV_UNLISTED_MODES = frozenset({"append", "hide"})
 THEME_MODES = frozenset({"system", "light", "dark"})
 FRONTMATTER_PARSERS = frozenset({"builtin", "auto"})
 REDIRECT_FORMATS = frozenset({"html", "netlify"})
@@ -183,6 +185,8 @@ class Config:
     exclude: tuple[str, ...] = ()
     link_style: str = "auto"
     nav_mode: str = "auto"
+    nav_from: str = "auto"
+    nav_unlisted: str = "append"
     nav_window_threshold: int = 150
     nav_sibling_limit: int = 50
     source_link_mode: str = "relative"
@@ -257,6 +261,8 @@ def default_config_dict() -> dict[str, Any]:
         },
         "redirects": {"enabled": True, "formats": ["html"]},
         "nav_mode": "auto",
+        "nav_from": "auto",
+        "nav_unlisted": "append",
         "nav_window_threshold": 150,
         "nav_sibling_limit": 50,
         "source_link_mode": "relative",
@@ -573,6 +579,21 @@ def load_config(
             f"Invalid value for 'nav_mode': {nav_mode!r} (expected one of: {allowed})"
         )
 
+    nav_from = _require_str(merged, "nav_from").strip()
+    if not nav_from or "\x00" in nav_from:
+        raise ConfigError(
+            "Invalid value for 'nav_from': expected 'auto', 'none', 'summary', 'mkdocs', "
+            "'sidebar', or a non-empty file path"
+        )
+
+    nav_unlisted = _require_str(merged, "nav_unlisted")
+    if nav_unlisted not in NAV_UNLISTED_MODES:
+        allowed_unlisted = ", ".join(sorted(NAV_UNLISTED_MODES))
+        raise ConfigError(
+            f"Invalid value for 'nav_unlisted': {nav_unlisted!r} "
+            f"(expected one of: {allowed_unlisted})"
+        )
+
     nav_window_threshold = _require_int(merged, "nav_window_threshold")
     if nav_window_threshold < 0:
         raise ConfigError("Invalid value for 'nav_window_threshold': must be >= 0")
@@ -885,6 +906,8 @@ def load_config(
         includes=includes_cfg,
         redirects=redirects_cfg,
         nav_mode=nav_mode,
+        nav_from=nav_from,
+        nav_unlisted=nav_unlisted,
         nav_window_threshold=nav_window_threshold,
         nav_sibling_limit=nav_sibling_limit,
         source_link_mode=source_link_mode,

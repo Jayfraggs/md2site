@@ -12,6 +12,7 @@ from md2site.diagnostics_catalog import MD2S009, MD2S016
 from md2site.frontmatter import split_front_matter
 from md2site.globs import CompiledGlob, compile_glob
 from md2site.model import Diagnostic, Page
+from md2site.navimport import active_nav_page_file
 from md2site.paths import assign_out_rels
 from md2site.titles import page_title
 
@@ -148,6 +149,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
     skipped_doc_exts: Counter[str] = Counter()
 
     allowed_exts = MDX_MARKDOWN_EXTENSIONS if config.mdx else MARKDOWN_EXTENSIONS
+    excluded_nav_file = active_nav_page_file(config)
 
     def _walk(current_dir: Path, rel_dir: PurePosixPath | None) -> None:
         with os.scandir(current_dir) as it:
@@ -174,6 +176,12 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                 is_sym = entry.is_symlink()
                 if entry_path == output_dir or (
                     is_sym and _is_inside_output(entry_path, output_dir)
+                ):
+                    continue
+                if (
+                    excluded_nav_file is not None
+                    and name == excluded_nav_file.name
+                    and entry_path.resolve() == excluded_nav_file
                 ):
                     continue
                 if matcher.matches_file(entry_rel):

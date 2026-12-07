@@ -290,6 +290,30 @@ body.drawer-open {
   font-weight: 600;
 }
 
+.nav-sep {
+  margin: 0.45rem 0;
+}
+
+.nav-divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+}
+
+.nav-header {
+  margin-top: 0.6rem;
+}
+
+.nav-part-title {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
 .nav-more-link {
   display: block;
   padding: 0.25rem 0.5rem;

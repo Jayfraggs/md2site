@@ -38,6 +38,7 @@ MD2S015 = "MD2S015"
 MD2S016 = "MD2S016"
 MD2S017 = "MD2S017"
 MD2S019 = "MD2S019"
+MD2S020 = "MD2S020"
 MD2S021 = "MD2S021"
 MD2S022 = "MD2S022"
 
@@ -309,6 +310,23 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
         ),
         example="permalink: /docs/setup/ declared by two pages",
         fix="Assign unique alias/permalink values or remove colliding `redirect_from` entries.",
+        fixable=False,
+        since="0.4.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S020,
+        title="Navigation-import entry not found",
+        level="warning",
+        summary="imported navigation entry target was not found",
+        cause=(
+            "An imported navigation entry in `SUMMARY.md`, `mkdocs.yml`, or `_sidebar.md` "
+            "pointed to a page that does not exist (or was a draft/duplicate/malformed entry)."
+        ),
+        example="- Ghost: ghost.md",
+        fix=(
+            "Update the target path in your navigation file (check `suggestion`), create the "
+            "missing Markdown page, or remove the stale nav entry."
+        ),
         fixable=False,
         since="0.4.0",
     ),

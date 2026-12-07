@@ -64,6 +64,9 @@ from md2site.diagnostics_catalog import (
     MD2S019 as MD2S019,
 )
 from md2site.diagnostics_catalog import (
+    MD2S020 as MD2S020,
+)
+from md2site.diagnostics_catalog import (
     MD2S021 as MD2S021,
 )
 from md2site.diagnostics_catalog import (

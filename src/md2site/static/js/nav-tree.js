@@ -77,11 +77,28 @@
   function buildItem(node, rootPrefix, currentRelHref) {
     var li = document.createElement("li");
     li.className = "nav-item";
-    var isDir = node.length >= 4;
     var navId = node[0];
     var label = node[1];
     var relUrl = node[2];
+    if (node.length >= 4 && node[3] === "sep") {
+      li.className = "nav-item nav-sep";
+      li.setAttribute("role", "separator");
+      var hr = document.createElement("hr");
+      hr.className = "nav-divider";
+      li.appendChild(hr);
+      return li;
+    }
+    if (node.length >= 4 && node[3] === "hdr") {
+      li.className = "nav-item nav-header";
+      var hdrSpan = document.createElement("span");
+      hdrSpan.className = "nav-part-title";
+      hdrSpan.textContent = label;
+      li.appendChild(hdrSpan);
+      return li;
+    }
+    var isDir = node.length >= 4 && Array.isArray(node[3]);
     var isCurrent = !!(relUrl && currentRelHref && relUrl === currentRelHref);
+    var isUri = !!(relUrl && (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(relUrl) || relUrl.indexOf("//") === 0));
 
     if (isDir) {
       var details = document.createElement("details");
@@ -94,7 +111,7 @@
       if (relUrl) {
         var dirLink = document.createElement("a");
         dirLink.className = "nav-link" + (isCurrent ? " is-current" : "");
-        dirLink.href = rootPrefix + relUrl;
+        dirLink.href = isUri ? relUrl : rootPrefix + relUrl;
         dirLink.textContent = label;
         if (isCurrent) {
           dirLink.setAttribute("aria-current", "page");
@@ -114,8 +131,11 @@
     if (relUrl) {
       var link = document.createElement("a");
       link.className = "nav-link" + (isCurrent ? " is-current" : "");
-      link.href = rootPrefix + relUrl;
+      link.href = isUri ? relUrl : rootPrefix + relUrl;
       link.textContent = label;
+      if (isUri) {
+        link.setAttribute("rel", "noopener");
+      }
       if (isCurrent) {
         link.setAttribute("aria-current", "page");
       }

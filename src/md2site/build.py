@@ -27,8 +27,9 @@ from md2site.includes import IncludeCache, LineOriginMap, expand_includes
 from md2site.links import resolve_site_with_index
 from md2site.llms import build_llms_outputs, is_llms_eligible
 from md2site.markdown import make_engine, parse, render
-from md2site.model import Diagnostic, Site
+from md2site.model import AssetCopy, Diagnostic, Site
 from md2site.nav import resolve_nav
+from md2site.navimport import import_navigation
 from md2site.redirects import render_netlify_redirects, render_redirect_stub
 from md2site.render import (
     RenderSession,
@@ -177,19 +178,50 @@ def run_pipeline(
 
     # Pass 2b: index + resolve
     cfg_label = config.config_path.name if config.config_path is not None else "md2site.config.json"
-    nav, nav_diags = resolve_nav(pages, config.nav, config_file=cfg_label)
+    nav_source: Path | None = None
+    nav_source_kind = "auto"
+    nav_unlisted_count = 0
+    nav_extra_assets: tuple[AssetCopy, ...] = ()
+    if config.nav is not None:
+        nav, nav_diags = resolve_nav(pages, config.nav, config_file=cfg_label)
+        nav_source_kind = "config"
+    else:
+        imp = import_navigation(config, pages)
+        nav_source = imp.nav_source
+        nav_unlisted_count = imp.unlisted_count
+        nav_extra_assets = imp.extra_assets
+        if imp.nav_source_kind in ("summary", "sidebar", "mkdocs"):
+            nav = imp.nav
+            nav_diags = list(imp.diagnostics)
+            nav_source_kind = imp.nav_source_kind
+        else:
+            nav, auto_diags = resolve_nav(pages, None, config_file=cfg_label)
+            nav_diags = [*imp.diagnostics, *auto_diags]
+            nav_source_kind = imp.nav_source_kind
+
     include_dependents = {dep: tuple(sorted(rels)) for dep, rels in sorted(inc_dep_sets.items())}
     site = Site(
         config=config,
         pages=pages,
         nav=nav,
         by_rel={},
-        assets=[],
+        assets=list(nav_extra_assets),
         diagnostics=[*scan_diags, *include_diags, *nav_diags],
         include_dependents=include_dependents,
+        nav_source=nav_source,
+        nav_source_kind=nav_source_kind,
+        nav_unlisted_count=nav_unlisted_count,
     )
     remap_start = len(site.diagnostics)
     site_index = resolve_site_with_index(site)
+    if nav_extra_assets:
+        seen_asset_dests: set[PurePosixPath] = set()
+        deduped_assets: list[AssetCopy] = []
+        for a in site.assets:
+            if a.dest_rel not in seen_asset_dests:
+                seen_asset_dests.add(a.dest_rel)
+                deduped_assets.append(a)
+        site.assets = deduped_assets
     if line_maps:
         for idx in range(remap_start, len(site.diagnostics)):
             d = site.diagnostics[idx]

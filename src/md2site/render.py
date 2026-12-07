@@ -17,9 +17,15 @@ from markupsafe import Markup
 
 from md2site import __version__
 from md2site.config import ThemeConfig
+from md2site.links import scan_uri_scheme
 from md2site.model import NavNode, Page, Site
 from md2site.nav import breadcrumbs as compute_breadcrumbs
-from md2site.nav import build_nav_breadcrumbs_map, flatten
+from md2site.nav import (
+    build_nav_breadcrumbs_map,
+    build_nav_labels_map,
+    build_nav_out_trails_map,
+    flatten,
+)
 from md2site.paths import quote_posix_path, rel_url, root_prefix
 from md2site.site_files import (
     FaviconSpec,
@@ -30,6 +36,7 @@ from md2site.site_files import (
     resolve_page_social_asset,
     resolve_social_image_url,
 )
+from md2site.slug import _base_slug
 from md2site.tags import (
     TagIndex,
     TagInfo,
@@ -55,6 +62,9 @@ class NavViewNode:
     is_current: bool
     is_open: bool
     children: list[NavViewNode]
+    is_separator: bool = False
+    is_header: bool = False
+    is_external: bool = False
 
 
 @dataclass(frozen=True)
@@ -171,6 +181,10 @@ class RenderSession:
     default_dir: str | None = None
     has_edit_config: bool = False
     base_ctx_template: dict[str, Any] = field(default_factory=dict)
+    nav_labels: dict[PurePosixPath, str] = field(default_factory=dict)
+    out_trails_map: dict[PurePosixPath, list[tuple[str, PurePosixPath | None]]] = field(
+        default_factory=dict
+    )
 
     @classmethod
     def create(
@@ -184,6 +198,7 @@ class RenderSession:
         flat_nav = flatten(site.nav)
         flat_index = {p.rel: i for i, p in enumerate(flat_nav)}
         trails_map = build_nav_breadcrumbs_map(site.nav)
+        nav_labels = build_nav_labels_map(site.nav)
         quoted_out_rels = {p.out_rel: quote_posix_path(p.out_rel) for p in site.pages}
         pages_by_rel = {p.rel: p for p in site.pages}
         repo_root_resolved = site.config.repo_root.resolve()
@@ -247,17 +262,44 @@ class RenderSession:
             default_dir=default_dir,
             has_edit_config=has_edit_config,
             base_ctx_template=base_ctx_template,
+            nav_labels=nav_labels,
         )
-        if windowed:
-            session._init_windowed_tables()
+        if windowed or site.nav_source_kind in ("config", "mkdocs", "summary", "sidebar"):
+            session._init_section_and_windowed_tables(windowed=windowed)
+        session.out_trails_map = build_nav_out_trails_map(site.nav)
         return session
 
-    def _init_windowed_tables(self) -> None:
+    def _init_section_and_windowed_tables(self, *, windowed: bool) -> None:
         existing_out = {p.out_rel for p in self.site.pages}
         claimed_syn: set[PurePosixPath] = set()
         counter = 0
         limit = self.site.config.nav_sibling_limit
         has_root_index = PurePosixPath("index.html") in existing_out
+        is_imported_or_explicit = self.site.nav_source_kind in (
+            "config",
+            "mkdocs",
+            "summary",
+            "sidebar",
+        )
+
+        def _alloc_section_out(node: NavNode) -> PurePosixPath | None:
+            inferred_dir = _infer_dir_rel(node)
+            if inferred_dir is not None and inferred_dir != PurePosixPath("."):
+                cand = inferred_dir / "index.html"
+                if cand not in existing_out and cand not in claimed_syn:
+                    claimed_syn.add(cand)
+                    return cand
+            if not is_imported_or_explicit:
+                return None
+            base_slug = _base_slug(node.label) or f"section-{counter}"
+            idx_num = 1
+            while True:
+                name = f"{base_slug}.html" if idx_num == 1 else f"{base_slug}-{idx_num}.html"
+                cand = PurePosixPath("_sections") / name
+                if cand not in existing_out and cand not in claimed_syn:
+                    claimed_syn.add(cand)
+                    return cand
+                idx_num += 1
 
         def _walk(
             nodes: Sequence[NavNode],
@@ -271,6 +313,23 @@ class RenderSession:
                 if node.page is not None:
                     self.ancestor_chains[node.page.rel] = node_chain
 
+                if node.is_separator:
+                    if windowed:
+                        self.closed_li_tpls[nid] = (
+                            '<li class="nav-item nav-sep" role="separator">'
+                            '<hr class="nav-divider"></li>\n'
+                        )
+                    continue
+
+                if node.is_header:
+                    if windowed:
+                        lbl = html.escape(node.label)
+                        self.closed_li_tpls[nid] = (
+                            '<li class="nav-item nav-header">'
+                            f'<span class="nav-part-title">{lbl}</span></li>\n'
+                        )
+                    continue
+
                 if node.is_dir:
                     nav_id = f"n{counter}"
                     counter += 1
@@ -280,41 +339,40 @@ class RenderSession:
                     if node.page is not None:
                         dir_out = node.page.out_rel
                         dir_quoted = self.quoted_out_rels[dir_out]
-                        if len(node.children) > limit:
+                        if windowed and len(node.children) > limit:
                             self.large_index_children[dir_out] = node.children
-                    else:
-                        inferred_dir = _infer_dir_rel(node)
-                        if inferred_dir is not None and inferred_dir != PurePosixPath("."):
-                            syn_out = inferred_dir / "index.html"
-                            if syn_out not in existing_out and syn_out not in claimed_syn:
-                                claimed_syn.add(syn_out)
-                                dir_quoted = quote_posix_path(syn_out)
-                                self.quoted_out_rels[syn_out] = dir_quoted
-                                self.synthetic_dirs.append((syn_out, node))
-                                self.dir_to_chain[syn_out] = node_chain
-                                self.dir_trails[syn_out] = [*trail_so_far, (node.label, dir_quoted)]
+                    elif node.children:
+                        syn_out = _alloc_section_out(node)
+                        if syn_out is not None:
+                            node.section_out_rel = syn_out
+                            dir_quoted = quote_posix_path(syn_out)
+                            self.quoted_out_rels[syn_out] = dir_quoted
+                            self.synthetic_dirs.append((syn_out, node))
+                            self.dir_to_chain[syn_out] = node_chain
+                            self.dir_trails[syn_out] = [*trail_so_far, (node.label, dir_quoted)]
                     if dir_quoted is not None:
                         self.dir_quoted_hrefs[nid] = dir_quoted
 
-                    label_esc = html.escape(node.label)
-                    if dir_quoted is not None:
-                        summary_inner = (
-                            f'<a href="{_ROOT_PLACEHOLDER}{dir_quoted}" '
-                            f'class="nav-link">{label_esc}</a>'
+                    if windowed:
+                        label_esc = html.escape(node.label)
+                        if dir_quoted is not None:
+                            summary_inner = (
+                                f'<a href="{_ROOT_PLACEHOLDER}{dir_quoted}" '
+                                f'class="nav-link">{label_esc}</a>'
+                            )
+                        else:
+                            summary_inner = f'<span class="nav-folder-label">{label_esc}</span>'
+                        self.closed_li_tpls[nid] = (
+                            '<li class="nav-item">\n'
+                            f'  <details class="nav-group" data-nav-id="{nav_id}">\n'
+                            f'    <summary class="nav-summary">{summary_inner}</summary>\n'
+                            "  </details>\n"
+                            "</li>\n"
                         )
-                    else:
-                        summary_inner = f'<span class="nav-folder-label">{label_esc}</span>'
-                    self.closed_li_tpls[nid] = (
-                        '<li class="nav-item">\n'
-                        f'  <details class="nav-group" data-nav-id="{nav_id}">\n'
-                        f'    <summary class="nav-summary">{summary_inner}</summary>\n'
-                        "  </details>\n"
-                        "</li>\n"
-                    )
                     next_trail = [*trail_so_far, (node.label, dir_quoted)]
                     if node.children:
                         _walk(node.children, node_chain, next_trail)
-                else:
+                elif windowed:
                     label_esc = html.escape(node.label)
                     if node.page is not None:
                         p_quoted = self.quoted_out_rels[node.page.out_rel]
@@ -322,6 +380,16 @@ class RenderSession:
                             f'<a href="{_ROOT_PLACEHOLDER}{p_quoted}" '
                             f'class="nav-link">{label_esc}</a>'
                         )
+                    elif node.external_href is not None:
+                        ext = node.external_href
+                        is_uri = scan_uri_scheme(ext) is not None or ext.startswith("//")
+                        href_val = (
+                            html.escape(ext, quote=True)
+                            if is_uri
+                            else f"{_ROOT_PLACEHOLDER}{quote_posix_path(PurePosixPath(ext))}"
+                        )
+                        rel_attr = ' rel="noopener"' if is_uri else ""
+                        inner = f'<a href="{href_val}" class="nav-link"{rel_attr}>{label_esc}</a>'
                     else:
                         inner = f'<span class="nav-label">{label_esc}</span>'
                     self.closed_li_tpls[nid] = f'<li class="nav-item">\n  {inner}\n</li>\n'
@@ -330,7 +398,7 @@ class RenderSession:
         self.site.synthetic_out_rels = set(claimed_syn)
 
         # If root index.md exists and top-level nav exceeds sibling limit, expose fallback list.
-        if has_root_index and len(self.site.nav) > limit:
+        if windowed and has_root_index and len(self.site.nav) > limit:
             self.large_index_children[PurePosixPath("index.html")] = list(self.site.nav)
 
     def render_windowed_nav(
@@ -382,7 +450,7 @@ class RenderSession:
             for i in range(start, end):
                 node = nodes[i]
                 nid = id(node)
-                if i != target_idx:
+                if node.is_separator or node.is_header or i != target_idx:
                     parts.append(self.closed_li_tpls[nid])
                     continue
 
@@ -432,11 +500,7 @@ class RenderSession:
                             "</li>\n"
                         )
                     else:
-                        parts.append(
-                            '<li class="nav-item">\n'
-                            f'  <span class="nav-label">{label_esc}</span>\n'
-                            "</li>\n"
-                        )
+                        parts.append(self.closed_li_tpls[nid])
 
             if end < n:
                 more_count = n - end
@@ -462,6 +526,9 @@ class RenderSession:
             "<ul>\n",
         ]
         for child in children:
+            if child.is_separator:
+                items.append('<li class="nav-sep" role="separator"><hr></li>\n')
+                continue
             label_esc = html.escape(child.label)
             href: str | None = None
             if child.page is not None:
@@ -469,12 +536,21 @@ class RenderSession:
                     child.page.out_rel
                 )
                 href = f"{root_str}{q}"
+            elif child.external_href is not None:
+                ext = child.external_href
+                is_uri = scan_uri_scheme(ext) is not None or ext.startswith("//")
+                href = ext if is_uri else f"{root_str}{quote_posix_path(PurePosixPath(ext))}"
             elif child.is_dir:
-                q = self.dir_quoted_hrefs.get(id(child))
-                if q is not None:
-                    href = f"{root_str}{q}"
+                if child.section_out_rel is not None:
+                    href = f"{root_str}{quote_posix_path(child.section_out_rel)}"
+                else:
+                    q = self.dir_quoted_hrefs.get(id(child))
+                    if q is not None:
+                        href = f"{root_str}{q}"
             if href is not None:
-                items.append(f'<li><a href="{href}">{label_esc}</a></li>\n')
+                items.append(
+                    f'<li><a href="{html.escape(href, quote=True)}">{label_esc}</a></li>\n'
+                )
             else:
                 items.append(f"<li><span>{label_esc}</span></li>\n")
         items.append("</ul>\n</nav>\n")
@@ -509,16 +585,21 @@ def build_nav_data_js(session: RenderSession) -> str:
     def _encode(nodes: Sequence[NavNode]) -> list[Any]:
         encoded: list[Any] = []
         for node in nodes:
-            if node.is_dir:
+            if node.is_separator:
+                encoded.append([None, "", None, "sep"])
+            elif node.is_header:
+                encoded.append([None, node.label, None, "hdr"])
+            elif node.is_dir:
                 nav_id = session.nav_ids.get(id(node), "")
                 dir_href = session.dir_quoted_hrefs.get(id(node))
                 encoded.append([nav_id, node.label, dir_href, _encode(node.children)])
             else:
-                leaf_href = (
-                    session.quoted_out_rels.get(node.page.out_rel)
-                    if node.page is not None
-                    else None
-                )
+                if node.page is not None:
+                    leaf_href: str | None = session.quoted_out_rels.get(node.page.out_rel)
+                elif node.external_href is not None:
+                    leaf_href = node.external_href
+                else:
+                    leaf_href = None
                 encoded.append([None, node.label, leaf_href])
         return encoded
 
@@ -539,13 +620,45 @@ def _build_nav_view(
 ) -> list[NavViewNode]:
     view_nodes: list[NavViewNode] = []
     for node in nodes:
+        if node.is_separator:
+            view_nodes.append(
+                NavViewNode(
+                    label="",
+                    href=None,
+                    is_dir=False,
+                    is_current=False,
+                    is_open=False,
+                    children=[],
+                    is_separator=True,
+                )
+            )
+            continue
+        if node.is_header:
+            view_nodes.append(
+                NavViewNode(
+                    label=node.label,
+                    href=None,
+                    is_dir=False,
+                    is_current=False,
+                    is_open=False,
+                    children=[],
+                    is_header=True,
+                )
+            )
+            continue
+
         children = _build_nav_view(
             node.children, from_out, current_rel, href_map, root_override=root_override
         )
         is_current = (
             current_rel is not None and node.page is not None and node.page.rel == current_rel
+        ) or (
+            current_rel is None
+            and node.section_out_rel is not None
+            and node.section_out_rel == from_out
         )
         is_open = is_current or any(child.is_open for child in children)
+        is_external = False
         if node.page is not None:
             if root_override is not None:
                 href: str | None = f"{root_override}{quote_posix_path(node.page.out_rel)}"
@@ -553,6 +666,21 @@ def _build_nav_view(
                 href = href_map[node.page.out_rel]
             else:
                 href = rel_url(from_out, node.page.out_rel)
+        elif node.external_href is not None:
+            ext = node.external_href
+            is_uri = scan_uri_scheme(ext) is not None or ext.startswith("//")
+            if is_uri:
+                href = ext
+                is_external = True
+            elif root_override is not None:
+                href = f"{root_override}{quote_posix_path(PurePosixPath(ext))}"
+            else:
+                href = rel_url(from_out, PurePosixPath(ext))
+        elif node.section_out_rel is not None:
+            if root_override is not None:
+                href = f"{root_override}{quote_posix_path(node.section_out_rel)}"
+            else:
+                href = rel_url(from_out, node.section_out_rel)
         else:
             href = None
         view_nodes.append(
@@ -563,6 +691,7 @@ def _build_nav_view(
                 is_current=is_current,
                 is_open=is_open,
                 children=children,
+                is_external=is_external,
             )
         )
     return view_nodes
@@ -827,25 +956,32 @@ def render_page(
         else next((i for i, item in enumerate(flat) if item.rel == page.rel), None)
     )
     if idx is not None:
+        nav_labels = session.nav_labels if session is not None else build_nav_labels_map(site.nav)
         if idx > 0:
             prev_page = flat[idx - 1]
             prev_ctx = {
-                "title": prev_page.title,
+                "title": nav_labels.get(prev_page.rel, prev_page.title),
                 "href": rel_url(page.out_rel, prev_page.out_rel),
             }
         if idx + 1 < len(flat):
             next_page = flat[idx + 1]
             next_ctx = {
-                "title": next_page.title,
+                "title": nav_labels.get(next_page.rel, next_page.title),
                 "href": rel_url(page.out_rel, next_page.out_rel),
             }
 
-    trails_map = session.trails_map if session is not None else None
-    raw_crumbs = compute_breadcrumbs(site.nav, page, trails_map=trails_map)
-    crumb_items = [
-        (label, rel_url(page.out_rel, crumb_page.out_rel) if crumb_page is not None else None)
-        for label, crumb_page in raw_crumbs
-    ]
+    if session is not None and page.rel in session.out_trails_map:
+        crumb_items = [
+            (label, rel_url(page.out_rel, c_out) if c_out is not None else None)
+            for label, c_out in session.out_trails_map[page.rel]
+        ]
+    else:
+        trails_map = session.trails_map if session is not None else None
+        raw_crumbs = compute_breadcrumbs(site.nav, page, trails_map=trails_map)
+        crumb_items = [
+            (label, rel_url(page.out_rel, crumb_page.out_rel) if crumb_page is not None else None)
+            for label, crumb_page in raw_crumbs
+        ]
     toc = [h for h in page.headings if h.level in (2, 3)]
     has_mermaid = bool(site.config.mermaid and page.meta.get("_has_mermaid", False))
     has_math = bool(site.config.math.enabled and page.meta.get("_has_math", False))

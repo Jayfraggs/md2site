@@ -280,6 +280,41 @@ def build_nav_breadcrumbs_map(
     return result
 
 
+def build_nav_labels_map(nav: Sequence[NavNode]) -> dict[PurePosixPath, str]:
+    """Map each navigable page path to its primary navigation label."""
+    labels: dict[PurePosixPath, str] = {}
+
+    def _walk(nodes: Sequence[NavNode]) -> None:
+        for node in nodes:
+            if node.page is not None and node.page.rel not in labels and node.label:
+                labels[node.page.rel] = node.label
+            if node.children:
+                _walk(node.children)
+
+    _walk(nav)
+    return labels
+
+
+def build_nav_out_trails_map(
+    nav: Sequence[NavNode],
+) -> dict[PurePosixPath, list[tuple[str, PurePosixPath | None]]]:
+    """Precompute ``page.rel -> [(label, out_rel_or_none), ...]`` including synthetic sections."""
+    result: dict[PurePosixPath, list[tuple[str, PurePosixPath | None]]] = {}
+
+    def _walk(nodes: Sequence[NavNode], prefix: list[tuple[str, PurePosixPath | None]]) -> None:
+        for node in nodes:
+            target_out = node.page.out_rel if node.page is not None else node.section_out_rel
+            step = (node.label, target_out)
+            trail = [*prefix, step]
+            if node.page is not None and node.page.rel not in result:
+                result[node.page.rel] = trail
+            if node.children:
+                _walk(node.children, trail)
+
+    _walk(nav, [])
+    return result
+
+
 def _find_nav_trail(
     nav: Sequence[NavNode], target_rel: PurePosixPath
 ) -> list[tuple[str, Page | None]]:

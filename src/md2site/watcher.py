@@ -173,6 +173,7 @@ class WatchSession:
         self._outgoing_by_rel: dict[PurePosixPath, tuple[str, ...]] = {}
         self._page_by_src: dict[Path, Page] = {}
         self._include_dependents: dict[Path, tuple[PurePosixPath, ...]] = {}
+        self._nav_source: Path | None = None
         self._site_index: SiteIndex | None = None
         self._render_session: RenderSession | None = None
         self._lock = threading.Lock()
@@ -188,6 +189,7 @@ class WatchSession:
         self._outgoing_by_rel = {p.rel: _extract_outgoing_targets(p.tokens) for p in site.pages}
         self._page_by_src = {p.src: p for p in site.pages}
         self._include_dependents = dict(site.include_dependents)
+        self._nav_source = site.nav_source.resolve() if site.nav_source is not None else None
         self._site_index = build_index(site)
         sharded = (
             self.config.search.enabled
@@ -229,11 +231,12 @@ class WatchSession:
             result = self.initial_build()
             return result, False, None
 
-        # Changed file is an included dependency -> full rebuild of dependent site
+        # Changed file is an included dependency or active nav file -> full rebuild
         include_dep_hit = any(p in self._include_dependents for p in resolved_changes)
+        nav_file_hit = self._nav_source is not None and self._nav_source in resolved_changes
 
         # Attempt incremental fast path when exactly 1 existing Markdown page changed
-        if not include_dep_hit and len(resolved_changes) == 1:
+        if not include_dep_hit and not nav_file_hit and len(resolved_changes) == 1:
             changed_file = next(iter(resolved_changes))
             if changed_file.suffix.lower() in _MD_EXTENSIONS and changed_file.is_file():
                 target_page = self._page_by_src.get(changed_file)
@@ -466,6 +469,11 @@ def watch_and_serve(
         if dep_dir not in watched_dirs and docs_res not in dep_dir.parents:
             observer.schedule(handler, str(dep_dir), recursive=False)
             watched_dirs.add(dep_dir)
+    if initial.site.nav_source is not None:
+        nav_dir = initial.site.nav_source.resolve().parent
+        if nav_dir not in watched_dirs and docs_res not in nav_dir.parents:
+            observer.schedule(handler, str(nav_dir), recursive=False)
+            watched_dirs.add(nav_dir)
     observer.start()
 
     try:

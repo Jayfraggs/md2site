@@ -59,6 +59,10 @@ class NavNode:
     children: list[NavNode]
     is_dir: bool
     dir_rel: PurePosixPath | None = None
+    external_href: str | None = None
+    is_separator: bool = False
+    is_header: bool = False
+    section_out_rel: PurePosixPath | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,3 +93,6 @@ class Site:
     synthetic_out_rels: set[PurePosixPath] = field(default_factory=set)
     graph: LinkGraph | None = None
     include_dependents: dict[Path, tuple[PurePosixPath, ...]] = field(default_factory=dict)
+    nav_source: Path | None = None
+    nav_source_kind: str = "auto"
+    nav_unlisted_count: int = 0

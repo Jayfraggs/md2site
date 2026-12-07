@@ -34,3 +34,4 @@ link_ignore
 mdx
 mdx_tabs
 includes
+nav_summary

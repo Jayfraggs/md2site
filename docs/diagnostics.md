@@ -31,6 +31,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S016`](#md2s016) | Skipped non-Markdown files | `info` | no | 0.4.0 |
 | [`MD2S017`](#md2s017) | Include error | `warning` | no | 0.4.0 |
 | [`MD2S019`](#md2s019) | Alias or redirect collision | `warning` | no | 0.4.0 |
+| [`MD2S020`](#md2s020) | Navigation-import entry not found | `warning` | no | 0.4.0 |
 | [`MD2S021`](#md2s021) | Dropped disallowed attribute | `info` | no | 0.4.0 |
 | [`MD2S022`](#md2s022) | Stale or invalid suppression / baseline | `info` | no | 0.4.0 |
 
@@ -179,6 +180,14 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** Multiple pages declare the same `permalink`, `slug`, `url`, `aliases`, or `redirect_from` path, or a declared alias collides with an existing page's output URL.
 - **Example:** `permalink: /docs/setup/ declared by two pages`
 - **Fix:** Assign unique alias/permalink values or remove colliding `redirect_from` entries.
+
+### MD2S020 {#md2s020}
+
+**Navigation-import entry not found** (`warning`, since `0.4.0`, auto-fixable: `false`)
+
+- **Cause:** An imported navigation entry in `SUMMARY.md`, `mkdocs.yml`, or `_sidebar.md` pointed to a page that does not exist (or was a draft/duplicate/malformed entry).
+- **Example:** `- Ghost: ghost.md`
+- **Fix:** Update the target path in your navigation file (check `suggestion`), create the missing Markdown page, or remove the stale nav entry.
 
 ### MD2S021 {#md2s021}
 

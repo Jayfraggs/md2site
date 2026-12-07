@@ -4,6 +4,11 @@
 {% macro render_nav(nodes) %}
 <ul class="nav-list">
   {% for node in nodes %}
+  {% if node.is_separator %}
+  <li class="nav-item nav-sep" role="separator"><hr class="nav-divider"></li>
+  {% elif node.is_header %}
+  <li class="nav-item nav-header"><span class="nav-part-title">{{ node.label }}</span></li>
+  {% else %}
   <li class="nav-item">
     {% if node.is_dir %}
     <details class="nav-group"{% if node.is_open %} open{% endif %}>
@@ -13,6 +18,7 @@
           href="{{ node.href }}"
           class="nav-link{% if node.is_current %} is-current{% endif %}"
           {% if node.is_current %}aria-current="page"{% endif %}
+          {% if node.is_external %}rel="noopener"{% endif %}
         >{{ node.label }}</a>
         {% else %}
         <span class="nav-folder-label">{{ node.label }}</span>
@@ -28,12 +34,14 @@
         href="{{ node.href }}"
         class="nav-link{% if node.is_current %} is-current{% endif %}"
         {% if node.is_current %}aria-current="page"{% endif %}
+        {% if node.is_external %}rel="noopener"{% endif %}
       >{{ node.label }}</a>
       {% else %}
       <span class="nav-label">{{ node.label }}</span>
       {% endif %}
     {% endif %}
   </li>
+  {% endif %}
   {% endfor %}
 </ul>
 {% endmacro %}
