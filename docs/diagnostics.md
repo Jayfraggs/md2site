@@ -30,6 +30,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S015`](#md2s015) | Unterminated container or nesting limit | `warning` | no | 0.3.0 |
 | [`MD2S016`](#md2s016) | Skipped non-Markdown files | `info` | no | 0.4.0 |
 | [`MD2S017`](#md2s017) | Include error | `warning` | no | 0.4.0 |
+| [`MD2S018`](#md2s018) | External link problem | `warning` | yes | 0.4.0 |
 | [`MD2S019`](#md2s019) | Alias or redirect collision | `warning` | no | 0.4.0 |
 | [`MD2S020`](#md2s020) | Navigation-import entry not found | `warning` | no | 0.4.0 |
 | [`MD2S021`](#md2s021) | Dropped disallowed attribute | `info` | no | 0.4.0 |
@@ -172,6 +173,14 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** An `{{#include}}`, `{{#rustdoc_include}}`, `{{#playground}}`, or `--8<--` directive targeted a missing file, invalid range or anchor, path escaping `repo_root`, exceeded depth or byte limits, or formed an include cycle.
 - **Example:** `{{#include snippets/missing.rs}}`
 - **Fix:** Fix the include path, line range, or `ANCHOR:` name, keep includes inside allowed roots, and break cycles or raise `includes.max_depth` / `includes.max_bytes`.
+
+### MD2S018 {#md2s018}
+
+**External link problem** (`warning`, since `0.4.0`, auto-fixable: `true`)
+
+- **Cause:** `md2site check --external` found an `http(s)` link that returned 404/410 or another error status, timed out, failed DNS or TLS, looped, or redirected permanently (`info`), or could not be verified (401/403/429, private address; `info`).
+- **Example:** `[Docs](https://example.com/gone)`
+- **Fix:** Update the URL (check `suggestion` for permanent redirects; safe ones are applied by `md2site fix --external --write`), remove the link, or add it to `external_check.ignore`.
 
 ### MD2S019 {#md2s019}
 

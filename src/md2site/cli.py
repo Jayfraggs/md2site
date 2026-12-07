@@ -7,14 +7,19 @@ import sys
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from md2site import __version__
 from md2site.assets import clean_output_dir
 from md2site.baseline import BaselineError, write_baseline_file
-from md2site.build import run_pipeline
+from md2site.build import BuildResult, run_pipeline
 from md2site.config import Config, ConfigError, load_config, parse_jobs_value
 from md2site.diagnostics import format_diagnostic, to_json
+from md2site.diagnostics_catalog import MD2S018
 from md2site.model import Diagnostic
+
+if TYPE_CHECKING:
+    from md2site.extcheck import ExternalOptions
 
 _HELP_EPILOG = """\
 examples:
@@ -189,6 +194,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Demote baselined diagnostics to info (default: md2site-baseline.json).",
     )
     check_parser.add_argument(
+        "--external",
+        action="store_true",
+        help="Also check external http(s) links over the network (opt-in; cached; polite).",
+    )
+    check_parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="With --external: ignore cached results and re-check every URL.",
+    )
+    check_parser.add_argument(
+        "--allow-private",
+        action="store_true",
+        help="With --external: also check localhost/private-network URLs (off by default).",
+    )
+    check_parser.add_argument(
         "--update-baseline",
         nargs="?",
         const="",
@@ -229,6 +249,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="json_output",
         help="Emit machine-readable JSON summary, diagnostics, and patches to stdout.",
+    )
+
+    fix_parser.add_argument(
+        "--external",
+        action="store_true",
+        help="Also check external http(s) links over the network (opt-in; cached; polite).",
+    )
+    fix_parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="With --external: ignore cached results and re-check every URL.",
+    )
+    fix_parser.add_argument(
+        "--allow-private",
+        action="store_true",
+        help="With --external: also check localhost/private-network URLs (off by default).",
     )
 
     # md2site watch [PATH] [--config FILE] [--host 127.0.0.1] [--port 8000] [--open]
@@ -571,6 +607,65 @@ def _handle_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _external_options(args: argparse.Namespace) -> ExternalOptions | None:
+    """Build ``ExternalOptions`` from CLI flags (``None`` when ``--external`` is absent)."""
+    from md2site.extcheck import ExternalOptions
+
+    if not getattr(args, "external", False):
+        return None
+
+    def _progress(done: int, total: int) -> None:
+        sys.stderr.write(f"\rChecking external links: {done}/{total}")
+        if done == total:
+            sys.stderr.write("\r" + " " * 40 + "\r")
+        sys.stderr.flush()
+
+    use_progress = sys.stderr.isatty() and not getattr(args, "json_output", False)
+    return ExternalOptions(
+        refresh=bool(args.refresh),
+        allow_private=bool(args.allow_private),
+        progress=_progress if use_progress else None,
+    )
+
+
+def _external_flags_error(args: argparse.Namespace, prog: str) -> bool:
+    if not getattr(args, "external", False) and (
+        getattr(args, "refresh", False) or getattr(args, "allow_private", False)
+    ):
+        print(f"{prog}: --refresh and --allow-private require --external", file=sys.stderr)
+        return True
+    return False
+
+
+def _print_external_report(result: BuildResult, *, verbose: bool) -> None:
+    """Print the host-grouped external-link report and summary to stderr."""
+    from urllib.parse import urlsplit
+
+    ext = result.external
+    if ext is None:
+        return
+    by_host: dict[str, list[str]] = {}
+    for diag in result.diagnostics:
+        if diag.code != MD2S018 or diag.suppressed or diag.baselined:
+            continue
+        if diag.level == "info" and not verbose:
+            continue
+        url = diag.target or ""
+        host = urlsplit(url).netloc.rsplit("@", 1)[-1] or "(invalid)"
+        by_host.setdefault(host, []).append(format_diagnostic(diag))
+    lines: list[str] = []
+    for host in sorted(by_host):
+        lines.append(f"{host}:")
+        lines.extend(f"  {text}" for text in sorted(by_host[host]))
+    st = ext.stats
+    lines.append(
+        f"External links: {st.ok} ok, "
+        f"{st.redirected} redirected, {st.broken} broken, {st.unverifiable} unverifiable "
+        f"(cached {st.cached})"
+    )
+    sys.stderr.write("\n".join(lines) + "\n")
+
+
 def _handle_check(args: argparse.Namespace) -> int:
     bl_arg = getattr(args, "baseline", None)
     upd_arg = getattr(args, "update_baseline", None)
@@ -612,10 +707,21 @@ def _handle_check(args: argparse.Namespace) -> int:
                 )
             return 0
 
-        result = run_pipeline(cfg, drafts=False, write=False, baseline_path=bl_arg)
+        if _external_flags_error(args, "md2site check"):
+            return 2
+        result = run_pipeline(
+            cfg,
+            drafts=False,
+            write=False,
+            baseline_path=bl_arg,
+            external=_external_options(args),
+        )
     except (ConfigError, BaselineError, OSError) as exc:
         print(f"md2site check: {exc}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("md2site check: interrupted (partial external cache saved)", file=sys.stderr)
+        return 130
 
     diags = result.diagnostics
     has_actionable = any(d.level in ("error", "warning") for d in diags)
@@ -632,6 +738,7 @@ def _handle_check(args: argparse.Namespace) -> int:
         if not args.json_output and proposals:
             unified_diff = format_unified_diffs(cfg, proposals)
 
+    ext_json = result.external.stats.as_json() if result.external else None
     if args.json_output:
         del result
         print(
@@ -641,15 +748,17 @@ def _handle_check(args: argparse.Namespace) -> int:
                 duration_ms=duration_ms,
                 patches=proposals,
                 include_fixable=suggest_patch,
+                external=ext_json,
             ),
             file=sys.stdout,
         )
     else:
         _print_grouped_diagnostics(
-            diags,
+            [d for d in diags if d.code != MD2S018] if result.external else diags,
             max_per_code=cfg.max_diagnostics_shown,
             verbose=verbose,
         )
+        _print_external_report(result, verbose=verbose)
         err_cnt = sum(1 for d in diags if d.level == "error")
         warn_cnt = sum(1 for d in diags if d.level == "warning")
         info_cnt = sum(1 for d in diags if d.level == "info")
@@ -726,10 +835,16 @@ def _handle_fix(args: argparse.Namespace) -> int:
         if not args.json_output:
             for warn in cfg.warnings:
                 print(f"warning: {warn}", file=sys.stderr)
-        initial = run_pipeline(cfg, drafts=False, write=False)
+        if _external_flags_error(args, "md2site fix"):
+            return 2
+        ext_opts = _external_options(args)
+        initial = run_pipeline(cfg, drafts=False, write=False, external=ext_opts)
     except (ConfigError, OSError) as exc:
         print(f"md2site fix: {exc}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("md2site fix: interrupted (partial external cache saved)", file=sys.stderr)
+        return 130
 
     proposals = generate_patches(initial.site, initial.diagnostics)
     if not args.write:
@@ -785,7 +900,7 @@ def _handle_fix(args: argparse.Namespace) -> int:
         else:
             print("No changes applied.", file=sys.stderr)
 
-    recheck = run_pipeline(cfg, drafts=False, write=False)
+    recheck = run_pipeline(cfg, drafts=False, write=False, external=ext_opts)
     rem_diags = recheck.diagnostics
     if args.json_output:
         rem_patches = generate_patches(recheck.site, rem_diags)

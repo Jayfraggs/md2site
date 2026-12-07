@@ -113,6 +113,18 @@ class IncludesConfig:
 
 
 @dataclass(frozen=True)
+class ExternalCheckConfig:
+    """Settings for ``md2site check --external`` (opt-in external link checker)."""
+
+    timeout: int = 10
+    concurrency: int = 8
+    retries: int = 1
+    ttl_hours: int = 168
+    ignore: tuple[str, ...] = ()
+    per_host: int = 2
+
+
+@dataclass(frozen=True)
 class CacheConfig:
     """Warm incremental build cache settings."""
 
@@ -256,6 +268,7 @@ class Config:
     includes: IncludesConfig = field(default_factory=IncludesConfig)
     redirects: RedirectsConfig = field(default_factory=RedirectsConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
+    external_check: ExternalCheckConfig = field(default_factory=ExternalCheckConfig)
     jobs: int = 1
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
@@ -294,6 +307,14 @@ def default_config_dict() -> dict[str, Any]:
         },
         "redirects": {"enabled": True, "formats": ["html"]},
         "cache": {"enabled": True, "dir": ".md2site-cache"},
+        "external_check": {
+            "timeout": 10,
+            "concurrency": 8,
+            "retries": 1,
+            "ttl_hours": 168,
+            "ignore": [],
+            "per_host": 2,
+        },
         "jobs": 1,
         "nav_mode": "auto",
         "nav_from": "auto",
@@ -895,6 +916,31 @@ def load_config(
         roots=tuple(seen_roots),
     )
 
+    ext_dict = merged["external_check"]
+
+    def _ext_int(key: str, lo: int, hi: int | None) -> int:
+        val = _require_int(ext_dict, key, "external_check")
+        if val < lo or (hi is not None and val > hi):
+            bound = f"between {lo} and {hi}" if hi is not None else f">= {lo}"
+            raise ConfigError(f"Invalid value for 'external_check.{key}': must be {bound}")
+        return val
+
+    raw_ext_ignore = ext_dict["ignore"]
+    if not isinstance(raw_ext_ignore, list) or not all(
+        isinstance(r, str) and r.strip() for r in raw_ext_ignore
+    ):
+        raise ConfigError(
+            "Invalid value for 'external_check.ignore': expected list of non-empty strings"
+        )
+    external_check_cfg = ExternalCheckConfig(
+        timeout=_ext_int("timeout", 1, 120),
+        concurrency=_ext_int("concurrency", 1, 32),
+        retries=_ext_int("retries", 0, 5),
+        ttl_hours=_ext_int("ttl_hours", 0, None),
+        ignore=tuple(raw_ext_ignore),
+        per_host=_ext_int("per_host", 1, 8),
+    )
+
     redirects_dict = merged["redirects"]
     redirects_enabled = _require_bool(redirects_dict, "enabled", "redirects")
     raw_formats = redirects_dict["formats"]
@@ -958,6 +1004,7 @@ def load_config(
         includes=includes_cfg,
         redirects=redirects_cfg,
         cache=cache_cfg,
+        external_check=external_check_cfg,
         jobs=jobs_val,
         nav_mode=nav_mode,
         nav_from=nav_from,

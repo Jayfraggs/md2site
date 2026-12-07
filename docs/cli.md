@@ -14,8 +14,8 @@ Implemented in [`cli.py`](../src/md2site/cli.py).
 | `init` | `md2site init [PATH] [--force] [--with-skill]` | Create config, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` |
 | `build` | `md2site build [PATH] [--config FILE] [--mode ...] [--out DIR] [--strict] [--json] [--quiet] [--drafts] [-v] [--baseline [FILE]] [--no-cache] [--jobs N\|auto]` | Build the static HTML site into `_site/` |
 | `clean` | `md2site clean [PATH] [--config FILE] [--out DIR] [--quiet]` | Remove built files, `.md2site-manifest.json`, and `.md2site-cache/` |
-| `check` | `md2site check [PATH] [--config FILE] [--strict] [--json] [--suggest-patch] [-v] [--baseline [FILE]] [--update-baseline [FILE]]` | Validate links/references, propose diffs, or check/update a baseline |
-| `fix` | `md2site fix [PATH] [--config FILE] [--write] [--force] [--json]` | Dry-run or apply high-confidence link fixes inside `docs_dir` cleanly |
+| `check` | `md2site check [PATH] [--config FILE] [--strict] [--json] [--suggest-patch] [-v] [--baseline [FILE]] [--update-baseline [FILE]] [--external [--refresh] [--allow-private]]` | Validate links/references, propose diffs, check/update a baseline, or opt in to [external link checking](./checking-links.md) |
+| `fix` | `md2site fix [PATH] [--config FILE] [--write] [--force] [--json] [--external [--refresh] [--allow-private]]` | Dry-run or apply high-confidence link fixes inside `docs_dir` cleanly (with `--external`, also safe permanent-redirect fixes) |
 | `explain` | `md2site explain [CODE] [--list] [--json]` | Print cause, example, and fix for any code ([Diagnostics Reference](./diagnostics.md)) |
 | `doctor` | `md2site doctor [PATH] [--config FILE] [--json]` | Read-only repo inventory, foreign-syntax tally, and evidence-based config recommendations |
 | `graph` | `md2site graph [PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]` | Inspect page link graph counts, orphans, dead ends, JSON, and Graphviz DOT |
@@ -33,4 +33,4 @@ Pass `md2site --version` (or `python -m md2site --version`) to print the install
 ## Streams
 
 - Human-readable progress and actionable diagnostics go to **stderr** (`info` diagnostics shown only with `-v`/`--verbose`). Diffs (`--suggest-patch`, `fix`), `explain`, and `doctor` output go to **stdout**.
-- With `--json`, **stdout** contains exactly one JSON document conforming to [`check-output.schema.json`](./schema/check-output.schema.json) (`version: 1`, `summary` including `infos`, `diagnostics`, optional `patches`) or [`doctor-output.schema.json`](./schema/doctor-output.schema.json) for `doctor`.
+- With `--json`, **stdout** contains exactly one JSON document conforming to [`check-output.schema.json`](./schema/check-output.schema.json) (`version: 1`, `summary` including `infos`, `diagnostics`, optional `patches`, optional `external: {checked, cached, duration_ms}` with `--external`) or [`doctor-output.schema.json`](./schema/doctor-output.schema.json) for `doctor`.

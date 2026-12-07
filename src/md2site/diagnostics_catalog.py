@@ -37,6 +37,7 @@ MD2S014 = "MD2S014"
 MD2S015 = "MD2S015"
 MD2S016 = "MD2S016"
 MD2S017 = "MD2S017"
+MD2S018 = "MD2S018"
 MD2S019 = "MD2S019"
 MD2S020 = "MD2S020"
 MD2S021 = "MD2S021"
@@ -297,6 +298,25 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
             "roots, and break cycles or raise `includes.max_depth` / `includes.max_bytes`."
         ),
         fixable=False,
+        since="0.4.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S018,
+        title="External link problem",
+        level="warning",
+        summary="external http(s) link is broken, redirected, or could not be verified",
+        cause=(
+            "`md2site check --external` found an `http(s)` link that returned 404/410 or another "
+            "error status, timed out, failed DNS or TLS, looped, or redirected permanently "
+            "(`info`), or could not be verified (401/403/429, private address; `info`)."
+        ),
+        example="[Docs](https://example.com/gone)",
+        fix=(
+            "Update the URL (check `suggestion` for permanent redirects; safe ones are applied by "
+            "`md2site fix --external --write`), remove the link, or add it to "
+            "`external_check.ignore`."
+        ),
+        fixable=True,
         since="0.4.0",
     ),
     DiagnosticSpec(

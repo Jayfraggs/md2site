@@ -42,6 +42,16 @@
         }
       }
     },
+    "external": {
+      "type": "object",
+      "required": ["checked", "cached", "duration_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "checked": { "type": "integer", "minimum": 0 },
+        "cached": { "type": "integer", "minimum": 0 },
+        "duration_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
     "patches": {
       "type": "array",
       "items": {

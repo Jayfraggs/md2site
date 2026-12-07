@@ -61,6 +61,9 @@ from md2site.diagnostics_catalog import (
     MD2S017 as MD2S017,
 )
 from md2site.diagnostics_catalog import (
+    MD2S018 as MD2S018,
+)
+from md2site.diagnostics_catalog import (
     MD2S019 as MD2S019,
 )
 from md2site.diagnostics_catalog import (
@@ -209,6 +212,7 @@ def to_json(
     duration_ms: int,
     patches: Sequence[object] | None = None,
     include_fixable: bool = False,
+    external: dict[str, int] | None = None,
 ) -> str:
     """Serialize summary and diagnostics to the PRD §6.4 JSON document."""
     from md2site.diagnostics_catalog import CATALOG_BY_CODE
@@ -241,6 +245,16 @@ def to_json(
             patch_block = f',\n  "patches": [\n    {patches_json}\n  ]'
         else:
             patch_block = ',\n  "patches": []'
+
+    if external is not None:
+        ext_json = dumps(
+            {
+                "checked": external["checked"],
+                "cached": external["cached"],
+                "duration_ms": external["duration_ms"],
+            }
+        )
+        patch_block += f',\n  "external": {ext_json}'
 
     if not ordered:
         head = dumps({"version": 1, "summary": summary}, indent=2)[:-2]

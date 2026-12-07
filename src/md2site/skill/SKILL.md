@@ -42,6 +42,7 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 | `MD2S015` | Unterminated container or nesting limit | Add a closing `:::` line for every opened container and keep nesting bounded. |
 | `MD2S016` | Skipped non-Markdown files | Convert files to `.md` or add them to `exclude` if intentionally omitted. |
 | `MD2S017` | Include error | Fix the include path, line range, or `ANCHOR:` name, keep includes inside allowed roots, and break cycles or raise `includes.max_depth` / `includes.max_bytes`. |
+| `MD2S018` | External link problem | Update the URL (check `suggestion` for permanent redirects; safe ones are applied by `md2site fix --external --write`), remove the link, or add it to `external_check.ignore`. |
 | `MD2S019` | Alias or redirect collision | Assign unique alias/permalink values or remove colliding `redirect_from` entries. |
 | `MD2S020` | Navigation-import entry not found | Update the target path in your navigation file (check `suggestion`), create the missing Markdown page, or remove the stale nav entry. |
 | `MD2S021` | Dropped disallowed attribute | Remove unsafe attributes or add safe attribute names to `attr_allowlist` in `md2site.config.json`. |

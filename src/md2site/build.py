@@ -10,7 +10,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from md2site.assets import (
     clean_stale_files,
@@ -93,6 +93,9 @@ from md2site.site_files import (
 from md2site.suppress import apply_suppressions
 from md2site.tags import build_tag_index, page_tag_links
 
+if TYPE_CHECKING:
+    from md2site.extcheck import ExternalOptions, ExternalResult
+
 
 @dataclass
 class BuildResult:
@@ -112,6 +115,7 @@ class BuildResult:
     cache_rendered_count: int = 0
     cache_reused_count: int = 0
     cache_active: bool = False
+    external: ExternalResult | None = None
     _warm_cache: WarmCache | None = field(default=None, repr=False)
 
 
@@ -315,6 +319,7 @@ def run_pipeline(
     baseline_path: str | None = None,
     apply_configured_baseline: bool = True,
     use_cache: bool = True,
+    external: ExternalOptions | None = None,
     _in_memory_cache: WarmCache | None = None,
     _watch_changed_hints: set[Path] | None = None,
     _watch_mem: dict[str, Any] | None = None,
@@ -876,6 +881,12 @@ def run_pipeline(
     tag_index = build_tag_index(site.pages, config, site.diagnostics)
 
     if not write:
+        external_result: ExternalResult | None = None
+        if external is not None:
+            from md2site.extcheck import run_external_check
+
+            external_result = run_external_check(site, config, external)
+            site.diagnostics = [*site.diagnostics, *external_result.diagnostics]
         site.diagnostics = apply_suppressions(site, site.diagnostics, config)
         baseline_active = False
         baseline_new_count = 0
@@ -901,6 +912,7 @@ def run_pipeline(
             baseline_active=baseline_active,
             baseline_new_count=baseline_new_count,
             baselined_count=baselined_count,
+            external=external_result,
         )
 
     out_dir = config.output_dir

@@ -66,6 +66,7 @@ order: 3
   "nav_from": "auto",
   "nav_unlisted": "append",
   "nav": null,
+  "external_check": { "timeout": 10, "concurrency": 8, "retries": 1, "ttl_hours": 168, "ignore": [], "per_host": 2 },
   "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000 },
   "theme": {
     "default_mode": "system",
@@ -97,6 +98,7 @@ order: 3
 - `link_ignore`: List of POSIX glob patterns for intentionally unbuilt local targets that should stay untouched in rendered HTML without emitting `MD2S001`/`MD2S002`.
 - `ignore`: List of diagnostic suppression objects `{"code": "MD2S005", "file": "plugins/**", "target": "#config.*", "reason": "..."}` (`file` and `target` are optional globs; `reason` is required). Matched diagnostics stay visible in JSON as `"level": "info"` with `"suppressed": true`; unused or reason-missing rules emit `MD2S022`.
 - `baseline`: Path to a deterministic baseline JSON file (for example `"md2site-baseline.json"`, resolved inside `repo_root`) used by `check --baseline` and `build --strict`. See [Adopting md2site](./adopting.md).
+- `external_check`: Settings for the opt-in `md2site check --external` link checker (see [Checking links](./checking-links.md)): `timeout` seconds per request (1–120, default 10), `concurrency` worker threads (1–32, default 8), `retries` for timeouts/5xx/connection errors (0–5, default 1), `ttl_hours` cache lifetime (default 168; 0 disables reuse), `per_host` max in-flight requests per host (1–8, default 2), and `ignore`, a list of globs matched against the normalized URL (fragment removed) or its bare host name (for example `["https://flaky.example.com/**", "*.example.org"]`; `*` does not cross `/`, use `**`). Nothing here has any effect unless `--external` is passed.
 - `mdx`: When `true` (default), scans and builds `.mdx` files using bounded MDX-lite preprocessing (strips top-level ESM `import`/`export`, converts Docusaurus `<Tabs>`/`<TabItem>` to accessible tabs, renders unknown components as `mdx-component` placeholders, leaves `{expression}` literal, and emits one `MD2S016` `info` summary per modified `.mdx` file). Set to `false` to skip `.mdx` files with a summary notice.
 - `foreign_syntax_warnings`: When `true` (default), scans non-code regions during build and emits at most one `MD2S016` `info` diagnostic per page per detected foreign syntax family (Liquid, Hugo shortcodes, unexpanded mdBook directives, ESM/JSX in `.md`, MyST/Sphinx, Docsify/Kramdown).
 - `includes`: Object `{"enabled": true, "max_depth": 8, "max_bytes": 1000000, "roots": ["file", "docs", "repo"]}` enabling build-time expansion of `{{#include path[:range|anchor]}}`, `{{#rustdoc_include ...}}`, `{{#playground ...}}`, and `--8<-- "path[:range]"` with root confinement, cycle/depth/byte caps (`MD2S017`), and diagnostic line remapping `(via path:line)`.
