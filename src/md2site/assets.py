@@ -234,9 +234,11 @@ def clean_stale_files(
                 _scan_dir(entry_path, entry_rel)
                 dirs_bottom_up.append(entry_path)
             elif (
-                entry.is_file(follow_symlinks=False) or entry.is_symlink()
-            ) and entry_rel.as_posix() not in expected_set:
-                entry_path.unlink()
+                (entry.is_file(follow_symlinks=False) or entry.is_symlink())
+                and not entry.name.startswith(".tmp.")
+                and entry_rel.as_posix() not in expected_set
+            ):
+                entry_path.unlink(missing_ok=True)
                 removed.append(entry_path)
 
     _scan_dir(resolved_out, None)

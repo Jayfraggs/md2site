@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `info` diagnostic level (`summary.infos`, `-v`/`--verbose` visibility, `check-output.schema.json` update, never failing `--strict` or `hook`), promoting `MD2S016` and `MD2S021` to `info` and adding `MD2S022` for stale/invalid suppressions or baselines.
+- Config `ignore` glob suppressions (O(R + D) bucketed linear matching), inline suppression comments (`<!-- md2site-ignore -->`, `-file`, `-start`/`-end`, code/fence-immune), and deterministic line-number-independent count-aware baselines (`md2site check --baseline` / `--update-baseline`, `build --strict --baseline`).
+- Read-only `md2site doctor [PATH] [--json]` command with schema (`docs/schema/doctor-output.schema.json`), extensible foreign-syntax detector registry, and live in-memory re-checked configuration recommendations (`docs/adopting.md`).
 - Front-matter URL alias resolution (`permalink`, `url`, `slug`, `aliases`, `redirect_from` via `src/md2site/aliases.py`) with `MD2S019` collision diagnostics, segment-boundary `url_prefix` stripping, longest-prefix-first `link_map` rewrites, glob `link_ignore` patterns, and static HTML meta-refresh redirect stubs + Netlify `_redirects` emission (`redirects.enabled`, `redirects.formats`, `src/md2site/redirects.py`).
 - Linear-time Thompson-NFA POSIX glob matcher (`src/md2site/globs.py`, zero regexes) powering `exclude` and `link_ignore`, closing the `P22` `_glob_to_regex` backtracking TODO.
 - Full YAML-subset front matter parser (block scalars `|`/`>` with `-`/`+`/`1-9`, full/inline comments, multi-line plain/quoted strings, nested maps and lists of maps, multi-line flow collections, duplicate-key last-wins `MD2S009` warnings), TOML front matter (`+++ ... +++` via `tomllib`), comma-separated `tags` and nested `date` support, plus optional `pyyaml>=6` support (`pip install "md2site-cli[yaml]"` with `frontmatter.parser: "auto"`).

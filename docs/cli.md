@@ -12,23 +12,24 @@ Implemented in [`cli.py`](../src/md2site/cli.py).
 | Command | Synopsis | Purpose |
 |---|---|---|
 | `init` | `md2site init [PATH] [--force] [--with-skill]` | Create config, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` |
-| `build` | `md2site build [PATH] [--config FILE] [--mode ...] [--out DIR] [--strict] [--json] [--quiet] [--drafts]` | Build the static HTML site into `_site/` |
-| `check` | `md2site check [PATH] [--config FILE] [--strict] [--json] [--suggest-patch]` | Resolve/validate references and optionally propose unified link diffs |
+| `build` | `md2site build [PATH] [--config FILE] [--mode ...] [--out DIR] [--strict] [--json] [--quiet] [--drafts] [-v] [--baseline [FILE]]` | Build the static HTML site into `_site/` |
+| `check` | `md2site check [PATH] [--config FILE] [--strict] [--json] [--suggest-patch] [-v] [--baseline [FILE]] [--update-baseline [FILE]]` | Validate links/references, propose diffs, or check/update a baseline |
 | `fix` | `md2site fix [PATH] [--config FILE] [--write] [--force] [--json]` | Dry-run or apply high-confidence link fixes inside `docs_dir` cleanly |
 | `explain` | `md2site explain [CODE] [--list] [--json]` | Print cause, example, and fix for any code ([Diagnostics Reference](./diagnostics.md)) |
+| `doctor` | `md2site doctor [PATH] [--config FILE] [--json]` | Read-only repo inventory, foreign-syntax tally, and evidence-based config recommendations |
 | `graph` | `md2site graph [PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]` | Inspect page link graph counts, orphans, dead ends, JSON, and Graphviz DOT |
 | `watch` | `md2site watch [PATH] [--config FILE] [--host 127.0.0.1] [--port 8000] [--open]` | Serve locally with SSE live reload and incremental rebuilds |
-| `hook` | `md2site hook` | Read post-edit JSON on stdin, check + rebuild, exit `2` on diagnostics |
+| `hook` | `md2site hook` | Read post-edit JSON on stdin, check + rebuild, exit `2` on actionable diagnostics |
 
 Pass `md2site --version` (or `python -m md2site --version`) to print the installed version. When specifying `--out` outside the repository checkout for docs that link to repo source files, prefer `--mode remote` (or `--mode editor`) if the built site will be moved to another machine or drive.
 
 ## Exit Codes
 
-- `0`: Success (warnings allowed in `build` unless `--strict` is set; dry-run `fix` always exits `0`).
-- `1`: Diagnostics present under `check` (or remaining after `fix --write`), or errors/strict diagnostics under `build`.
-- `2`: Usage, configuration, unknown `explain` code, dirty working tree under `fix --write`, filesystem I/O error, or diagnostics reported by `md2site hook`.
+- `0`: Success (warnings allowed in `build` unless `--strict` is set; `info`-level diagnostics never trigger non-zero exits; `--update-baseline`, `doctor`, and dry-run `fix` exit `0`).
+- `1`: Actionable `warning`/`error` diagnostics remain under `check`, `fix --write`, or `build --strict` (unless baselined or suppressed).
+- `2`: Usage, configuration, baseline I/O or outside-repo path, unknown `explain` code, dirty working tree under `fix --write`, filesystem I/O error, or actionable diagnostics under `md2site hook`.
 
 ## Streams
 
-- Human-readable progress and diagnostics go to **stderr**. Diffs (`--suggest-patch`, `fix`) and `explain` output go to **stdout**.
-- With `--json`, **stdout** contains exactly one JSON document conforming to [`check-output.schema.json`](./schema/check-output.schema.json) (`version: 1`, `summary`, `diagnostics`, optional `patches`).
+- Human-readable progress and actionable diagnostics go to **stderr** (`info` diagnostics shown only with `-v`/`--verbose`). Diffs (`--suggest-patch`, `fix`), `explain`, and `doctor` output go to **stdout**.
+- With `--json`, **stdout** contains exactly one JSON document conforming to [`check-output.schema.json`](./schema/check-output.schema.json) (`version: 1`, `summary` including `infos`, `diagnostics`, optional `patches`) or [`doctor-output.schema.json`](./schema/doctor-output.schema.json) for `doctor`.

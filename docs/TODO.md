@@ -44,4 +44,6 @@ Items parked from prompts or deferred for later prompts.
 - [ ] Optional `--jobs N` multiprocessing worker pool for >2,000-page sites (`build.py`) when single-process linear scaling meets budgets cleanly (parked from Prompt 22 Task 10).
 - [ ] Paginate/cap `render_dir_children_fallback` on giant flat directories with root `index.md` (10k flat pages produced 437 KB `index.html`, while inner pages stayed 8.9 KB; P2 from Prompt 29 adversarial pass).
 - [ ] Support KaTeX `htmlAndMathml`, `// [!code]` line markers, versioned docs, and i18n/RTL layout polish (v0.4 backlog).
+- [ ] Optional SARIF export (`--sarif`) for CI code-scanning integration (parked from Prompt 34 out-of-scope).
+- [x] Diagnostic `info` level, `ignore` globs, inline suppression comments, line-independent baselines, and read-only `md2site doctor` (Prompt 34).
 

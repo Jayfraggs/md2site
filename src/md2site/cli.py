@@ -329,6 +329,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit link graph in Graphviz DOT format.",
     )
 
+    # md2site doctor [PATH] [--config FILE] [--json]
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="Inspect repository health, foreign syntax, and recommended settings.",
+    )
+    doctor_parser.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Target docs directory (default: .).",
+    )
+    doctor_parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default=None,
+        help="Path to md2site.config.json.",
+    )
+    doctor_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit machine-readable doctor report JSON to stdout.",
+    )
+
     return parser
 
 
@@ -756,6 +780,25 @@ def _handle_graph(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_doctor(args: argparse.Namespace) -> int:
+    import json
+
+    from md2site.doctor import format_doctor_report, run_doctor
+
+    try:
+        cfg = _load_cli_config(args.path, config_file=args.config)
+        report = run_doctor(cfg)
+    except (ConfigError, OSError) as exc:
+        print(f"md2site doctor: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json_output:
+        print(json.dumps(report.to_dict(), indent=2), file=sys.stdout)
+    else:
+        sys.stdout.write(format_doctor_report(report))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a process exit code."""
     parser = build_parser()
@@ -782,6 +825,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_fix(args)
     if args.command == "graph":
         return _handle_graph(args)
+    if args.command == "doctor":
+        return _handle_doctor(args)
 
     print(f"md2site {args.command}: not implemented yet", file=sys.stderr)
     return 2

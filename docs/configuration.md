@@ -88,6 +88,8 @@ order: 3
 - `url_prefix`: Site base path prefix (for example `"/docs"` or `"v2"`) stripped once on a segment boundary from leading-`/` local links during resolution.
 - `link_map`: Prefix-rewrite dictionary mapping externalized or relocated URL prefixes (for example `{"../std/": "https://doc.rust-lang.org/std/"}`) to replacement URLs, matched longest-prefix-first with `#anchor` and `?query` preserved.
 - `link_ignore`: List of POSIX glob patterns for intentionally unbuilt local targets that should stay untouched in rendered HTML without emitting `MD2S001`/`MD2S002`.
+- `ignore`: List of diagnostic suppression objects `{"code": "MD2S005", "file": "plugins/**", "target": "#config.*", "reason": "..."}` (`file` and `target` are optional globs; `reason` is required). Matched diagnostics stay visible in JSON as `"level": "info"` with `"suppressed": true`; unused or reason-missing rules emit `MD2S022`.
+- `baseline`: Path to a deterministic baseline JSON file (for example `"md2site-baseline.json"`, resolved inside `repo_root`) used by `check --baseline` and `build --strict`. See [Adopting md2site](./adopting.md).
 - `redirects`: Object `{"enabled": true, "formats": ["html"]}` controlling emission of static HTML `<meta http-equiv="refresh">` redirect stubs and/or Netlify/Cloudflare Pages `_redirects` rules for declared `permalink`, `url`, `slug`, `aliases`, and `redirect_from` front matter (supports `"html"` and `"netlify"`).
 - `source_link_mode`: One of `relative`, `editor`, `remote`, or `auto`. See [Link Resolution](./link-resolution.md#source-file-link-modes).
 - `autolink_code_paths`: When `true`, inline code spans like `` `src/server.py:42` `` automatically link if the file exists under `repo_root`.

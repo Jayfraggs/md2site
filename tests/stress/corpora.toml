@@ -15,7 +15,7 @@ max_rss_mb = 512.0
 [corpus.docusaurus_docs.baseline]
 pages = 0
 errors = 0
-warnings = 1
+warnings = 0
 MD2S001 = 0
 MD2S002 = 0
 MD2S004 = 0
@@ -119,11 +119,12 @@ max_build_s = 15.0
 max_rss_mb = 768.0
 
 [corpus.mkdocs_material.config]
+ignore = [{"code" = "MD2S005", "file" = "blog/**", "reason" = "generated at build time"}, {"code" = "MD2S005", "file" = "plugins/**", "reason" = "generated at build time"}, {"code" = "MD2S005", "file" = "reference/**", "reason" = "generated at build time"}, {"code" = "MD2S005", "file" = "setup/**", "reason" = "generated at build time"}]
 
 [corpus.mkdocs_material.baseline]
 pages = 85
 errors = 0
-warnings = 78
+warnings = 3
 MD2S001 = 1
 MD2S002 = 0
 MD2S004 = 0
@@ -194,7 +195,7 @@ max_rss_mb = 512.0
 [corpus.vuejs_docs.baseline]
 pages = 119
 errors = 0
-warnings = 6
+warnings = 5
 MD2S001 = 0
 MD2S002 = 0
 MD2S004 = 0
