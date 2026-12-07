@@ -182,7 +182,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def _route(self, method: str, path: str, n: int, rec: Recorder) -> None:  # noqa: C901
         send = self._send
-        if path in ("/200", "/dup") or path.startswith("/ok/"):
+        if path in ("/200", "/dup", "/guide") or path.startswith("/ok/"):
             if path.startswith("/ok/slow"):
                 time.sleep(0.15)
             send(method, 200, body=b"ok")
@@ -1179,3 +1179,209 @@ def test_normalize_url_properties(
 def test_normalize_url_never_raises_and_only_returns_http(raw: str) -> None:
     out = normalize_url(raw)
     assert out is None or out.startswith(("http://", "https://"))
+
+
+# ---------------------------------------------- permanent redirect patches
+
+
+@pytest.mark.parametrize(
+    ("old_url", "new_url", "expected"),
+    [
+        # Same host / http->https upgrade of same host+path
+        ("http://example.com/guide", "https://example.com/guide", True),
+        ("http://example.com/guide?v=1", "https://example.com/guide?v=1", True),
+        ("http://127.0.0.1:8080/guide", "https://127.0.0.1:8443/guide", True),
+        ("http://127.0.0.1:8080/301", "http://127.0.0.1:8080/200", True),
+        # Same registrable domain
+        ("https://example.com/old", "https://docs.example.com/new", True),
+        ("https://www.example.com/old", "https://example.com/new", True),
+        ("http://docs.example.com/old", "https://example.com/new", True),
+        ("https://www.bbc.co.uk/old", "https://docs.bbc.co.uk/new", True),
+        ("https://docs.alice.github.io/old", "https://alice.github.io/new", True),
+        # Unsafe / rejected redirects (must remain suggestion-only)
+        ("https://example.com/old", "https://other.org/old", False),
+        ("http://example.com/old", "https://other.org/old", False),
+        ("https://a.co.uk/old", "https://b.co.uk/old", False),
+        ("https://alice.github.io/old", "https://bob.github.io/old", False),
+        ("https://example.com/old", "http://example.com/old", False),  # HTTPS downgrade
+        ("http://127.0.0.1:8080/old", "http://localhost:8080/old", False),
+        ("http://127.0.0.1:8080/old", "http://127.0.0.1:9090/old", False),
+        ("https://example.com/old", "ftp://example.com/old", False),
+    ],
+)
+def test_is_safe_redirect_patch_rules(old_url: str, new_url: str, expected: bool) -> None:
+    from md2site.patches import _is_safe_redirect_patch
+
+    assert _is_safe_redirect_patch(old_url, new_url) is expected
+
+
+def test_cross_domain_and_suppressed_redirects_are_suggestions_only(
+    tmp_path: Path,
+) -> None:
+    from md2site.diagnostics import Diagnostic
+    from md2site.patches import generate_patches
+
+    docs = write_docs(
+        tmp_path,
+        {
+            "index.md": (
+                "# Home\n\n"
+                "[Cross](https://old.example/page)\n\n"
+                "[Sub](https://a.co.uk/old)\n\n"
+                "[Suppressed](https://docs.example.com/old)\n\n"
+                "[SameDom](https://www.example.com/old#sec)\n"
+            )
+        },
+    )
+    site = run_pipeline(load_config(docs), drafts=False, write=False).site
+    diags = [
+        Diagnostic(
+            "info",
+            MD2S018,
+            "index.md",
+            3,
+            "External link https://old.example/page moved permanently (HTTP 301 redirect) to https://new.other/page",
+            target="https://old.example/page",
+            suggestion="https://new.other/page",
+        ),
+        Diagnostic(
+            "info",
+            MD2S018,
+            "index.md",
+            5,
+            "External link https://a.co.uk/old moved permanently (HTTP 308 redirect) to https://b.co.uk/new",
+            target="https://a.co.uk/old",
+            suggestion="https://b.co.uk/new",
+        ),
+        Diagnostic(
+            "info",
+            MD2S018,
+            "index.md",
+            7,
+            "External link https://docs.example.com/old moved permanently (HTTP 301 redirect) to https://example.com/new",
+            target="https://docs.example.com/old",
+            suggestion="https://example.com/new",
+            suppressed=True,
+        ),
+        Diagnostic(
+            "info",
+            MD2S018,
+            "index.md",
+            9,
+            "External link https://www.example.com/old moved permanently (HTTP 301 redirect) to https://docs.example.com/new",
+            target="https://www.example.com/old#sec",
+            suggestion="https://docs.example.com/new",
+        ),
+    ]
+    proposals = generate_patches(site, diags)
+    assert len(proposals) == 1
+    assert proposals[0].code == MD2S018
+    assert proposals[0].old_dest == "https://www.example.com/old#sec"
+    assert proposals[0].new_dest == "https://docs.example.com/new#sec"
+
+
+def test_suggest_patch_and_fix_write_redirect_roundtrip(
+    tmp_path: Path,
+    server: tuple[_Server, Recorder],
+    certs: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """End-to-end check --suggest-patch, fix --external, and fix --external --write."""
+    srv, _ = server
+    b = base_of(srv)
+    # Also spin up a localhost cross-host target and an HTTPS server for http->https upgrade.
+    monkeypatch.setenv("SSL_CERT_FILE", str(certs["good"]))
+
+    class _UpgradeHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+        def do_HEAD(self) -> None:  # noqa: N802
+            self._handle()
+
+        def do_GET(self) -> None:  # noqa: N802
+            self._handle()
+
+        def _handle(self) -> None:
+            tls_port = self.server.tls_port  # type: ignore[attr-defined]
+            if self.path == "/guide":
+                self.send_response(301)
+                self.send_header("Location", f"https://127.0.0.1:{tls_port}/guide")
+                self.end_headers()
+            elif self.path == "/cross":
+                self.send_response(301)
+                self.send_header("Location", f"http://localhost:{srv.port}/200")
+                self.end_headers()
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+    with serve(tls_context(certs, "good")) as (tls_srv, _):
+        up_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _UpgradeHandler)
+        up_srv.tls_port = tls_srv.port  # type: ignore[attr-defined]
+        up_thread = threading.Thread(target=up_srv.serve_forever, kwargs={"poll_interval": 0.05})
+        up_thread.daemon = True
+        up_thread.start()
+        try:
+            up_base = f"http://127.0.0.1:{up_srv.server_address[1]}"
+            docs = write_docs(
+                tmp_path,
+                {
+                    "index.md": (
+                        "# Home\n\n"
+                        f"[Moved]({b}/301#install)\n\n"
+                        f"[Perm]({b}/308)\n\n"
+                        f"[Upgrade]({up_base}/guide#top)\n\n"
+                        f"[CrossHost]({up_base}/cross)\n\n"
+                        f"[Temp]({b}/c1)\n"
+                    )
+                },
+            )
+
+            # 1) check --external --suggest-patch --json proposes 3 safe patches
+            rc = main(
+                ["check", str(docs), "--external", "--allow-private", "--suggest-patch", "--json"]
+            )
+            assert rc == 0
+            out_json = json.loads(capsys.readouterr().out)
+            _validate_against_schema(
+                out_json,
+                json.loads(
+                    (
+                        Path(__file__).resolve().parent.parent
+                        / "docs/schema/check-output.schema.json"
+                    ).read_text()
+                ),
+            )
+            assert [p["code"] for p in out_json["patches"]] == [MD2S018, MD2S018, MD2S018]
+            assert [p["line"] for p in out_json["patches"]] == [3, 5, 7]
+            assert out_json["external"]["checked"] == 5
+
+            # 2) fix --external (dry-run) prints unified diff without modifying files
+            assert main(["fix", str(docs), "--external", "--allow-private"]) == 0
+            dry_cap = capsys.readouterr()
+            assert f"+[Moved]({b}/200#install)" in dry_cap.out
+            assert f"+[Perm]({b}/200)" in dry_cap.out
+            assert f"+[Upgrade](https://127.0.0.1:{tls_srv.port}/guide#top)" in dry_cap.out
+            assert "+[CrossHost]" not in dry_cap.out and "-[CrossHost]" not in dry_cap.out
+            assert "Dry run: 3 patch(es) proposed" in dry_cap.err
+
+            # 3) fix --external --write applies patches and re-checks cleanly
+            assert main(["fix", str(docs), "--external", "--allow-private", "--write"]) == 0
+            write_cap = capsys.readouterr()
+            assert "Applied 3 patch(es) to 1 file(s): index.md" in write_cap.err
+            text = (docs / "index.md").read_text(encoding="utf-8")
+            assert f"[Moved]({b}/200#install)" in text
+            assert f"[Perm]({b}/200)" in text
+            assert f"[Upgrade](https://127.0.0.1:{tls_srv.port}/guide#top)" in text
+            assert f"[CrossHost]({up_base}/cross)" in text  # untouched!
+            assert f"[Temp]({b}/c1)" in text  # untouched!
+
+            # 4) second fix --external is idempotent
+            assert main(["fix", str(docs), "--external", "--allow-private"]) == 0
+            assert "No high-confidence fixes proposed." in capsys.readouterr().err
+        finally:
+            up_srv.shutdown()
+            up_srv.server_close()
+            up_thread.join(timeout=5)

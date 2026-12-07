@@ -51,8 +51,8 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 ## Commands
 
 - `md2site init [PATH] [--with-skill]` — scaffold config, `custom.css`, `.gitignore`, and optional `SKILL.md`
-- `md2site check [PATH] [--json] [--suggest-patch]` — validate links/anchors/front matter and propose unified diffs
-- `md2site fix [PATH] [--write] [--force]` — dry-run or apply high-confidence link fixes cleanly and re-check
+- `md2site check [PATH] [--json] [--suggest-patch] [--external [--refresh] [--allow-private]]` — validate links/anchors/front matter (and opt-in `http(s)` links) and propose unified diffs
+- `md2site fix [PATH] [--write] [--force] [--external]` — dry-run or apply high-confidence link fixes (including safe same-domain/HTTPS-upgrade 301/308 redirects) cleanly and re-check
 - `md2site explain <CODE|--list> [--json]` — print catalog explanation, example, and fix for any code
 - `md2site build [PATH] [--strict] [--drafts]` — emit HTML + `llms.txt` / `llms-full.txt` / stripped `.md` copies
 - `md2site watch [PATH] [--open]` — serve locally with SSE live reload; `md2site hook` — post-edit validator

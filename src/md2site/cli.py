@@ -859,6 +859,7 @@ def _handle_fix(args: argparse.Namespace) -> int:
                     duration_ms=initial.duration_ms,
                     patches=proposals,
                     include_fixable=True,
+                    external=initial.external.stats.as_json() if initial.external else None,
                 ),
                 file=sys.stdout,
             )
@@ -914,6 +915,7 @@ def _handle_fix(args: argparse.Namespace) -> int:
                 duration_ms=recheck.duration_ms,
                 patches=rem_patches,
                 include_fixable=True,
+                external=recheck.external.stats.as_json() if recheck.external else None,
             ),
             file=sys.stdout,
         )

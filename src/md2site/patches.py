@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import ipaddress
 import os
 import posixpath
 import subprocess
@@ -10,16 +11,16 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from md2site.assets import write_if_changed
 from md2site.config import Config
-from md2site.diagnostics_catalog import MD2S001, MD2S002, MD2S005, MD2S006
+from md2site.diagnostics_catalog import MD2S001, MD2S002, MD2S005, MD2S006, MD2S018
 from md2site.model import Diagnostic, Page, Site
 
 PATCH_CONFIDENCE_THRESHOLD = 0.8
 MAX_SUGGESTED_PATCHES = 500
-FIXABLE_CODES: frozenset[str] = frozenset({MD2S001, MD2S002, MD2S005, MD2S006})
+FIXABLE_CODES: frozenset[str] = frozenset({MD2S001, MD2S002, MD2S005, MD2S006, MD2S018})
 
 _NON_DOC_EXCLUDE_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__"})
 _MD_EXTS = frozenset({".md", ".mdx", ".markdown"})
@@ -332,7 +333,110 @@ def _resolve_patch_dest(
             return None
         return diag.target, new_dest, asset_rels_cache
 
+    if diag.code == MD2S018:
+        if "moved permanently" not in diag.message:
+            return None
+        if not _is_safe_redirect_patch(diag.target, diag.suggestion):
+            return None
+        _, frag_sep, orig_frag = diag.target.partition("#")
+        new_dest = diag.suggestion
+        if frag_sep and orig_frag and "#" not in new_dest:
+            new_dest = f"{new_dest}#{orig_frag}"
+        if new_dest == diag.target:
+            return None
+        return diag.target, new_dest, asset_rels_cache
+
     return None
+
+
+_TWO_PART_SLDS = frozenset({"co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "me"})
+_MULTI_TENANT_SUFFIXES = frozenset(
+    {
+        "github.io",
+        "gitlab.io",
+        "readthedocs.io",
+        "readthedocs.org",
+        "netlify.app",
+        "vercel.app",
+        "pages.dev",
+        "herokuapp.com",
+        "blogspot.com",
+        "wordpress.com",
+        "s3.amazonaws.com",
+    }
+)
+
+
+def _is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _registrable_domain(host: str) -> str | None:
+    """Best-effort eTLD+1 in stdlib for DNS names; returns None for IPs/single-label hosts."""
+    if not host or _is_ip_literal(host):
+        return None
+    labels = [lbl for lbl in host.split(".") if lbl]
+    if len(labels) < 2:
+        return None
+    if len(labels) >= 3 and ".".join(labels[-2:]) in _MULTI_TENANT_SUFFIXES:
+        return ".".join(labels[-3:])
+    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _TWO_PART_SLDS:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
+
+
+def _is_safe_redirect_patch(old_url: str, new_url: str) -> bool:
+    """Return True only for same registrable domain or http->https upgrade of same host/path."""
+    try:
+        old = urlsplit(old_url.strip())
+        new = urlsplit(new_url.strip())
+        old_port = old.port
+        new_port = new.port
+    except ValueError:
+        return False
+    old_scheme = old.scheme.lower()
+    new_scheme = new.scheme.lower()
+    if old_scheme not in ("http", "https") or new_scheme not in ("http", "https"):
+        return False
+    if old_scheme == "https" and new_scheme == "http":
+        return False
+    old_host = (old.hostname or "").lower().rstrip(".")
+    new_host = (new.hostname or "").lower().rstrip(".")
+    if not old_host or not new_host:
+        return False
+
+    old_path = old.path or "/"
+    new_path = new.path or "/"
+    if (
+        old_scheme == "http"
+        and new_scheme == "https"
+        and old_host == new_host
+        and old_path == new_path
+        and old.query == new.query
+    ):
+        return True
+
+    old_eff_port = old_port or (443 if old_scheme == "https" else 80)
+    new_eff_port = new_port or (443 if new_scheme == "https" else 80)
+    ports_compatible = old_eff_port == new_eff_port or (
+        old_scheme == "http"
+        and new_scheme == "https"
+        and old_eff_port == 80
+        and new_eff_port == 443
+    )
+    if not ports_compatible:
+        return False
+
+    if old_host == new_host:
+        return True
+
+    reg_old = _registrable_domain(old_host)
+    reg_new = _registrable_domain(new_host)
+    return reg_old is not None and reg_old == reg_new
 
 
 def _make_single_line_diff(
@@ -370,7 +474,7 @@ def generate_patches(
     for diag in items:
         if len(proposals) >= max_patches:
             break
-        if diag.code not in FIXABLE_CODES or diag.line is None:
+        if diag.suppressed or diag.code not in FIXABLE_CODES or diag.line is None:
             continue
         key = (diag.file, diag.line)
         if key in seen_file_line:
