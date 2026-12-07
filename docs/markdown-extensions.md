@@ -147,3 +147,28 @@ Enabled by default (`attr_lists: true`), supporting `{ #id .class key=val }` and
 - **Security fail-closed (`MD2S021`):** `style`, `on*` event handlers, `srcdoc`, `href`, `src`, `formaction`, `action`, `xmlns`, `xmlns:*`, `xlink:href`, `form`, `background`, and `poster` are always stripped regardless of `attr_allowlist`, emitting diagnostic [`MD2S021`](./diagnostics.md#md2s021).
 - Attribute list text is excluded from heading slugs, inline TOCs, `extract_h1` page titles, and search text.
 
+## MDX-Lite Support (`.mdx`)
+
+Enabled by default (`mdx: true`), scanning `.mdx` files alongside `.md` and `.markdown` ( clean-link precedence: `.md` → `.mdx` → `.markdown`):
+
+- **Top-level ESM stripping:** Leading/top-level `import` and `export` statements (single- and multi-line) outside code blocks are removed safely before Markdown parsing.
+- **Docusaurus `<Tabs>` & `<TabItem>`:** Rendered to md2site's native accessible tab markup (`role="tablist"`, `role="tab"`, `role="tabpanel"`) with synchronized keyboard navigation and zero-JS fallback.
+- **JSX comments & components:** `{/* ... */}` comments are removed preserving line numbers, custom JSX tags (such as `<Card title="x" />`) render safe `.mdx-component` placeholders with escaped `data-prop-*` attributes (`style`/`href`/`src`/`srcdoc`/`on*` stripped), intrinsic lowercase HTML passes through cleanly, and `{expr}` expressions stay literal.
+- **Visibility (`MD2S016`):** Emits at most one [`MD2S016`](./diagnostics.md#md2s016) `info` notice per modified `.mdx` file. Set `"mdx": false` in config to skip `.mdx` files.
+
+## Build-Time Includes (`includes`)
+
+Enabled by default (`includes.enabled: true`, `max_depth: 8`, `max_bytes: 1000000`, `roots: ["file", "docs", "repo"]`):
+
+- **Supported directives:**
+  - `` `{{#include path[:range|anchor]}}` `` (mdBook full file, `:N`, `:N:M`, `:N:`, `::M`, and `ANCHOR: name` … `ANCHOR_END: name` blocks)
+  - `` `{{#rustdoc_include ...}}` `` (additionally strips hidden `#` / `# ` lines)
+  - `` `{{#playground ...}}` `` (strips optional flags like `editable`)
+  - `` `--8<-- "path[:range]"` `` (PyMdown Snippets syntax)
+- **Fences & caching:** Directives expand cleanly inside fenced code blocks (`` ```rust ``) as well as prose, and a per-build `IncludeCache` avoids re-reading shared snippets across pages.
+- **Safety & diagnostics (`MD2S017`):** Path traversal and symlinks escaping `repo_root` / allowed `roots`, missing targets, malformed anchors/ranges, cycles, depth overflow, and per-include / per-page byte caps emit [`MD2S017`](./diagnostics.md#md2s017). Diagnostics originating inside an included snippet report the main page directive line alongside `(via path:line)`.
+
+## Foreign Syntax Detection (`foreign_syntax_warnings`)
+
+Enabled by default (`foreign_syntax_warnings: true`): during builds, md2site runs the same linear non-code detectors used by [`md2site doctor`](./adopting.md) across Liquid, Hugo shortcodes, unexpanded mdBook directives, ESM/JSX inside `.md`, MyST/Sphinx, and Docsify/Kramdown syntax, emitting at most one [`MD2S016`](./diagnostics.md#md2s016) `info` notice per page per detected family.
+

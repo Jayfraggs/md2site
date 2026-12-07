@@ -416,4 +416,57 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
                 "# T\n\n" + ('<span id="x1" name="y1">a</span>\n' * 10_000),
             ),
         ),
+        # --- MDX & Includes ---
+        AdversarialCase(
+            "mdx_100k",
+            "pump",
+            lambda d: (d / "big.mdx").write_text(
+                "import Tabs from '@theme/Tabs';\n\n# Big MDX\n\n"
+                + ("<Card title='x' />\n" * 15_000)
+                + ("<A>" * 20_000),
+                encoding="utf-8",
+            ),
+            timeout=10.0,
+        ),
+        AdversarialCase(
+            "include_storm",
+            "size",
+            lambda d: (
+                (d / "leaf.txt").write_text("hi\n", encoding="utf-8"),
+                _write_index(
+                    d,
+                    "# Storm\n\n" + ("\n".join("{{#include leaf.txt}}" for _ in range(10_050))),
+                ),
+            )[1],
+            timeout=8.0,
+        ),
+        AdversarialCase(
+            "include_depth_bomb",
+            "size",
+            lambda d: (
+                _write_index(d, "# Depth\n\n{{#include d0.txt}}\n"),
+                [
+                    (d / f"d{i}.txt").write_text(
+                        f"{{{{#include d{i + 1}.txt}}}}\n", encoding="utf-8"
+                    )
+                    for i in range(20)
+                ],
+                (d / "d20.txt").write_text("BOTTOM\n", encoding="utf-8"),
+            )[0],
+            timeout=6.0,
+        ),
+        AdversarialCase(
+            "include_cycle_ring_1000",
+            "size",
+            lambda d: (
+                _write_index(d, "# Ring\n\n{{#include n0.txt}}\n"),
+                [
+                    (d / f"n{i}.txt").write_text(
+                        f"{{{{#include n{(i + 1) % 1000}.txt}}}}\n", encoding="utf-8"
+                    )
+                    for i in range(1000)
+                ],
+            )[0],
+            timeout=8.0,
+        ),
     ]

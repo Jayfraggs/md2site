@@ -189,6 +189,26 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         ]
     )
 
+    mdx_blk = st.sampled_from(
+        [
+            "import Tabs from '@theme/Tabs';\n<Tabs><TabItem value='a'>A</TabItem></Tabs>\n",
+            '<Card title="T">body</Card>\n{/* comment */}\n{1 + 1}\n',
+        ]
+    )
+    include_blk = st.sampled_from(
+        [
+            "{{#include missing.rs:1:3}}\n",
+            '--8<-- "snippets/x.md"\n',
+        ]
+    )
+    foreign_blk = st.sampled_from(
+        [
+            "{% if site.flag %}{{ page.title }}{% endif %}\n",
+            "{{< figure src='a.png' >}}\n",
+            "```{note}\nMyST note\n```\n",
+        ]
+    )
+
     return st.one_of(
         heading,
         std_link,
@@ -203,6 +223,9 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         tabs_blk,
         math_blk,
         attr_blk,
+        mdx_blk,
+        include_blk,
+        foreign_blk,
         footnote,
         task,
         deflist,

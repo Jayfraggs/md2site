@@ -422,18 +422,29 @@ def _line_is_standalone(src: str, start: int, end: int) -> bool:
     return not tail.strip()
 
 
-def _find_matching_close(src: str, tag_name: str, search_from: int) -> tuple[int, int] | None:
-    """Find matching closing tag bounds ``(close_start, close_end)`` skipping fences & spans."""
+def _preindex_jsx_and_braces(
+    src: str,
+) -> tuple[dict[int, tuple[int, int]], dict[int, int]]:
+    """Pre-index matching ``(jsx_close_map, simple_brace_map)`` in one ``O(N)`` pass.
+
+    Maps each opening JSX tag's ``end_pos`` to ``(close_start, close_end)``,
+    and each unquoted ``{`` index to its matching ``}`` end index (within
+    ``MAX_JSX_TAG_CHARS``). Eliminates quadratic scans on pathological unclosed
+    tags or braces (e.g. ``"<A>" * N`` or ``"{" * N``).
+    """
     n = len(src)
-    pos = search_from
-    depth = 1
+    jsx_closes: dict[int, tuple[int, int]] = {}
+    brace_closes: dict[int, int] = {}
+    tag_stacks: dict[str, list[int]] = {}
+    brace_stack: list[int] = []
+
+    pos = 0
     in_fence = False
     fence_char = ""
     fence_len = 0
 
     while pos < n:
-        at_line_start = pos == 0 or src[pos - 1] == "\n"
-        if at_line_start:
+        if pos == 0 or src[pos - 1] == "\n":
             line_end = src.find("\n", pos)
             line = src[pos:] if line_end == -1 else src[pos:line_end]
             if in_fence:
@@ -467,20 +478,40 @@ def _find_matching_close(src: str, tag_name: str, search_from: int) -> tuple[int
             pos += tick_len
             continue
 
+        if ch == "{":
+            if src.startswith("{/*", pos):
+                c_end = src.find("*/}", pos + 3)
+                if c_end != -1:
+                    pos = c_end + 3
+                    continue
+            brace_stack.append(pos)
+            pos += 1
+            continue
+
+        if ch == "}":
+            if brace_stack:
+                open_pos = brace_stack.pop()
+                if pos + 1 - open_pos <= MAX_JSX_TAG_CHARS:
+                    brace_closes[open_pos] = pos + 1
+            pos += 1
+            continue
+
         if ch == "<":
             parsed = _scan_jsx_tag(src, pos)
             if parsed is not None:
-                if parsed.name == tag_name:
-                    if parsed.is_closing:
-                        depth -= 1
-                        if depth == 0:
-                            return pos, parsed.end_pos
-                    elif not parsed.is_self_closing:
-                        depth += 1
+                if parsed.is_closing:
+                    st = tag_stacks.get(parsed.name)
+                    if st:
+                        open_end = st.pop()
+                        jsx_closes[open_end] = (pos, parsed.end_pos)
+                elif not parsed.is_self_closing:
+                    tag_stacks.setdefault(parsed.name, []).append(parsed.end_pos)
                 pos = parsed.end_pos
                 continue
+
         pos += 1
-    return None
+
+    return jsx_closes, brace_closes
 
 
 @dataclass
@@ -509,6 +540,7 @@ def _render_tabs_block(
     pos = 0
     n = len(inner)
     cur_line = base_line
+    jsx_closes, _ = _preindex_jsx_and_braces(inner)
 
     while pos < n:
         ch = inner[pos]
@@ -527,7 +559,7 @@ def _render_tabs_block(
                     cur_line += inner[pos : parsed.end_pos].count("\n")
                     pos = parsed.end_pos
                     continue
-                close_bounds = _find_matching_close(inner, "TabItem", parsed.end_pos)
+                close_bounds = jsx_closes.get(parsed.end_pos)
                 if close_bounds is not None:
                     c_start, c_end = close_bounds
                     props_dict = dict(parsed.props)
@@ -593,7 +625,7 @@ def _transform_mdx_body(
     depth: int = 0,
 ) -> str:
     """Linearly rewrite JSX components and comments while preserving Markdown and code."""
-    if not src or ("{" not in src and "<" not in src):
+    if not src or ("}" not in src and "/>" not in src and "</" not in src):
         return src
     out: list[str] = []
     pos = 0
@@ -602,6 +634,7 @@ def _transform_mdx_body(
     in_fence = False
     fence_char = ""
     fence_len = 0
+    jsx_closes, brace_closes = _preindex_jsx_and_braces(src)
 
     while pos < n:
         at_line_start = pos == 0 or src[pos - 1] == "\n"
@@ -654,36 +687,46 @@ def _transform_mdx_body(
                         cur_line += nl_count
                     pos = c_end + 3
                     continue
-            # Scan braced expression linearly
-            b_depth = 1
-            j = pos + 1
-            q = ""
-            expr_limit = min(n, pos + MAX_JSX_TAG_CHARS)
-            while j < expr_limit and b_depth > 0:
-                ec = src[j]
-                if q:
-                    if ec == "\\":
-                        j += 2
-                        continue
-                    if ec == q:
-                        q = ""
-                else:
-                    if ec in ("'", '"', "`"):
-                        q = ec
-                    elif ec == "{":
-                        b_depth += 1
-                    elif ec == "}":
-                        b_depth -= 1
-                j += 1
-            if b_depth == 0:
-                expr = src[pos:j]
-                # Escape < or > inside JSX expression so raw tags cannot execute/leak
+            brace_end = brace_closes.get(pos)
+            if brace_end is not None:
+                expr = src[pos:brace_end]
                 if "<" in expr or ">" in expr:
                     expr = html.escape(expr, quote=False)
                 out.append(expr)
                 cur_line += expr.count("\n")
-                pos = j
+                pos = brace_end
                 continue
+            expr_limit = min(n, pos + MAX_JSX_TAG_CHARS)
+            if src.find("}", pos + 1, expr_limit) != -1 and any(
+                q_ch in src[pos + 1 : expr_limit] for q_ch in ("'", '"', "`")
+            ):
+                b_depth = 1
+                j = pos + 1
+                q = ""
+                while j < expr_limit and b_depth > 0:
+                    ec = src[j]
+                    if q:
+                        if ec == "\\":
+                            j += 2
+                            continue
+                        if ec == q:
+                            q = ""
+                    else:
+                        if ec in ("'", '"', "`"):
+                            q = ec
+                        elif ec == "{":
+                            b_depth += 1
+                        elif ec == "}":
+                            b_depth -= 1
+                    j += 1
+                if b_depth == 0:
+                    expr = src[pos:j]
+                    if "<" in expr or ">" in expr:
+                        expr = html.escape(expr, quote=False)
+                    out.append(expr)
+                    cur_line += expr.count("\n")
+                    pos = j
+                    continue
             out.append("{")
             pos += 1
             continue
@@ -710,7 +753,7 @@ def _transform_mdx_body(
                     pos = parsed.end_pos
                     continue
 
-                close_bounds = _find_matching_close(src, parsed.name, parsed.end_pos)
+                close_bounds = jsx_closes.get(parsed.end_pos)
                 if close_bounds is not None:
                     c_start, c_end = close_bounds
                     raw_inner = src[parsed.end_pos : c_start]

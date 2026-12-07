@@ -429,17 +429,16 @@ def expand_includes(
     max_page_bytes: int | None = None,
 ) -> IncludeExpandResult:
     """Expand include directives in ``text`` and build a deterministic ``LineOriginMap``."""
-    raw_lines, had_trailing_nl = _split_lines_preserving_empty(text)
-
     if not config.includes.enabled or ("{{" not in text and "--8<--" not in text):
-        identity = tuple((i, None) for i in range(1, len(raw_lines) + 1))
         return IncludeExpandResult(
             text=text,
-            line_map=LineOriginMap(body_line_offset=body_line_offset, origins=identity),
+            line_map=LineOriginMap(body_line_offset=body_line_offset, origins=()),
             diagnostics=(),
             dependencies=(),
             stats=IncludeStats(),
         )
+
+    raw_lines, had_trailing_nl = _split_lines_preserving_empty(text)
 
     inc_cache = cache if cache is not None else IncludeCache()
     page_byte_cap = (

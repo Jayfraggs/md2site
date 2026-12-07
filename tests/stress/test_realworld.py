@@ -29,7 +29,7 @@ _MATH_BLOCK_RE = re.compile(r"\$\$[^$\n]+\$\$")
 _MATH_INLINE_RE = re.compile(r"(?<![\\$])\$(?!\s)[^$\n]{1,120}(?<!\s)(?<!\\)\$")
 _EXTERNAL_SCHEMES = ("http://", "https://", "mailto:", "tel:", "javascript:", "data:", "//")
 _SKIP_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__"})
-_DOC_LIKE_SKIP_EXTS = frozenset({".mdx", ".rst", ".adoc", ".txt"})
+_DOC_LIKE_SKIP_EXTS = frozenset({".rst", ".adoc", ".txt"})
 _LEAK_KEYS = (
     "admonition",
     "tab",

@@ -19,7 +19,8 @@ from md2site.assets import (
 )
 from md2site.baseline import apply_baseline, load_baseline_file, resolve_baseline_path
 from md2site.config import Config
-from md2site.diagnostics import MD2S019, sort_key
+from md2site.diagnostics import MD2S016, MD2S019, sort_key
+from md2site.foreign import _has_fast_trigger, detect_foreign_syntax_diagnostics
 from md2site.frontmatter import split_front_matter
 from md2site.gitdates import apply_git_dates
 from md2site.includes import IncludeCache, LineOriginMap, expand_includes
@@ -135,7 +136,8 @@ def run_pipeline(
                 parser=config.frontmatter.parser,
             )
 
-        if config.includes.enabled:
+        inc_had_mdbook_info = False
+        if config.includes.enabled and ("{{" in body_text or "--8<--" in body_text):
             inc_res = expand_includes(
                 body_text,
                 source_path=page.src,
@@ -145,15 +147,32 @@ def run_pipeline(
                 cache=include_cache,
             )
             body_text = inc_res.text
-            line_maps[page.rel.as_posix()] = inc_res.line_map
+            if inc_res.line_map.origins:
+                line_maps[page.rel.as_posix()] = inc_res.line_map
             if inc_res.diagnostics:
                 include_diags.extend(inc_res.diagnostics)
+                inc_had_mdbook_info = any(
+                    d.code == MD2S016 and (d.target or "").startswith("{{#")
+                    for d in inc_res.diagnostics
+                )
             for dep_path in inc_res.dependencies:
                 inc_dep_sets.setdefault(dep_path, set()).add(page.rel)
 
         if raw_bodies is not None and len(body_text) <= 131_072 and is_llms_eligible(page):
             raw_bodies[page.rel] = body_text
         parse(page, body_text, engine, body_line_offset=body_offset)
+        if config.foreign_syntax_warnings and _has_fast_trigger(body_text):
+            foreign_diags = detect_foreign_syntax_diagnostics(
+                body_text,
+                page_rel=page.rel.as_posix(),
+                body_line_offset=body_offset,
+                is_mdx_handled=(page.rel.suffix.lower() == ".mdx" and config.mdx),
+                skip_mdbook_directive=inc_had_mdbook_info,
+            )
+            if foreign_diags:
+                existing_pdiags = list(page.meta.get("_parse_diagnostics", []))
+                existing_pdiags.extend(foreign_diags)
+                page.meta["_parse_diagnostics"] = existing_pdiags
         page._body = None
 
     # Pass 2b: index + resolve

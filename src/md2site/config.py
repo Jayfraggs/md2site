@@ -217,6 +217,7 @@ class Config:
     ignore: tuple[IgnoreRuleConfig, ...] = ()
     baseline: str = ""
     mdx: bool = True
+    foreign_syntax_warnings: bool = True
     includes: IncludesConfig = field(default_factory=IncludesConfig)
     redirects: RedirectsConfig = field(default_factory=RedirectsConfig)
     search: SearchConfig = field(default_factory=SearchConfig)
@@ -247,6 +248,7 @@ def default_config_dict() -> dict[str, Any]:
         "ignore": [],
         "baseline": "",
         "mdx": True,
+        "foreign_syntax_warnings": True,
         "includes": {
             "enabled": True,
             "max_depth": 8,
@@ -807,6 +809,7 @@ def load_config(
 
     baseline = _require_str(merged, "baseline").strip()
     mdx = _require_bool(merged, "mdx")
+    foreign_syntax_warnings = _require_bool(merged, "foreign_syntax_warnings")
 
     includes_dict = merged["includes"]
     includes_enabled = _require_bool(includes_dict, "enabled", "includes")
@@ -878,6 +881,7 @@ def load_config(
         ignore=ignore,
         baseline=baseline,
         mdx=mdx,
+        foreign_syntax_warnings=foreign_syntax_warnings,
         includes=includes_cfg,
         redirects=redirects_cfg,
         nav_mode=nav_mode,

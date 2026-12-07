@@ -46,4 +46,5 @@ Items parked from prompts or deferred for later prompts.
 - [ ] Support KaTeX `htmlAndMathml`, `// [!code]` line markers, versioned docs, and i18n/RTL layout polish (v0.4 backlog).
 - [ ] Optional SARIF export (`--sarif`) for CI code-scanning integration (parked from Prompt 34 out-of-scope).
 - [x] Diagnostic `info` level, `ignore` globs, inline suppression comments, line-independent baselines, and read-only `md2site doctor` (Prompt 34).
+- [x] Bounded MDX-lite (`.mdx`, `<Tabs>`), build-time includes (`{{#include}}`, `{{#rustdoc_include}}`, `--8<--`, `MD2S017`), and shared foreign-syntax detectors (`MD2S016`) (Prompt 35).
 

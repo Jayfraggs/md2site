@@ -250,6 +250,35 @@ def _build_rich_site(root: Path) -> Path:
         "![Deep image](../../assets/diagram.svg)\n\n"
         "Back [Home](../../index.md).\n",
     )
+    _write_file(
+        docs.parent / "snippets" / "greet.rs",
+        'fn main() {\n    println!("Included from snippet");\n}\n',
+    )
+    _write_file(
+        docs / "mdx_guide.mdx",
+        "---\n"
+        "title: MDX Guide\n"
+        "---\n\n"
+        "import Tabs from '@theme/Tabs';\n"
+        "import TabItem from '@theme/TabItem';\n\n"
+        "# MDX Guide\n\n"
+        "<Badge text='v2' />\n\n"
+        "<Tabs>\n"
+        '  <TabItem value="npm" label="npm">\n\n'
+        "  ```bash\n"
+        "  npm install md2site\n"
+        "  ```\n\n"
+        "  </TabItem>\n"
+        '  <TabItem value="yarn" label="yarn">\n\n'
+        "  ```bash\n"
+        "  yarn add md2site\n"
+        "  ```\n\n"
+        "  </TabItem>\n"
+        "</Tabs>\n\n"
+        "```rust\n"
+        "{{#include ../snippets/greet.rs}}\n"
+        "```\n",
+    )
 
     cfg = Config(
         site_title="Rich UI Site",

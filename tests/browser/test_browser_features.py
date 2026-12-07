@@ -474,3 +474,35 @@ def test_mermaid_and_copy_button(
     assert not copied.lstrip().startswith("1")
     assert "\n2" not in copied and "\n3" not in copied
     diag.assert_clean()
+
+
+def test_mdx_tabs_and_include_interaction(
+    browser_engine: str,
+    browser_sites: BrowserSites,
+    make_ctx: ContextFactory,
+) -> None:
+    """Assert .mdx Docusaurus <Tabs> and {{#include}} work interactively over file://."""
+    _ = browser_engine
+    ctx, page, diag = make_ctx.new_page(viewport={"width": 1280, "height": 800})
+    _ = ctx
+    page.goto((browser_sites.rich_out / "mdx_guide.html").as_uri(), wait_until="load")
+
+    article_txt = page.locator(".doc-article").inner_text()
+    assert "import Tabs" not in article_txt
+    assert "<Tabs>" not in article_txt
+    assert "{{#include" not in article_txt
+    assert "Included from snippet" in article_txt
+
+    t_npm = page.locator('.tabs .tab:has-text("npm")')
+    t_yarn = page.locator('.tabs .tab:has-text("yarn")')
+    assert t_npm.get_attribute("aria-selected") == "true"
+    assert t_yarn.get_attribute("aria-selected") == "false"
+
+    t_yarn.click()
+    assert t_yarn.get_attribute("aria-selected") == "true"
+    assert page.locator(".tabs .tab-panel:has-text('yarn add md2site')").is_visible()
+    assert (
+        page.locator('.mdx-component[data-component="Badge"]').get_attribute("data-prop-text")
+        == "v2"
+    )
+    diag.assert_clean()

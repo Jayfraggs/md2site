@@ -13,13 +13,13 @@ max_rss_mb = 512.0
 [corpus.docusaurus_docs.config]
 
 [corpus.docusaurus_docs.baseline]
-pages = 0
+pages = 89
 errors = 0
-warnings = 0
-MD2S001 = 0
-MD2S002 = 0
+warnings = 147
+MD2S001 = 38
+MD2S002 = 20
 MD2S004 = 0
-MD2S005 = 0
+MD2S005 = 89
 unrendered_math_pct = 0.00
 
 [corpus.docusaurus_docs.baseline.syntax_leaks]
@@ -33,10 +33,9 @@ liquid_tag = 0
 hugo_shortcode = 0
 mdx_import = 0
 jsx_tabs = 0
-attr_list_ext = 0
+attr_list_ext = 1
 
 [corpus.docusaurus_docs.baseline.skipped_ext]
-".mdx" = 89
 
 [corpus.jekyll_docs]
 repo = "https://github.com/jekyll/jekyll.git"
@@ -160,7 +159,7 @@ link_map = {"../nomicon/" = "https://doc.rust-lang.org/nomicon/", "../reference/
 [corpus.rust_book.baseline]
 pages = 112
 errors = 0
-warnings = 0
+warnings = 1
 MD2S001 = 0
 MD2S002 = 0
 MD2S004 = 0

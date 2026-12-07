@@ -12,10 +12,13 @@ import pytest
 from md2site import (
     aliases,
     attrs,
+    foreign,
     frontmatter,
     globs,
+    includes,
     links,
     markdown,
+    mdx,
     nav,
     paths,
     render,
@@ -329,6 +332,26 @@ def test_math_one_million_braces_bounded_quickly() -> None:
             lambda s: aliases.normalize_alias_key(s, url_prefix="/docs"),
             lambda n: "/docs/" + ("/" * n) + "page?a=1#b",
         ),
+        (
+            "mdx.preprocess_mdx_open_angles",
+            lambda s: mdx.preprocess_mdx(s, "p.mdx"),
+            lambda n: "<A>" * max(1, n // 3),
+        ),
+        (
+            "mdx.preprocess_mdx_braces",
+            lambda s: mdx.preprocess_mdx(s, "p.mdx"),
+            lambda n: "{" * n,
+        ),
+        (
+            "mdx.preprocess_mdx_imports",
+            lambda s: mdx.preprocess_mdx(s, "p.mdx"),
+            lambda n: "import x from 'a';\n" * max(1, n // 19),
+        ),
+        (
+            "foreign.scan_text_foreign_hits",
+            foreign.scan_text_foreign_hits,
+            lambda n: "{% if x %}{{< y >}}{{#z}}\n" * max(1, n // 25),
+        ),
     ],
 )
 def test_linear_scanners_are_linearish(
@@ -370,3 +393,31 @@ def test_v04_frontmatter_and_attrs_adversarial_pumps_bounded() -> None:
     assert attrs.parse_trailing_attr_list("{" * 1_000_000 + "}") is None
     assert attrs.parse_trailing_attr_list('Text { title="' + ('\\"' * 50_000) + " }") is None
     assert time.perf_counter() - t2 < 1.0
+
+
+def test_v04_mdx_and_include_pumps_bounded(tmp_path: Path) -> None:
+    for payload in (
+        "<A>" * 100_000,
+        ("<A>" * 100_000) + "</A>",
+        "{" * 1_000_000,
+        ("{" * 200_000) + "}",
+        "import " * 200_000,
+        "<Card a='" + ("x" * 1_000_000) + "' />",
+    ):
+        t0 = time.perf_counter()
+        assert mdx.preprocess_mdx(payload, "p.mdx").text
+        assert time.perf_counter() - t0 < 2.0
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    src = docs / "index.md"
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=docs)
+    t1 = time.perf_counter()
+    res = includes.expand_includes(
+        "{{#include " * 50_000,
+        source_path=src,
+        page_rel="index.md",
+        config=cfg,
+    )
+    assert time.perf_counter() - t1 < 1.0
+    assert res.diagnostics == ()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from urllib.parse import unquote
@@ -14,6 +14,24 @@ from md2site.build import run_pipeline
 from md2site.config import Config, IgnoreRuleConfig
 from md2site.diagnostics import sort_key
 from md2site.diagnostics_catalog import MD2S001, MD2S002, MD2S005, MD2S009, MD2S016
+from md2site.foreign import (
+    _FOREIGN_DETECTORS as _FOREIGN_DETECTORS,
+)
+from md2site.foreign import (
+    ForeignSyntaxDetector as ForeignSyntaxDetector,
+)
+from md2site.foreign import (
+    _strip_inline_code_spans as _strip_inline_code_spans,
+)
+from md2site.foreign import (
+    get_foreign_detectors as get_foreign_detectors,
+)
+from md2site.foreign import (
+    register_foreign_detector as register_foreign_detector,
+)
+from md2site.foreign import (
+    scan_text_foreign_hits,
+)
 from md2site.links import build_clean_tables
 from md2site.model import Diagnostic, Page
 from md2site.nav import build_nav
@@ -26,115 +44,6 @@ _KNOWN_EXTERNAL_MAP_PREFIXES: dict[str, str] = {
     "cargo": "https://doc.rust-lang.org/cargo/",
     "rustc": "https://doc.rust-lang.org/rustc/",
 }
-
-
-@dataclass(frozen=True, slots=True)
-class ForeignSyntaxDetector:
-    """Line-level detector for non-standard or framework-specific Markdown constructs."""
-
-    id: str
-    label: str
-    detect: Callable[[str], str | None]
-
-
-_FOREIGN_DETECTORS: list[ForeignSyntaxDetector] = []
-
-
-def register_foreign_detector(detector: ForeignSyntaxDetector) -> None:
-    """Register or replace a foreign-syntax line detector by ``detector.id``."""
-    for idx, existing in enumerate(_FOREIGN_DETECTORS):
-        if existing.id == detector.id:
-            _FOREIGN_DETECTORS[idx] = detector
-            return
-    _FOREIGN_DETECTORS.append(detector)
-
-
-def get_foreign_detectors() -> tuple[ForeignSyntaxDetector, ...]:
-    """Return registered foreign-syntax detectors in registration order."""
-    return tuple(_FOREIGN_DETECTORS)
-
-
-def _detect_liquid(line: str) -> str | None:
-    if "{%" in line:
-        return "{%"
-    for marker in ("{{ site.", "{{ page.", "{{ layout.", "{{ content", "{{-"):
-        if marker in line:
-            return marker
-    return None
-
-
-def _detect_hugo(line: str) -> str | None:
-    if "{{<" in line:
-        return "{{<"
-    if "{{%" in line:
-        return "{{%"
-    return None
-
-
-def _detect_mdbook(line: str) -> str | None:
-    if "{{#" in line:
-        return "{{#"
-    return None
-
-
-def _detect_mdx_jsx(line: str) -> str | None:
-    stripped = line.lstrip()
-    if stripped.startswith(("export default ", "export const ", "export function ")):
-        return stripped.split()[0]
-    if stripped.startswith("import "):
-        rest = stripped[7:].lstrip()
-        if rest.startswith(('"', "'", "{", "*")) or ' from "' in stripped or " from '" in stripped:
-            return "import"
-    if "<Tabs" in line or "<TabItem" in line:
-        return "<Tabs>" if "<Tabs" in line else "<TabItem>"
-    return None
-
-
-def _detect_docsify(line: str) -> str | None:
-    if "<!-- {docsify-" in line:
-        return "<!-- {docsify-"
-    stripped = line.lstrip()
-    if stripped.startswith(("?> ", "!> ")):
-        return stripped[:2]
-    return None
-
-
-def _detect_myst_sphinx(line: str) -> str | None:
-    stripped = line.lstrip()
-    if stripped.startswith("```{") and "}" in stripped[4:]:
-        return "```{"
-    for role in ("{doc}`", "{ref}`", "{numref}`", "{term}`", "{func}`", "{class}`", "{mod}`"):
-        if role in line:
-            return role
-    return None
-
-
-def _register_default_detectors() -> None:
-    register_foreign_detector(
-        ForeignSyntaxDetector(
-            "liquid", "Liquid templates ({% %}, {{ site.|page. }})", _detect_liquid
-        )
-    )
-    register_foreign_detector(
-        ForeignSyntaxDetector("hugo_shortcode", "Hugo shortcodes ({{< >}}, {{% %}})", _detect_hugo)
-    )
-    register_foreign_detector(
-        ForeignSyntaxDetector("mdbook_directive", "mdBook directives ({{#...}})", _detect_mdbook)
-    )
-    register_foreign_detector(
-        ForeignSyntaxDetector(
-            "mdx_jsx", "MDX ESM imports / JSX components (<Tabs>)", _detect_mdx_jsx
-        )
-    )
-    register_foreign_detector(
-        ForeignSyntaxDetector("docsify", "Docsify callouts & hints (?>, !>)", _detect_docsify)
-    )
-    register_foreign_detector(
-        ForeignSyntaxDetector("myst_sphinx", "MyST/Sphinx directives & roles", _detect_myst_sphinx)
-    )
-
-
-_register_default_detectors()
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,34 +137,6 @@ class DoctorReport:
         }
 
 
-def _strip_inline_code_spans(line: str) -> str:
-    """Fast removal of inline backtick spans for reduced false-positive foreign scans."""
-    if "`" not in line:
-        return line
-    out: list[str] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        if line[i] != "`":
-            j = line.find("`", i)
-            if j == -1:
-                out.append(line[i:])
-                break
-            out.append(line[i:j])
-            i = j
-            continue
-        run = 1
-        while i + run < n and line[i + run] == "`":
-            run += 1
-        tick = "`" * run
-        close = line.find(tick, i + run)
-        if close == -1:
-            out.append(line[i:])
-            break
-        i = close + run
-    return "".join(out)
-
-
 def _scan_foreign_syntax(
     pages: Sequence[Page],
     detectors: Sequence[ForeignSyntaxDetector],
@@ -273,55 +154,10 @@ def _scan_foreign_syntax(
         except OSError:
             continue
 
-        # Pre-check fast path avoids line splitting when no trigger chars exist in document
-        if (
-            "{" not in text
-            and "<T" not in text
-            and "import " not in text
-            and "export " not in text
-            and "?>" not in text
-            and "!>" not in text
-        ):
-            continue
-
-        in_fence = False
-        fence_char = ""
-        fence_len = 0
-        for line_no, raw_line in enumerate(text.splitlines(), start=1):
-            s = raw_line.lstrip()
-            if s.startswith(("```", "~~~")):
-                ch = s[0]
-                cnt = 0
-                while cnt < len(s) and s[cnt] == ch:
-                    cnt += 1
-                if not in_fence:
-                    # Allow MyST directive opener ```{...} to be inspected cleanly on entry line
-                    if s.startswith("```{") and "}" in s[4:]:
-                        for det in detectors:
-                            if det.id == "myst_sphinx":
-                                hit = det.detect(raw_line)
-                                if hit is not None:
-                                    counts[det.id] += 1
-                                    first_hit.setdefault(
-                                        det.id, (rel_str, line_no, raw_line.strip()[:100])
-                                    )
-                    in_fence = True
-                    fence_char = ch
-                    fence_len = cnt
-                    continue
-                if ch == fence_char and cnt >= fence_len and not s[cnt:].strip():
-                    in_fence = False
-                    fence_char = ""
-                    fence_len = 0
-                    continue
-            if in_fence:
-                continue
-
-            cleaned = _strip_inline_code_spans(raw_line)
-            for det in detectors:
-                if det.detect(cleaned) is not None:
-                    counts[det.id] += 1
-                    first_hit.setdefault(det.id, (rel_str, line_no, raw_line.strip()[:100]))
+        page_hits = scan_text_foreign_hits(text, detectors, skip_custom_check=False)
+        for det_id, (cnt, line_no, _marker, snip) in page_hits.items():
+            counts[det_id] += cnt
+            first_hit.setdefault(det_id, (rel_str, line_no, snip))
 
     findings: list[ForeignSyntaxFinding] = []
     for det in detectors:
