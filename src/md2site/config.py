@@ -99,6 +99,16 @@ class RedirectsConfig:
 
 
 @dataclass(frozen=True)
+class IgnoreRuleConfig:
+    """Diagnostic suppression rule under ``ignore`` in ``md2site.config.json``."""
+
+    code: str
+    file: str | None = None
+    target: str | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class ThemePaletteConfig:
     """Color palette tokens for a single theme mode."""
 
@@ -193,6 +203,8 @@ class Config:
     url_prefix: str = ""
     link_map: tuple[tuple[str, str], ...] = ()
     link_ignore: tuple[str, ...] = ()
+    ignore: tuple[IgnoreRuleConfig, ...] = ()
+    baseline: str = ""
     redirects: RedirectsConfig = field(default_factory=RedirectsConfig)
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
@@ -219,6 +231,8 @@ def default_config_dict() -> dict[str, Any]:
         "url_prefix": "",
         "link_map": {},
         "link_ignore": [],
+        "ignore": [],
+        "baseline": "",
         "redirects": {"enabled": True, "formats": ["html"]},
         "nav_mode": "auto",
         "nav_window_threshold": 150,
@@ -739,6 +753,40 @@ def load_config(
         raise ConfigError("Invalid value for 'link_ignore': expected list of strings")
     link_ignore = tuple(item for item in raw_link_ignore if item.strip())
 
+    raw_ignore = merged["ignore"]
+    if not isinstance(raw_ignore, list):
+        raise ConfigError("Invalid value for 'ignore': expected list of objects")
+    ignore_rules: list[IgnoreRuleConfig] = []
+    for idx, entry in enumerate(raw_ignore):
+        if not isinstance(entry, dict):
+            raise ConfigError(f"Invalid value in 'ignore[{idx}]': expected object")
+        code_val = entry.get("code")
+        if not isinstance(code_val, str) or not code_val.strip():
+            raise ConfigError(f"Invalid value in 'ignore[{idx}].code': expected non-empty string")
+        file_val = entry.get("file")
+        if file_val is not None and not isinstance(file_val, str):
+            raise ConfigError(f"Invalid value in 'ignore[{idx}].file': expected string or null")
+        target_val = entry.get("target")
+        if target_val is not None and not isinstance(target_val, str):
+            raise ConfigError(f"Invalid value in 'ignore[{idx}].target': expected string or null")
+        reason_val = entry.get("reason")
+        if reason_val is not None and not isinstance(reason_val, str):
+            raise ConfigError(f"Invalid value in 'ignore[{idx}].reason': expected string or null")
+        unknown_rule_keys = sorted(set(entry) - {"code", "file", "target", "reason"})
+        for uk in unknown_rule_keys:
+            warnings.append(f"Unknown key 'ignore[{idx}].{uk}' will be ignored")
+        ignore_rules.append(
+            IgnoreRuleConfig(
+                code=code_val.strip(),
+                file=file_val,
+                target=target_val,
+                reason=reason_val,
+            )
+        )
+    ignore = tuple(ignore_rules)
+
+    baseline = _require_str(merged, "baseline").strip()
+
     redirects_dict = merged["redirects"]
     redirects_enabled = _require_bool(redirects_dict, "enabled", "redirects")
     raw_formats = redirects_dict["formats"]
@@ -778,6 +826,8 @@ def load_config(
         url_prefix=url_prefix,
         link_map=link_map,
         link_ignore=link_ignore,
+        ignore=ignore,
+        baseline=baseline,
         redirects=redirects_cfg,
         nav_mode=nav_mode,
         nav_window_threshold=nav_window_threshold,

@@ -26,6 +26,8 @@ order: 3
   "url_prefix": "",
   "link_map": {},
   "link_ignore": [],
+  "ignore": [],
+  "baseline": "",
   "redirects": { "enabled": true, "formats": ["html"] },
   "source_link_mode": "relative",
   "remote_repo_url": "",

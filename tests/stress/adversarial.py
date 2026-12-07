@@ -83,6 +83,48 @@ def _build_diag_flood(docs: Path, count: int = 100_000) -> None:
     _write_index(docs, "\n".join(lines) + "\n")
 
 
+def _build_diag_flood_baseline_ignore(docs: Path, count: int = 100_000) -> None:
+    import json
+
+    _build_diag_flood(docs, count=count)
+    # Mix config ignore globs + 80k baseline entries over 100k diagnostics
+    (docs / "md2site.config.json").write_text(
+        json.dumps(
+            {
+                "baseline": "md2site-baseline.json",
+                "ignore": [
+                    {
+                        "code": "MD2S001",
+                        "file": "index.md",
+                        "target": "./missing_0*",
+                        "reason": "bench",
+                    },
+                    {
+                        "code": "MD2S001",
+                        "file": "index.md",
+                        "target": "./missing_1*",
+                        "reason": "bench",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    entries = [
+        {
+            "code": "MD2S001",
+            "file": "index.md",
+            "key": f"target:./missing_{i}.md",
+            "count": 1,
+        }
+        for i in range(20_000, count)
+    ]
+    (docs / "md2site-baseline.json").write_text(
+        json.dumps({"version": 1, "entries": entries}),
+        encoding="utf-8",
+    )
+
+
 def _build_invalid_utf8(docs: Path) -> None:
     _write_index(docs, "# Home\n\n- [Bad](bad.md)\n")
     (docs / "bad.md").write_bytes(b"# Bad UTF-8\n\n\xff\xfe\xfd valid suffix\n")
@@ -343,6 +385,14 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
             mode="diag_flood",
             timeout=25.0,
             params="warnings=100000",
+        ),
+        AdversarialCase(
+            "diag_flood_baseline_ignore_100k",
+            "diagnostics",
+            _build_diag_flood_baseline_ignore,
+            mode="diag_flood",
+            timeout=25.0,
+            params="warnings=100000,ignore+baseline",
         ),
         # --- Unusual filenames ---
         AdversarialCase("weird_filenames", "names", _build_weird_filenames),

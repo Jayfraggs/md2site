@@ -1267,6 +1267,16 @@ def parse(
         page.meta["_parse_diagnostics"] = parse_diags
     else:
         page.meta.pop("_parse_diagnostics", None)
+    if "md2site-ignore" in body:
+        from md2site.suppress import extract_inline_suppressions
+
+        inline_sup = extract_inline_suppressions(tokens, page_rel_str)
+        if inline_sup is not None:
+            page.meta["_inline_suppressions"] = inline_sup
+        else:
+            page.meta.pop("_inline_suppressions", None)
+    else:
+        page.meta.pop("_inline_suppressions", None)
     if has_mermaid:
         page.meta["_has_mermaid"] = True
     else:

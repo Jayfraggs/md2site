@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from md2site import __version__
+from md2site.baseline import BaselineError, write_baseline_file
 from md2site.build import run_pipeline
 from md2site.config import Config, ConfigError, load_config
 from md2site.diagnostics import format_diagnostic, to_json
@@ -119,8 +120,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Show informational diagnostics in terminal output.",
     )
+    build_parser_cmd.add_argument(
+        "--baseline",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="FILE",
+        help="Apply baseline JSON file (default: configured baseline or md2site-baseline.json).",
+    )
 
-    # md2site check [PATH] [--config FILE] [--strict] [--json] [-v]
+    # md2site check [PATH] [--config FILE] [--strict] [--json] [-v] [--baseline [FILE]]
     check_parser = subparsers.add_parser(
         "check",
         help="Validate links and references without writing output.",
@@ -158,6 +167,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--verbose",
         action="store_true",
         help="Show informational diagnostics in terminal output.",
+    )
+    check_parser.add_argument(
+        "--baseline",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="FILE",
+        help="Demote baselined diagnostics to info (default: md2site-baseline.json).",
+    )
+    check_parser.add_argument(
+        "--update-baseline",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="FILE",
+        help="Write/refresh the deterministic baseline JSON file and exit 0.",
     )
 
     # md2site fix [PATH] [--config FILE] [--write] [--force] [--json]
@@ -408,8 +433,13 @@ def _handle_build(args: argparse.Namespace) -> int:
         if not args.quiet:
             for warn in cfg.warnings:
                 print(f"warning: {warn}", file=sys.stderr)
-        result = run_pipeline(cfg, drafts=args.drafts, write=True)
-    except (ConfigError, OSError) as exc:
+        result = run_pipeline(
+            cfg,
+            drafts=args.drafts,
+            write=True,
+            baseline_path=getattr(args, "baseline", None),
+        )
+    except (ConfigError, BaselineError, OSError) as exc:
         print(f"md2site build: {exc}", file=sys.stderr)
         return 2
 
@@ -440,11 +470,16 @@ def _handle_build(args: argparse.Namespace) -> int:
         warn_cnt = sum(1 for d in diags if d.level == "warning")
         info_cnt = sum(1 for d in diags if d.level == "info")
         info_part = f", {info_cnt} infos" if verbose else ""
+        bl_part = (
+            f" ({result.baseline_new_count} new, {result.baselined_count} baselined)"
+            if result.baseline_active
+            else ""
+        )
         print(
             f"Built {len(result.site.pages)} pages "
             f"({len(result.written_files)} written, {result.skipped_count} unchanged, "
             f"{len(result.removed_files)} removed) in {result.duration_ms} ms "
-            f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]",
+            f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]{bl_part}",
             file=sys.stderr,
         )
 
@@ -454,13 +489,48 @@ def _handle_build(args: argparse.Namespace) -> int:
 
 
 def _handle_check(args: argparse.Namespace) -> int:
+    bl_arg = getattr(args, "baseline", None)
+    upd_arg = getattr(args, "update_baseline", None)
+    if bl_arg is not None and upd_arg is not None:
+        print(
+            "md2site check: --baseline and --update-baseline cannot be combined",
+            file=sys.stderr,
+        )
+        return 2
+
     try:
         cfg = _load_cli_config(args.path, config_file=args.config)
         if not args.json_output:
             for warn in cfg.warnings:
                 print(f"warning: {warn}", file=sys.stderr)
-        result = run_pipeline(cfg, drafts=False, write=False)
-    except (ConfigError, OSError) as exc:
+        if upd_arg is not None:
+            result = run_pipeline(
+                cfg,
+                drafts=False,
+                write=False,
+                apply_configured_baseline=False,
+            )
+            bl_path, bl_entries = write_baseline_file(cfg, result.diagnostics, upd_arg)
+            if args.json_output:
+                print(
+                    to_json(
+                        result.diagnostics,
+                        pages=len(result.site.pages),
+                        duration_ms=result.duration_ms,
+                    ),
+                    file=sys.stdout,
+                )
+            else:
+                covered = sum(e.count for e in bl_entries)
+                print(
+                    f"Updated baseline {bl_path} "
+                    f"({len(bl_entries)} entries covering {covered} diagnostics)",
+                    file=sys.stderr,
+                )
+            return 0
+
+        result = run_pipeline(cfg, drafts=False, write=False, baseline_path=bl_arg)
+    except (ConfigError, BaselineError, OSError) as exc:
         print(f"md2site check: {exc}", file=sys.stderr)
         return 2
 
@@ -501,9 +571,14 @@ def _handle_check(args: argparse.Namespace) -> int:
         warn_cnt = sum(1 for d in diags if d.level == "warning")
         info_cnt = sum(1 for d in diags if d.level == "info")
         info_part = f", {info_cnt} infos" if verbose else ""
+        bl_part = (
+            f" ({result.baseline_new_count} new, {result.baselined_count} baselined)"
+            if result.baseline_active
+            else ""
+        )
         print(
             f"Checked {page_count} pages in {duration_ms} ms "
-            f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]",
+            f"[{err_cnt} errors, {warn_cnt} warnings{info_part}]{bl_part}",
             file=sys.stderr,
         )
         if unified_diff:

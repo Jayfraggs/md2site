@@ -17,8 +17,9 @@ from md2site.assets import (
     validate_safe_output_dir,
     write_if_changed,
 )
+from md2site.baseline import apply_baseline, load_baseline_file, resolve_baseline_path
 from md2site.config import Config
-from md2site.diagnostics import MD2S019
+from md2site.diagnostics import MD2S019, sort_key
 from md2site.gitdates import apply_git_dates
 from md2site.links import resolve_site_with_index
 from md2site.llms import build_llms_outputs, is_llms_eligible
@@ -39,6 +40,7 @@ from md2site.render import (
 from md2site.scanner import scan
 from md2site.search import build_search_payloads
 from md2site.site_files import build_robots_txt, build_sitemap_xml, collect_passthrough_files
+from md2site.suppress import apply_suppressions
 from md2site.tags import build_tag_index
 
 
@@ -53,6 +55,9 @@ class BuildResult:
     removed_files: list[Path]
     duration_ms: int
     generated_landing: bool = False
+    baseline_active: bool = False
+    baseline_new_count: int = 0
+    baselined_count: int = 0
 
 
 def _clear_type_conflict(out_dir: Path, dest: Path) -> None:
@@ -96,6 +101,8 @@ def run_pipeline(
     *,
     drafts: bool = False,
     write: bool = True,
+    baseline_path: str | None = None,
+    apply_configured_baseline: bool = True,
 ) -> BuildResult:
     """Execute the two-pass md2site pipeline.
 
@@ -132,17 +139,23 @@ def run_pipeline(
         diagnostics=[*scan_diags, *nav_diags],
     )
     site_index = resolve_site_with_index(site)
-    prev_diag_len = len(site.diagnostics)
     tag_index = build_tag_index(site.pages, config, site.diagnostics)
-    if len(site.diagnostics) > prev_diag_len:
-        site.diagnostics.sort(
-            key=lambda d: (
-                d.file,
-                d.line if d.line is not None else 0,
-                d.code,
-                d.message,
-            )
-        )
+    site.diagnostics = apply_suppressions(site, site.diagnostics, config)
+
+    baseline_active = False
+    baseline_new_count = 0
+    baselined_count = 0
+    if apply_configured_baseline and (baseline_path is not None or config.baseline.strip()):
+        resolved_bl = resolve_baseline_path(config, baseline_path)
+        if resolved_bl is not None:
+            entries = load_baseline_file(resolved_bl)
+            bl_res = apply_baseline(site.diagnostics, entries, resolved_bl.name)
+            site.diagnostics = list(bl_res.diagnostics)
+            baseline_active = True
+            baseline_new_count = bl_res.new_count
+            baselined_count = bl_res.baselined_count
+
+    site.diagnostics.sort(key=sort_key)
 
     if not write:
         duration_ms = int((time.perf_counter() - t0) * 1000)
@@ -153,6 +166,9 @@ def run_pipeline(
             skipped_count=0,
             removed_files=[],
             duration_ms=duration_ms,
+            baseline_active=baseline_active,
+            baseline_new_count=baseline_new_count,
+            baselined_count=baselined_count,
         )
 
     out_dir = config.output_dir
@@ -471,4 +487,7 @@ def run_pipeline(
         removed_files=removed_files,
         duration_ms=duration_ms,
         generated_landing=generated_landing,
+        baseline_active=baseline_active,
+        baseline_new_count=baseline_new_count,
+        baselined_count=baselined_count,
     )
