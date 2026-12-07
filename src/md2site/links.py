@@ -63,9 +63,16 @@ Kind = Literal[
 _FRAG_LINE_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
 _COLON_LINE_RE = re.compile(r":(\d+)(?:-(\d+))?$")
 _WINDOWS_DRIVE_RE = re.compile(r"^([A-Za-z]:)/(.*)$")
-_INDEX_CANDIDATES = ("index.md", "index.markdown", "README.md", "README.markdown")
+_INDEX_CANDIDATES = (
+    "index.md",
+    "index.mdx",
+    "index.markdown",
+    "README.md",
+    "README.mdx",
+    "README.markdown",
+)
 _INDEX_PRECEDENCE = {name: idx for idx, name in enumerate(_INDEX_CANDIDATES)}
-_MD_EXTENSIONS = frozenset({".md", ".markdown"})
+_MD_EXTENSIONS = frozenset({".md", ".mdx", ".markdown"})
 _DOT_POSIX = PurePosixPath(".")
 _MAX_SCHEME_LEN = 64
 _DANGEROUS_SCHEMES = frozenset({"javascript", "data", "vbscript"})
@@ -290,7 +297,12 @@ def build_clean_tables(
         by_out_path_lower.setdefault(out_str.lower(), page)
 
         clean_str = rel.with_suffix("").as_posix()
-        ext_rank = 0 if rel.suffix.lower() == ".md" else 1
+        ext_lower = rel.suffix.lower()
+        ext_rank = (
+            0
+            if ext_lower == ".md"
+            else (1 if ext_lower == ".mdx" else (2 if ext_lower == ".markdown" else 3))
+        )
         prev_rank = clean_file_rank.get(clean_str)
         if prev_rank is None or ext_rank < prev_rank:
             clean_file_rank[clean_str] = ext_rank
@@ -1733,6 +1745,7 @@ def _scan_docs_non_md_and_dirs(
     output_dir: Path,
     *,
     exclude: tuple[str, ...] = (),
+    include_mdx: bool = True,
 ) -> tuple[list[PurePosixPath], set[PurePosixPath]]:
     """List non-Markdown files and subdirectories under ``docs_dir`` in one pass."""
     files_result: list[PurePosixPath] = []
@@ -1741,6 +1754,7 @@ def _scan_docs_non_md_and_dirs(
     out_norm = output_dir.resolve()
     out_inside_docs = out_norm == docs_norm or _is_within(out_norm, docs_norm)
     matcher = ExcludeMatcher(exclude) if exclude else None
+    page_exts = _MD_EXTENSIONS if include_mdx else frozenset({".md", ".markdown"})
 
     def _walk(curr: Path, rel: PurePosixPath | None) -> None:
         if out_inside_docs and curr == out_norm:
@@ -1766,7 +1780,7 @@ def _scan_docs_non_md_and_dirs(
             elif entry.is_file(follow_symlinks=True):
                 if matcher is not None and matcher.matches_file(entry_rel):
                     continue
-                if Path(name).suffix.lower() in _MD_EXTENSIONS:
+                if Path(name).suffix.lower() in page_exts:
                     continue
                 files_result.append(entry_rel)
 
@@ -1780,9 +1794,15 @@ def _scan_docs_non_md_files(
     output_dir: Path,
     *,
     exclude: tuple[str, ...] = (),
+    include_mdx: bool = True,
 ) -> list[PurePosixPath]:
     """List non-Markdown files under ``docs_dir`` (skipping output_dir and excluded dirs)."""
-    files, _dirs = _scan_docs_non_md_and_dirs(docs_dir, output_dir, exclude=exclude)
+    files, _dirs = _scan_docs_non_md_and_dirs(
+        docs_dir,
+        output_dir,
+        exclude=exclude,
+        include_mdx=include_mdx,
+    )
     return files
 
 
@@ -1813,6 +1833,7 @@ def build_index(site: Site) -> SiteIndex:
         docs_dir,
         site.config.output_dir,
         exclude=site.config.exclude,
+        include_mdx=site.config.mdx,
     )
     clean_tables = build_clean_tables(
         pages_by_rel,

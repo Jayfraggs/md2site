@@ -1,0 +1,10 @@
+site_name: Demo
+nav:
+  - Home: index.md
+  - Guide:
+      - Setup: guide/setup.md
+      - Usage: guide/usage.md
+  - Reference:
+      - reference/api.md
+  - About: about.md
+  - Ghost: ghost.md

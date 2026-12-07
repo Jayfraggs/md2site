@@ -1,0 +1,74 @@
+{
+ "name": "jekyll_like",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {
+    "url_prefix": "/docs"
+   },
+   "cases": [
+    {
+     "type": "link",
+     "feature": "aliases",
+     "page": "index.md",
+     "text": "Config",
+     "target": "configuration.html"
+    },
+    {
+     "type": "link",
+     "feature": "url_prefix",
+     "page": "index.md",
+     "text": "Front matter",
+     "target": "front-matter.html"
+    },
+    {
+     "type": "link",
+     "feature": "aliases",
+     "page": "index.md",
+     "text": "Old front matter",
+     "target": "front-matter.html"
+    },
+    {
+     "type": "link",
+     "feature": "aliases",
+     "page": "index.md",
+     "text": "By slug",
+     "target": "config-slug.html"
+    },
+    {
+     "type": "diagnostics",
+     "feature": "url_prefix",
+     "id": "only-real-breaks",
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 7
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 8
+      }
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "redirects",
+     "page": "frontmatter/index.html",
+     "scope": "page",
+     "id": "redirect-stub",
+     "regex": [
+      "http-equiv=\"refresh\" content=\"0;\\s*url=\\.\\./front-matter\\.html\"",
+      "name=\"robots\" content=\"noindex"
+     ],
+     "contains": [
+      "front-matter.html"
+     ]
+    }
+   ]
+  }
+ ]
+}

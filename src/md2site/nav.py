@@ -196,7 +196,14 @@ def resolve_nav(
                     raw_part = (
                         p_rel.parent.name
                         if p_rel.name.lower()
-                        in ("index.md", "index.markdown", "readme.md", "readme.markdown")
+                        in (
+                            "index.md",
+                            "index.mdx",
+                            "index.markdown",
+                            "readme.md",
+                            "readme.mdx",
+                            "readme.markdown",
+                        )
                         and p_rel.parent != PurePosixPath(".")
                         else p_rel.stem
                     )

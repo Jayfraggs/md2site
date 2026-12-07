@@ -1065,6 +1065,7 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["math_display"] = _render_math_display
     md.renderer.rules["s_open"] = lambda _t, _i, _o, _e: "<del>"
     md.renderer.rules["s_close"] = lambda _t, _i, _o, _e: "</del>"
+    md.options["md2site_mdx"] = bool(config.mdx)
 
     return md
 
@@ -1223,6 +1224,14 @@ def parse(
         offset = body_line_offset
 
     page_rel_str = page.rel.as_posix()
+    mdx_diags: list[Diagnostic] = []
+    if page.rel.suffix.lower() == ".mdx" and bool(engine.options.get("md2site_mdx", True)):
+        from md2site.mdx import preprocess_mdx
+
+        mdx_res = preprocess_mdx(body, page_rel_str, body_line_offset=offset)
+        body = mdx_res.text
+        mdx_diags.extend(mdx_res.diagnostics)
+
     env: dict[str, Any] = {
         "headings": [],
         "heading_diagnostics": [],
@@ -1238,7 +1247,7 @@ def parse(
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
 
-    parse_diags: list[Diagnostic] = []
+    parse_diags: list[Diagnostic] = list(mdx_diags)
     for line_no, hid in env.get("heading_diagnostics", []):
         parse_diags.append(
             Diagnostic(

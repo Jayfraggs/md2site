@@ -1,0 +1,79 @@
+{
+ "name": "attr_lists",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "html",
+     "feature": "attr_lists",
+     "page": "attr.md",
+     "scope": "article",
+     "id": "heading-ids-classes",
+     "regex": [
+      "<h3[^>]*id=\"attr-style\"",
+      "<h3[^>]*class=\"[^\"]*some-class",
+      "<h3[^>]*id=\"pymd-style\""
+     ],
+     "not_contains": [
+      "{ #attr-style",
+      "{: #pymd-style"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "attr_lists",
+     "page": "attr.md",
+     "scope": "article",
+     "id": "block-ids",
+     "regex": [
+      "<p[^>]*id=\"para-id\"",
+      "<li[^>]*id=\"item-id\""
+     ],
+     "not_contains": [
+      "{ #para-id }",
+      "{ #item-id }"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "attr_lists",
+     "page": "attr.md",
+     "scope": "article",
+     "id": "link-and-image-attrs",
+     "regex": [
+      "<a[^>]*class=\"[^\"]*md-button[^\"]*\"",
+      "<img[^>]*width=\"300\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "attr_lists",
+     "page": "attr.md",
+     "scope": "article",
+     "id": "allowlist-blocks-unsafe",
+     "not_contains": [
+      "onclick",
+      "color:red",
+      "{ onclick"
+     ],
+     "contains": [
+      "{ braces }"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "attr_lists",
+     "id": "anchors-valid",
+     "only_files": [
+      "other.md"
+     ],
+     "exact": true,
+     "expect": []
+    }
+   ]
+  }
+ ]
+}

@@ -13,7 +13,14 @@ from markdown_it.token import Token
 
 from md2site.model import Page
 
-_INDEX_NAMES = ("index.md", "index.markdown", "README.md", "README.markdown")
+_INDEX_NAMES = (
+    "index.md",
+    "index.mdx",
+    "index.markdown",
+    "README.md",
+    "README.mdx",
+    "README.markdown",
+)
 
 
 def _parent_parts(path: PurePosixPath) -> tuple[str, ...]:
@@ -203,7 +210,7 @@ def resolve_wikilink_page(
     result: tuple[Page | None, tuple[str, ...], str | None] = (None, (), None)
     lower = norm.lower()
     has_slash = "/" in norm
-    has_md_ext = lower.endswith((".md", ".markdown"))
+    has_md_ext = lower.endswith((".md", ".mdx", ".markdown"))
     page_meta = index.page_meta
 
     # 1. Exact path (when folder path or explicit .md/.markdown extension is given)

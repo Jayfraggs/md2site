@@ -22,7 +22,7 @@ MAX_SUGGESTED_PATCHES = 500
 FIXABLE_CODES: frozenset[str] = frozenset({MD2S001, MD2S002, MD2S005, MD2S006})
 
 _NON_DOC_EXCLUDE_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__"})
-_MD_EXTS = frozenset({".md", ".markdown"})
+_MD_EXTS = frozenset({".md", ".mdx", ".markdown"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,7 +302,7 @@ def _resolve_patch_dest(
         for p in site.pages:
             cand = _rel_candidate(p.rel.as_posix(), source_dir, old_path)
             if strip_ext:
-                for ext in (".md", ".markdown"):
+                for ext in (".md", ".mdx", ".markdown"):
                     if cand.endswith(ext):
                         cand = cand[: -len(ext)]
                         break

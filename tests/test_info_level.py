@@ -30,7 +30,7 @@ def test_info_diagnostics_do_not_fail_check_strict_build_or_hook(
         '# Home { onclick="alert(1)" }\n\nWelcome!\n',
         encoding="utf-8",
     )
-    (docs / "guide.mdx").write_text("# MDX skipped\n", encoding="utf-8")
+    (docs / "guide.rst").write_text("RST skipped\n===========\n", encoding="utf-8")
 
     # 1. check exits 0 and hides info diagnostics by default
     rc_chk = main(["check", str(docs)])

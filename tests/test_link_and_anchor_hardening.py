@@ -373,7 +373,13 @@ def test_truthful_directory_diagnostic_and_skipped_extension_notices(tmp_path: P
         encoding="utf-8",
     )
 
-    cfg = Config(docs_dir=docs, output_dir=out, repo_root=tmp_path, exclude=("excluded_dir/**",))
+    cfg = Config(
+        docs_dir=docs,
+        output_dir=out,
+        repo_root=tmp_path,
+        exclude=("excluded_dir/**",),
+        mdx=False,
+    )
     res = run_pipeline(cfg, write=True)
 
     by_target = {d.target: d for d in res.diagnostics}

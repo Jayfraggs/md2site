@@ -17,6 +17,7 @@ from md2site.titles import page_title
 
 DEFAULT_EXCLUDE_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__"})
 MARKDOWN_EXTENSIONS = frozenset({".md", ".markdown"})
+MDX_MARKDOWN_EXTENSIONS = frozenset({".md", ".mdx", ".markdown"})
 DOC_LIKE_SKIP_EXTENSIONS = frozenset({".mdx", ".rst", ".adoc", ".txt"})
 _PASSTHROUGH_TXT_NAMES = frozenset({"robots.txt", "humans.txt", "ads.txt"})
 
@@ -146,6 +147,8 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
     raw_entries: list[tuple[PurePosixPath, Path, bool]] = []
     skipped_doc_exts: Counter[str] = Counter()
 
+    allowed_exts = MDX_MARKDOWN_EXTENSIONS if config.mdx else MARKDOWN_EXTENSIONS
+
     def _walk(current_dir: Path, rel_dir: PurePosixPath | None) -> None:
         with os.scandir(current_dir) as it:
             entries = sorted(it, key=lambda e: e.name)
@@ -176,7 +179,7 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                 if matcher.matches_file(entry_rel):
                     continue
                 suffix = os.path.splitext(name)[1].lower()
-                if suffix not in MARKDOWN_EXTENSIONS:
+                if suffix not in allowed_exts:
                     if (
                         suffix in DOC_LIKE_SKIP_EXTENSIONS
                         and name.lower() not in _PASSTHROUGH_TXT_NAMES

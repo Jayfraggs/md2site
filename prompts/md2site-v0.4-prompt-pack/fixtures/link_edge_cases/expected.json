@@ -1,0 +1,259 @@
+{
+ "name": "link_edge_cases",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "link",
+     "feature": "link_schemes",
+     "page": "index.md",
+     "text": "irc",
+     "external_href": "irc://irc.libera.chat/#jekyll"
+    },
+    {
+     "type": "link",
+     "feature": "link_schemes",
+     "page": "index.md",
+     "text": "ftp",
+     "external_href": "ftp://example.com/file"
+    },
+    {
+     "type": "link",
+     "feature": "link_schemes",
+     "page": "index.md",
+     "text": "ssh",
+     "external_href": "ssh://git@example.com/repo.git"
+    },
+    {
+     "type": "link",
+     "feature": "link_schemes",
+     "page": "index.md",
+     "text": "slack",
+     "external_href": "slack://channel?team=T1"
+    },
+    {
+     "type": "link",
+     "feature": "link_schemes",
+     "page": "index.md",
+     "text": "sms",
+     "external_href": "sms:+15551234567"
+    },
+    {
+     "type": "html",
+     "feature": "link_hidden_dirs",
+     "page": "index.md",
+     "scope": "page",
+     "id": "hidden-dir-file-link",
+     "regex": [
+      "href=\"[^\"]*\\.github/ci\\.yml\""
+     ],
+     "not_contains": [
+      "class=\"broken-link\""
+     ]
+    },
+    {
+     "type": "link",
+     "feature": "query_only_links",
+     "page": "index.md",
+     "text": "search",
+     "target": "index.html",
+     "query": "q=term"
+    },
+    {
+     "type": "link",
+     "feature": "query_only_links",
+     "page": "index.md",
+     "text": "search root",
+     "target": "index.html",
+     "query": "q=term"
+    },
+    {
+     "type": "link",
+     "feature": "query_only_links",
+     "page": "page.md",
+     "text": "Search this page",
+     "target": "page.html",
+     "query": "q=term"
+    },
+    {
+     "type": "link",
+     "feature": "html_anchors",
+     "page": "index.md",
+     "text": "html anchor",
+     "target": "page.html",
+     "fragment": "html-anchor"
+    },
+    {
+     "type": "link",
+     "feature": "html_anchors",
+     "page": "index.md",
+     "text": "name anchor",
+     "target": "page.html",
+     "fragment": "old-name-anchor"
+    },
+    {
+     "type": "link",
+     "feature": "html_anchors",
+     "page": "index.md",
+     "text": "raw h2",
+     "target": "page.html",
+     "fragment": "raw-h2"
+    },
+    {
+     "type": "link",
+     "feature": "html_anchors",
+     "page": "index.md",
+     "text": "footnote",
+     "target": "page.html",
+     "fragment": "fn1"
+    },
+    {
+     "type": "link",
+     "feature": "html_anchors",
+     "page": "index.md",
+     "text": "span id",
+     "target": "page.html",
+     "fragment": "span-id"
+    },
+    {
+     "type": "diagnostics",
+     "feature": "link_schemes",
+     "id": "schemes-not-local",
+     "absent": [
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 3
+      },
+      {
+       "code": "MD2S002",
+       "file": "index.md",
+       "line": 3
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 4
+      },
+      {
+       "code": "MD2S002",
+       "file": "index.md",
+       "line": 4
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 5
+      },
+      {
+       "code": "MD2S002",
+       "file": "index.md",
+       "line": 5
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 6
+      },
+      {
+       "code": "MD2S002",
+       "file": "index.md",
+       "line": 6
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 7
+      },
+      {
+       "code": "MD2S002",
+       "file": "index.md",
+       "line": 7
+      }
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "link_hidden_dirs",
+     "id": "hidden-dir-not-missing",
+     "absent": [
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 8
+      },
+      {
+       "code": "MD2S002",
+       "file": "index.md",
+       "line": 8
+      }
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "query_only_links",
+     "id": "query-only-not-a-directory",
+     "absent": [
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 9
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 10
+      },
+      {
+       "code": "MD2S001",
+       "file": "page.md",
+       "line": 10
+      }
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "html_anchors",
+     "id": "html-ids-are-anchors",
+     "absent": [
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 11
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 12
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 13
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 14
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 15
+      }
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "link_edge_cases",
+     "id": "umbrella-no-false-positives",
+     "exact": true,
+     "expect": []
+    }
+   ]
+  }
+ ]
+}

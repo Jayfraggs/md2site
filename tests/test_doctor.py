@@ -85,7 +85,7 @@ def test_doctor_recommendations_and_real_recheck_accuracy(tmp_path: Path) -> Non
         encoding="utf-8",
     )
 
-    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=repo)
+    cfg = Config(docs_dir=docs, output_dir=docs / "_site", repo_root=repo, mdx=False)
     report = run_doctor(cfg)
     assert report.alias_pages == 1
     assert report.skipped_by_ext == {".mdx": 1}

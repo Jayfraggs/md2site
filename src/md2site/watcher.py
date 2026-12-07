@@ -30,7 +30,7 @@ from md2site.server import first_page_url, start_server, stop_server
 from md2site.titles import page_title
 
 _EDITOR_TEMP_SUFFIXES = (".swp", ".swo", ".swx", ".tmp", "~")
-_MD_EXTENSIONS = frozenset({".md", ".markdown"})
+_MD_EXTENSIONS = frozenset({".md", ".mdx", ".markdown"})
 
 
 def should_ignore_path(path: Path, config: Config) -> bool:

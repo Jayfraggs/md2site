@@ -1,0 +1,50 @@
+{
+ "name": "mkdocs_nav",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {
+    "nav_from": "mkdocs"
+   },
+   "cases": [
+    {
+     "type": "nav_order",
+     "feature": "nav_mkdocs",
+     "id": "mkdocs-order-and-labels",
+     "page": "index.md",
+     "labels": [
+      "Home",
+      "Guide",
+      "Setup",
+      "Usage",
+      "Reference",
+      "API Reference",
+      "About"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "nav_mkdocs",
+     "id": "missing-nav-entry",
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S020",
+       "file": "mkdocs.yml",
+       "line": 10
+      }
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "nav_mkdocs",
+     "id": "yml-not-a-page",
+     "absent": [
+      "mkdocs.html"
+     ]
+    }
+   ]
+  }
+ ]
+}

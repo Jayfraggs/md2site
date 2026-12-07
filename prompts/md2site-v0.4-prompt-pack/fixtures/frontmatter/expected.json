@@ -1,0 +1,121 @@
+{
+ "name": "frontmatter",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "html",
+     "feature": "frontmatter_yaml",
+     "page": "folded.md",
+     "scope": "page",
+     "id": "folded-description",
+     "contains": [
+      "<meta name=\"description\" content=\"Folded text continues here.\">"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "frontmatter_yaml",
+     "page": "literal.md",
+     "scope": "page",
+     "id": "literal-description",
+     "regex": [
+      "<meta name=\"description\" content=\"Line one\\s+Line two\">"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "frontmatter_yaml",
+     "page": "crlf.md",
+     "scope": "page",
+     "id": "crlf-folded",
+     "contains": [
+      "<meta name=\"description\" content=\"Windows folded text.\">"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "frontmatter_yaml",
+     "page": "comments.md",
+     "scope": "page",
+     "id": "comments-ignored",
+     "regex": [
+      "<title>[^<]*Commented[^<]*</title>"
+     ],
+     "not_contains": [
+      "trailing comment"
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "frontmatter_yaml",
+     "id": "tags-from-yaml-lists",
+     "exists": [
+      "tags/alpha.html",
+      "tags/beta.html",
+      "tags/gamma-delta.html",
+      "tags/epsilon.html",
+      "tags/zeta.html"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "frontmatter_yaml",
+     "page": "nested.md",
+     "scope": "page",
+     "id": "nested-maps-ok",
+     "contains": [
+      "<meta name=\"description\" content=\"Nested ok.\">"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "frontmatter_yaml",
+     "page": "quoted.md",
+     "scope": "page",
+     "id": "quoted-multiline",
+     "regex": [
+      "<title>[^<]*Quoted multi-line title[^<]*</title>"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "frontmatter_toml",
+     "page": "toml.md",
+     "scope": "page",
+     "id": "toml-title",
+     "regex": [
+      "<title>[^<]*TOML title[^<]*</title>"
+     ],
+     "contains": [
+      "<meta name=\"description\" content=\"From TOML.\">"
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "frontmatter_toml",
+     "id": "toml-tags",
+     "exists": [
+      "tags/toml-tag.html"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "frontmatter_yaml",
+     "id": "only-the-invalid-one",
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S009",
+       "file": "invalid.md",
+       "line": 1
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

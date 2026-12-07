@@ -1,0 +1,82 @@
+{
+ "name": "mdx_like",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "link",
+     "feature": "mdx",
+     "page": "index.md",
+     "text": "to mdx",
+     "target": "intro.html"
+    },
+    {
+     "type": "html",
+     "feature": "mdx",
+     "page": "intro.mdx",
+     "scope": "article",
+     "id": "mdx-esm-stripped",
+     "not_contains": [
+      "import Tabs",
+      "export const",
+      "@theme/Tabs"
+     ],
+     "contains": [
+      "<strong>markdown</strong>",
+      "{1 + 1}"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "mdx_tabs",
+     "page": "intro.mdx",
+     "scope": "article",
+     "id": "docusaurus-tabs",
+     "regex": [
+      "role=\"tab\"[^>]*>npm<",
+      "role=\"tab\"[^>]*>yarn<"
+     ],
+     "count": {
+      "role=\"tab\"": 2
+     },
+     "not_contains": [
+      "<Tabs>",
+      "<TabItem"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "mdx",
+     "page": "intro.mdx",
+     "scope": "article",
+     "id": "unknown-component-placeholder",
+     "contains": [
+      "data-component=\"Foo\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "mdx",
+     "page": "intro.mdx",
+     "scope": "article",
+     "id": "docusaurus-admonition",
+     "regex": [
+      "class=\"callout callout-note\""
+     ],
+     "not_contains": [
+      ":::note"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "mdx",
+     "id": "foreign-syntax-notice",
+     "contains_code": "MD2S016"
+    }
+   ]
+  }
+ ]
+}

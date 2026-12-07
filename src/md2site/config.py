@@ -205,6 +205,7 @@ class Config:
     link_ignore: tuple[str, ...] = ()
     ignore: tuple[IgnoreRuleConfig, ...] = ()
     baseline: str = ""
+    mdx: bool = True
     redirects: RedirectsConfig = field(default_factory=RedirectsConfig)
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
@@ -233,6 +234,7 @@ def default_config_dict() -> dict[str, Any]:
         "link_ignore": [],
         "ignore": [],
         "baseline": "",
+        "mdx": True,
         "redirects": {"enabled": True, "formats": ["html"]},
         "nav_mode": "auto",
         "nav_window_threshold": 150,
@@ -786,6 +788,7 @@ def load_config(
     ignore = tuple(ignore_rules)
 
     baseline = _require_str(merged, "baseline").strip()
+    mdx = _require_bool(merged, "mdx")
 
     redirects_dict = merged["redirects"]
     redirects_enabled = _require_bool(redirects_dict, "enabled", "redirects")
@@ -828,6 +831,7 @@ def load_config(
         link_ignore=link_ignore,
         ignore=ignore,
         baseline=baseline,
+        mdx=mdx,
         redirects=redirects_cfg,
         nav_mode=nav_mode,
         nav_window_threshold=nav_window_threshold,

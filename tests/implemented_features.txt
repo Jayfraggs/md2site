@@ -31,3 +31,5 @@ url_prefix
 redirects
 link_map
 link_ignore
+mdx
+mdx_tabs

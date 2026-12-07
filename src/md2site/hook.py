@@ -10,7 +10,7 @@ from md2site.build import run_pipeline
 from md2site.config import Config, ConfigError, load_config
 from md2site.diagnostics import format_diagnostics
 
-_MD_EXTENSIONS = frozenset({".md", ".markdown"})
+_MD_EXTENSIONS = frozenset({".md", ".mdx", ".markdown"})
 _DEFAULT_DOC_DIR_NAMES = frozenset({"docs", "doc", "documentation"})
 
 
