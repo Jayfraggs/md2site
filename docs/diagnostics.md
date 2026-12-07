@@ -28,6 +28,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S013`](#md2s013) | Duplicate explicit heading ID | `warning` | no | 0.3.0 |
 | [`MD2S014`](#md2s014) | Math expression exceeds max_length | `warning` | no | 0.3.0 |
 | [`MD2S015`](#md2s015) | Unterminated container or nesting limit | `warning` | no | 0.3.0 |
+| [`MD2S016`](#md2s016) | Skipped non-Markdown files | `warning` | no | 0.4.0 |
 
 ## Details
 
@@ -150,3 +151,11 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** A `:::` container reached end-of-file without a matching closing `:::` line, or block container nesting exceeded the depth cap.
 - **Example:** `::: warning\nUnclosed container body`
 - **Fix:** Add a closing `:::` line for every opened container and keep nesting bounded.
+
+### MD2S016 {#md2s016}
+
+**Skipped non-Markdown files** (`warning`, since `0.4.0`, auto-fixable: `false`)
+
+- **Cause:** Files with doc-like extensions such as `.mdx`, `.rst`, `.adoc`, or `.txt` were found under `docs_dir` and skipped rather than rendered as HTML pages.
+- **Example:** `89 .mdx files were not built`
+- **Fix:** Convert files to `.md` or add them to `exclude` if intentionally omitted.

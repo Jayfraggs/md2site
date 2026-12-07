@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Sequence
+from html.parser import HTMLParser
 from types import SimpleNamespace
 from typing import Any
 
@@ -734,6 +735,93 @@ def _extract_plain_text(tokens: Sequence[Token]) -> str:
             if text:
                 chunks.append(text)
     return " ".join(chunks)
+
+
+class _AnchorHTMLParser(HTMLParser):
+    """Linear single-pass extractor for ``id`` and ``name`` attributes on HTML start tags."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        _ = tag
+        for attr_name, attr_val in attrs:
+            if attr_val and attr_name in ("id", "name"):
+                source = "html_id" if attr_name == "id" else "html_name"
+                self.found.append((attr_val, source))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+
+
+def extract_html_anchor_ids(raw_html: str, *, max_bytes: int = 262_144) -> list[tuple[str, str]]:
+    """Extract ``(id_value, source)`` pairs from raw HTML in bounded O(N) time.
+
+    Handles double/single/unquoted attributes, HTML entities, and case-insensitive
+    attribute names (``id``, ``name``) while preserving anchor ID casing and skipping
+    comments, CDATA sections, and script/style bodies.
+    """
+    if not raw_html:
+        return []
+    lower = raw_html.lower()
+    if "id" not in lower and "name" not in lower:
+        return []
+    bounded = raw_html[:max_bytes] if len(raw_html) > max_bytes else raw_html
+    parser = _AnchorHTMLParser()
+    parser.feed(bounded)
+    parser.close()
+    return parser.found
+
+
+def extract_page_anchors(
+    page: Page,
+    *,
+    allow_html: bool = True,
+    max_html_bytes: int = 262_144,
+) -> list[tuple[str, str]]:
+    """Collect all ``(anchor_id, source)`` pairs defined on a parsed page."""
+    anchors: list[tuple[str, str]] = [(h.id, "heading") for h in page.headings if h.id]
+    remaining_html = max_html_bytes
+
+    def _consume_html(snippet: str) -> None:
+        nonlocal remaining_html
+        if not allow_html or remaining_html <= 0 or not snippet:
+            return
+        chunk = snippet[:remaining_html] if len(snippet) > remaining_html else snippet
+        remaining_html -= len(chunk)
+        anchors.extend(extract_html_anchor_ids(chunk, max_bytes=len(chunk)))
+
+    for tok in page.tokens:
+        ttype = tok.type
+        if ttype == "footnote_open":
+            fn_idx = tok.meta.get("id")
+            if isinstance(fn_idx, int):
+                anchors.append((f"fn{fn_idx + 1}", "footnote"))
+        elif ttype == "html_block":
+            _consume_html(tok.content)
+        elif ttype not in ("heading_open", "fence", "code_block") and tok.attrs:
+            explicit_id = tok.attrs.get("id")
+            if isinstance(explicit_id, str) and explicit_id:
+                anchors.append((explicit_id, "attr_id"))
+
+        if ttype == "inline" and tok.children:
+            for child in tok.children:
+                ctype = child.type
+                if ctype == "footnote_ref":
+                    fn_idx = child.meta.get("id")
+                    sub_idx = child.meta.get("subId", 0)
+                    if isinstance(fn_idx, int) and isinstance(sub_idx, int):
+                        suffix = "" if sub_idx == 0 else f":{sub_idx}"
+                        anchors.append((f"fnref{fn_idx + 1}{suffix}", "footnote"))
+                elif ctype == "html_inline":
+                    _consume_html(child.content)
+                elif child.attrs and ctype not in ("code_inline", "text"):
+                    explicit_id = child.attrs.get("id")
+                    if isinstance(explicit_id, str) and explicit_id:
+                        anchors.append((explicit_id, "attr_id"))
+
+    return anchors
 
 
 def parse(

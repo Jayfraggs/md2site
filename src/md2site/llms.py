@@ -104,7 +104,7 @@ def _rewrite_dest_for_llms(
 ) -> str:
     """Rewrite a Markdown link or image destination to its output ``.md`` copy or asset path."""
     kind = classify(raw_dest)
-    if kind in ("external", "mailto_tel", "anchor", "empty", "scheme_ignored"):
+    if kind in ("external", "external_scheme", "mailto_tel", "anchor", "empty", "scheme_ignored"):
         return raw_dest
 
     page_copy_str = source_page.out_rel.as_posix().removesuffix(".html") + ".md"

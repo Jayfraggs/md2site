@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import os
 import re
+from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from md2site.config import Config, ConfigError
-from md2site.diagnostics_catalog import MD2S009
+from md2site.diagnostics_catalog import MD2S009, MD2S016
 from md2site.frontmatter import split_front_matter
 from md2site.model import Diagnostic, Page
 from md2site.paths import assign_out_rels
@@ -16,6 +17,8 @@ from md2site.titles import page_title
 
 DEFAULT_EXCLUDE_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__"})
 MARKDOWN_EXTENSIONS = frozenset({".md", ".markdown"})
+DOC_LIKE_SKIP_EXTENSIONS = frozenset({".mdx", ".rst", ".adoc", ".txt"})
+_PASSTHROUGH_TXT_NAMES = frozenset({"robots.txt", "humans.txt", "ads.txt"})
 
 
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -54,7 +57,7 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(parts))
 
 
-class _ExcludeMatcher:
+class ExcludeMatcher:
     """Compiled matcher for config exclude globs."""
 
     def __init__(self, patterns: tuple[str, ...]) -> None:
@@ -91,6 +94,9 @@ class _ExcludeMatcher:
             if regex.match(target) or regex.match(posix):
                 return True
         return False
+
+
+_ExcludeMatcher = ExcludeMatcher
 
 
 def _coerce_order(meta: dict[str, Any], rel_str: str, diags: list[Diagnostic]) -> float | None:
@@ -163,10 +169,11 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
         raise ConfigError(f"docs_dir does not exist or is not a directory: {docs_dir}")
 
     output_dir = config.output_dir.resolve()
-    matcher = _ExcludeMatcher(config.exclude)
+    matcher = ExcludeMatcher(config.exclude)
     diagnostics: list[Diagnostic] = []
 
     raw_entries: list[tuple[PurePosixPath, Path, bool]] = []
+    skipped_doc_exts: Counter[str] = Counter()
 
     def _walk(current_dir: Path, rel_dir: PurePosixPath | None) -> None:
         with os.scandir(current_dir) as it:
@@ -190,8 +197,6 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                     continue
                 _walk(entry_path, entry_rel)
             elif entry.is_file(follow_symlinks=True):
-                if os.path.splitext(name)[1].lower() not in MARKDOWN_EXTENSIONS:
-                    continue
                 is_sym = entry.is_symlink()
                 if entry_path == output_dir or (
                     is_sym and _is_inside_output(entry_path, output_dir)
@@ -199,10 +204,32 @@ def scan(config: Config, *, include_drafts: bool = False) -> tuple[list[Page], l
                     continue
                 if matcher.matches_file(entry_rel):
                     continue
+                suffix = os.path.splitext(name)[1].lower()
+                if suffix not in MARKDOWN_EXTENSIONS:
+                    if (
+                        suffix in DOC_LIKE_SKIP_EXTENSIONS
+                        and name.lower() not in _PASSTHROUGH_TXT_NAMES
+                    ):
+                        skipped_doc_exts[suffix] += 1
+                    continue
                 raw_entries.append((entry_rel, entry_path, is_sym))
 
     if not _is_inside_output(docs_dir, output_dir):
         _walk(docs_dir, None)
+
+    for ext in sorted(skipped_doc_exts):
+        count = skipped_doc_exts[ext]
+        noun = "file was" if count == 1 else "files were"
+        diagnostics.append(
+            Diagnostic(
+                level="warning",
+                code=MD2S016,
+                file=".",
+                line=None,
+                message=f"{count} {ext} {noun} not built",
+                target=ext,
+            )
+        )
 
     candidates: list[dict[str, Any]] = []
     for rel, src_path, is_sym in raw_entries:

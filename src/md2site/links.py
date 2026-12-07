@@ -32,8 +32,10 @@ from md2site.diagnostics import (
     suggest_match,
 )
 from md2site.graph import build_link_graph
+from md2site.markdown import extract_page_anchors
 from md2site.model import AssetCopy, Page, Site
 from md2site.paths import quote_posix_path, rel_url
+from md2site.scanner import DEFAULT_EXCLUDE_DIRS, ExcludeMatcher
 from md2site.site_files import collect_meta_assets, read_image_dimensions
 from md2site.slug import _base_slug
 from md2site.wikilinks import (
@@ -47,6 +49,7 @@ from md2site.wikilinks import (
 
 Kind = Literal[
     "external",
+    "external_scheme",
     "mailto_tel",
     "anchor",
     "absolute",
@@ -62,6 +65,8 @@ _INDEX_CANDIDATES = ("index.md", "index.markdown", "README.md", "README.markdown
 _INDEX_PRECEDENCE = {name: idx for idx, name in enumerate(_INDEX_CANDIDATES)}
 _MD_EXTENSIONS = frozenset({".md", ".markdown"})
 _DOT_POSIX = PurePosixPath(".")
+_MAX_SCHEME_LEN = 64
+_DANGEROUS_SCHEMES = frozenset({"javascript", "data", "vbscript"})
 
 
 @dataclass(frozen=True)
@@ -79,27 +84,69 @@ class Resolution:
     query: str | None = None
     ambiguous_dir_page: Page | None = None
     broken_message: str | None = None
+    from_excluded_dir: bool = False
+
+
+def scan_uri_scheme(href: str) -> str | None:
+    """Scan an RFC 3986 URI scheme in O(min(N, 64)) time without regex backtracking.
+
+    Matches ``^[A-Za-z][A-Za-z0-9+.-]*:``, excluding Windows drive paths
+    (``^[A-Za-z]:[\\\\/]``) and dotted filenames with trailing line numbers
+    (such as ``server.py:42``). Returns the lowercased scheme or ``None``.
+    """
+    stripped = href.strip()
+    if not stripped:
+        return None
+    first = stripped[0]
+    if not (("A" <= first <= "Z") or ("a" <= first <= "z")):
+        return None
+    limit = min(len(stripped), _MAX_SCHEME_LEN + 1)
+    if ":" not in stripped[:limit]:
+        return None
+
+    for i in range(1, limit):
+        ch = stripped[i]
+        if ch == ":":
+            if i == 1 and len(stripped) > 2 and stripped[2] in ("/", "\\"):
+                return None
+            prefix = stripped[:i]
+            if "." in prefix and _COLON_LINE_RE.match(stripped[i:]):
+                return None
+            return prefix.lower()
+        if not (("A" <= ch <= "Z") or ("a" <= ch <= "z") or ("0" <= ch <= "9") or ch in "+.-"):
+            return None
+    return None
+
+
+def classify_with_scheme(href: str) -> tuple[Kind, str | None]:
+    """Classify an ``href``/``src`` string and return ``(kind, lower_scheme)``."""
+    stripped = href.strip()
+    if not stripped:
+        return "empty", None
+    first = stripped[0]
+    if first == "#":
+        return "anchor", None
+    if first == ".":
+        return "relative", None
+    if stripped.startswith("//"):
+        return "external", None
+    if first == "/":
+        return "absolute", None
+    scheme = scan_uri_scheme(stripped)
+    if scheme is not None:
+        if scheme in ("http", "https"):
+            return "external", scheme
+        if scheme in ("mailto", "tel"):
+            return "mailto_tel", scheme
+        if scheme in _DANGEROUS_SCHEMES:
+            return "scheme_ignored", scheme
+        return "external_scheme", scheme
+    return "relative", None
 
 
 def classify(href: str) -> Kind:
     """Classify an ``href``/``src`` string into its link category."""
-    stripped = href.strip()
-    if not stripped:
-        return "empty"
-    if stripped.startswith("#"):
-        return "anchor"
-    if stripped.startswith("//"):
-        return "external"
-    lower = stripped.lower()
-    if lower.startswith(("http://", "https://")):
-        return "external"
-    if lower.startswith(("mailto:", "tel:")):
-        return "mailto_tel"
-    if lower.startswith(("javascript:", "data:")):
-        return "scheme_ignored"
-    if stripped.startswith("/"):
-        return "absolute"
-    return "relative"
+    return classify_with_scheme(href)[0]
 
 
 def _normalize_line_spec(start: str, end: str | None) -> str:
@@ -132,10 +179,11 @@ def _extract_path_fragment_and_lines(
 
     colon_line_spec: str | None = None
     # Avoid stripping `:80` or Windows `C:` when there is no path before colon.
-    colon_match = _COLON_LINE_RE.search(path_part)
-    if colon_match and colon_match.start() > 1:
-        colon_line_spec = _normalize_line_spec(colon_match.group(1), colon_match.group(2))
-        path_part = path_part[: colon_match.start()]
+    if ":" in path_part:
+        colon_match = _COLON_LINE_RE.search(path_part)
+        if colon_match and colon_match.start() > 1:
+            colon_line_spec = _normalize_line_spec(colon_match.group(1), colon_match.group(2))
+            path_part = path_part[: colon_match.start()]
 
     return path_part, raw_query, raw_frag, frag_line_spec, colon_line_spec
 
@@ -180,6 +228,33 @@ class CleanLinkTables:
     docs_dirs: frozenset[str]
     docs_dirs_lower: dict[str, str]
     has_scan_sets: bool = False
+    exclude_matcher: ExcludeMatcher | None = None
+
+
+def _is_excluded_doc_rel(doc_rel_str: str, matcher: ExcludeMatcher | None) -> bool:
+    """Return True when ``doc_rel_str`` lies inside an excluded or hidden directory/glob."""
+    if not doc_rel_str or doc_rel_str == ".":
+        return False
+    if (
+        matcher is None
+        and doc_rel_str[0] != "."
+        and "/." not in doc_rel_str
+        and "node_modules" not in doc_rel_str
+        and "__pycache__" not in doc_rel_str
+    ):
+        return False
+    parts = doc_rel_str.split("/")
+    for seg in parts:
+        if seg in DEFAULT_EXCLUDE_DIRS or seg.startswith("."):
+            return True
+    if matcher is not None:
+        rel_posix = PurePosixPath(doc_rel_str)
+        if matcher.matches_file(rel_posix):
+            return True
+        for i in range(1, len(parts)):
+            if matcher.matches_dir(PurePosixPath("/".join(parts[:i]))):
+                return True
+    return False
 
 
 def build_clean_tables(
@@ -188,6 +263,7 @@ def build_clean_tables(
     docs_dirs: frozenset[PurePosixPath] | set[PurePosixPath] = frozenset(),
     *,
     has_scan_sets: bool = False,
+    exclude: tuple[str, ...] = (),
 ) -> CleanLinkTables:
     """Build deterministic precomputed lookup tables once per build/index."""
     pages_by_str: dict[str, Page] = {}
@@ -269,6 +345,7 @@ def build_clean_tables(
         docs_dirs=frozen_dirs,
         docs_dirs_lower=dirs_lower,
         has_scan_sets=has_scan_sets,
+        exclude_matcher=ExcludeMatcher(exclude) if exclude else None,
     )
 
 
@@ -283,6 +360,68 @@ def _is_broken_page_like_str(doc_rel_str: str, ends_with_slash: bool, *, link_st
         if len(suffix_lower) > 1 and suffix_lower[1:].isdigit():
             return True
     return False
+
+
+def _resolve_excluded_repo_file(
+    doc_rel_str: str,
+    docs_norm: Path,
+    repo_root: Path,
+    raw_frag: str | None,
+    raw_query: str | None,
+    colon_line_spec: str | None,
+    frag_line_spec: str | None,
+    exists: Callable[[Path], bool],
+    is_dir: Callable[[Path], bool] | None,
+    case_lookup: Callable[[Path], Path | None] | None,
+) -> Resolution | None:
+    repo_norm = _norm_path(repo_root)
+    t_abs = docs_norm / doc_rel_str
+    if not _is_within(t_abs, repo_norm):
+        return Resolution(
+            kind="broken",
+            target=t_abs,
+            fragment=raw_frag,
+            line_spec=colon_line_spec or frag_line_spec,
+            escapes_repo=True,
+            broken_code=MD2S007,
+            query=raw_query,
+        )
+    line_spec = colon_line_spec or frag_line_spec
+    repo_frag = None if frag_line_spec else raw_frag
+    target_is_dir = is_dir is not None and is_dir(t_abs)
+    if not target_is_dir and exists(t_abs):
+        mismatch_repo: str | None = None
+        if case_lookup is not None:
+            actual = case_lookup(t_abs)
+            if actual is not None and _rel_posix(actual, repo_norm) != _rel_posix(t_abs, repo_norm):
+                mismatch_repo = _rel_posix(actual, repo_norm).as_posix()
+                t_abs = actual
+        return Resolution(
+            kind="repo_file",
+            target=t_abs,
+            fragment=repo_frag,
+            line_spec=line_spec,
+            case_mismatch_of=mismatch_repo,
+            query=raw_query,
+            from_excluded_dir=True,
+        )
+    if case_lookup is not None:
+        actual = case_lookup(t_abs)
+        if (
+            actual is not None
+            and _is_within(actual, repo_norm)
+            and (is_dir is None or not is_dir(actual))
+        ):
+            return Resolution(
+                kind="repo_file",
+                target=actual,
+                fragment=repo_frag,
+                line_spec=line_spec,
+                case_mismatch_of=_rel_posix(actual, repo_norm).as_posix(),
+                query=raw_query,
+                from_excluded_dir=True,
+            )
+    return None
 
 
 def resolve_relative(
@@ -306,6 +445,16 @@ def resolve_relative(
     )
 
     is_root_abs = path_part.startswith("/")
+    if not is_root_abs and path_part == "":
+        return Resolution(
+            kind="page",
+            target=page.src,
+            fragment=raw_frag,
+            line_spec=None,
+            page=page,
+            query=raw_query,
+        )
+
     clean_raw = path_part if "\\" not in path_part else path_part.replace("\\", "/")
     ends_with_slash = clean_raw.endswith("/")
     decoded = unquote(clean_raw) if "%" in clean_raw else clean_raw
@@ -343,7 +492,7 @@ def resolve_relative(
     escapes_docs = (
         doc_rel_str == ".."
         or doc_rel_str.startswith(("../", "/"))
-        or bool(_WINDOWS_DRIVE_RE.match(doc_rel_str))
+        or (":" in doc_rel_str and bool(_WINDOWS_DRIVE_RE.match(doc_rel_str)))
     )
 
     if not escapes_docs:
@@ -439,7 +588,26 @@ def resolve_relative(
                         query=raw_query,
                     )
 
-            # 4. Non-Markdown doc asset (exact first, then case-insensitive fallback)
+            # 4. Excluded repo-file or non-Markdown doc asset (exact first, then case fallback)
+            if (
+                doc_rel_str != "."
+                and not ends_with_slash
+                and _is_excluded_doc_rel(doc_rel_str, tables.exclude_matcher)
+            ):
+                excluded_res = _resolve_excluded_repo_file(
+                    doc_rel_str,
+                    _docs_norm(),
+                    repo_root,
+                    raw_frag,
+                    raw_query,
+                    colon_line_spec,
+                    frag_line_spec,
+                    exists,
+                    is_dir,
+                    case_lookup,
+                )
+                if excluded_res is not None:
+                    return excluded_res
             if doc_rel_str != "." and _exact_doc_asset():
                 t_abs = _target_abs()
                 mismatch_rel: str | None = None
@@ -472,6 +640,23 @@ def resolve_relative(
                             case_mismatch_of=actual_asset,
                             query=raw_query,
                         )
+                    if tables.exclude_matcher is not None and case_lookup is not None:
+                        actual = case_lookup(_target_abs())
+                        if actual is not None and (is_dir is None or not is_dir(actual)):
+                            actual_rel = _rel_posix(actual, _docs_norm()).as_posix()
+                            if _is_excluded_doc_rel(actual_rel, tables.exclude_matcher):
+                                repo_norm = _norm_path(repo_root)
+                                if _is_within(actual, repo_norm):
+                                    line_spec = colon_line_spec or frag_line_spec
+                                    return Resolution(
+                                        kind="repo_file",
+                                        target=actual,
+                                        fragment=None if frag_line_spec else raw_frag,
+                                        line_spec=line_spec,
+                                        case_mismatch_of=_rel_posix(actual, repo_norm).as_posix(),
+                                        query=raw_query,
+                                        from_excluded_dir=True,
+                                    )
                 elif case_lookup is not None:
                     actual = case_lookup(_target_abs())
                     if actual is not None and (is_dir is None or not is_dir(actual)):
@@ -518,6 +703,7 @@ def resolve_relative(
                     case_mismatch_of=ci_root_idx.rel.as_posix(),
                     query=raw_query,
                 )
+            root_is_dir = is_dir is None or is_dir(_docs_norm())
             return Resolution(
                 kind="broken",
                 target=_docs_norm(),
@@ -525,10 +711,10 @@ def resolve_relative(
                 line_spec=None,
                 broken_code=MD2S001,
                 query=raw_query,
-                broken_message=f"directory has no index page: {href}",
+                broken_message=f"directory has no index page: {href}" if root_is_dir else None,
             )
 
-        # Step 1: Exact file exists (page or non-Markdown asset such as LICENSE)
+        # Step 1: Exact file exists (page, excluded repo file, or non-Markdown asset)
         _, suffix = posixpath.splitext(doc_rel_str)
         suffix_lower = suffix.lower()
         if not ends_with_slash:
@@ -554,6 +740,21 @@ def resolve_relative(
                         case_mismatch_of=ci_page.rel.as_posix(),
                         query=raw_query,
                     )
+            if _is_excluded_doc_rel(doc_rel_str, tables.exclude_matcher):
+                excluded_res = _resolve_excluded_repo_file(
+                    doc_rel_str,
+                    _docs_norm(),
+                    repo_root,
+                    raw_frag,
+                    raw_query,
+                    colon_line_spec,
+                    frag_line_spec,
+                    exists,
+                    is_dir,
+                    case_lookup,
+                )
+                if excluded_res is not None:
+                    return excluded_res
             if _exact_doc_asset():
                 t_abs = _target_abs()
                 mismatch_rel = None
@@ -630,6 +831,15 @@ def resolve_relative(
                     case_mismatch_of=ci_dir.rel.as_posix(),
                     query=raw_query,
                 )
+            dir_exists = (
+                _is_known_doc_dir()
+                or doc_rel_str.lower() in tables.docs_dirs_lower
+                or (
+                    _is_excluded_doc_rel(doc_rel_str, tables.exclude_matcher)
+                    and is_dir is not None
+                    and is_dir(_target_abs())
+                )
+            )
             return Resolution(
                 kind="broken",
                 target=_target_abs(),
@@ -637,7 +847,7 @@ def resolve_relative(
                 line_spec=None,
                 broken_code=MD2S001,
                 query=raw_query,
-                broken_message=f"directory has no index page: {href}",
+                broken_message=f"directory has no index page: {href}" if dir_exists else None,
             )
 
         # Step 4: Extensionless probe (including dotted segments like v1.2)
@@ -692,7 +902,15 @@ def resolve_relative(
                 query=raw_query,
             )
 
-        if _is_known_doc_dir() or doc_rel_lower in tables.docs_dirs_lower:
+        if (
+            _is_known_doc_dir()
+            or doc_rel_lower in tables.docs_dirs_lower
+            or (
+                _is_excluded_doc_rel(doc_rel_str, tables.exclude_matcher)
+                and is_dir is not None
+                and is_dir(_target_abs())
+            )
+        ):
             return Resolution(
                 kind="broken",
                 target=_target_abs(),
@@ -703,7 +921,7 @@ def resolve_relative(
                 broken_message=f"directory has no index page: {href}",
             )
 
-        # Case-insensitive doc asset fallback
+        # Case-insensitive doc asset or excluded repo-file fallback
         if tables.has_scan_sets:
             actual_asset = tables.docs_non_md_lower.get(doc_rel_lower)
             if actual_asset is not None:
@@ -715,6 +933,23 @@ def resolve_relative(
                     case_mismatch_of=actual_asset,
                     query=raw_query,
                 )
+            if tables.exclude_matcher is not None and case_lookup is not None:
+                actual = case_lookup(_target_abs())
+                if actual is not None and (is_dir is None or not is_dir(actual)):
+                    actual_rel = _rel_posix(actual, _docs_norm()).as_posix()
+                    if _is_excluded_doc_rel(actual_rel, tables.exclude_matcher):
+                        repo_norm = _norm_path(repo_root)
+                        if _is_within(actual, repo_norm):
+                            line_spec = colon_line_spec or frag_line_spec
+                            return Resolution(
+                                kind="repo_file",
+                                target=actual,
+                                fragment=None if frag_line_spec else raw_frag,
+                                line_spec=line_spec,
+                                case_mismatch_of=_rel_posix(actual, repo_norm).as_posix(),
+                                query=raw_query,
+                                from_excluded_dir=True,
+                            )
         elif case_lookup is not None:
             actual = case_lookup(_target_abs())
             if actual is not None and (is_dir is None or not is_dir(actual)):
@@ -1052,6 +1287,55 @@ class TrigramSuggestionIndex:
         return [self.items[idx] for idx, _ in top]
 
 
+class AnchorIndex:
+    """Per-page registry of valid anchor targets and their provenance."""
+
+    def __init__(self) -> None:
+        self._by_page: dict[PurePosixPath, dict[str, str]] = {}
+
+    def add(self, page: Page | PurePosixPath, anchor_id: str, source: str) -> None:
+        """Record an anchor ID and its origin (``heading``, ``footnote``, ``html_id``, etc.)."""
+        if not anchor_id:
+            return
+        rel = page.rel if isinstance(page, Page) else page
+        bucket = self._by_page.setdefault(rel, {})
+        bucket.setdefault(anchor_id, source)
+
+    def ids_for(self, page_rel: PurePosixPath) -> set[str]:
+        """Return all valid case-sensitive anchor IDs for ``page_rel``."""
+        return set(self._by_page.get(page_rel, ()))
+
+    def sources_for(self, page_rel: PurePosixPath) -> dict[str, str]:
+        """Return mapping ``{anchor_id: source}`` for ``page_rel``."""
+        return dict(self._by_page.get(page_rel, ()))
+
+    def contains(self, page_rel: PurePosixPath, anchor_id: str) -> bool:
+        """Return True iff exact case-sensitive ``anchor_id`` exists on ``page_rel``."""
+        return anchor_id in self._by_page.get(page_rel, ())
+
+    def format_missing_message(
+        self,
+        page_rel: PurePosixPath,
+        raw_frag: str,
+        *,
+        same_page: bool,
+        max_examples: int = 6,
+    ) -> str:
+        """Build an actionable ``MD2S005`` message citing IDs actually present on the page."""
+        prefix = (
+            f"Heading anchor not found: #{raw_frag}"
+            if same_page
+            else f"Heading anchor '#{raw_frag}' not found in {page_rel.as_posix()}"
+        )
+        known = sorted(self._by_page.get(page_rel, ()))
+        if not known:
+            return f"{prefix} (no ids found on that page)"
+        sample = ", ".join(known[:max_examples])
+        if len(known) > max_examples:
+            sample += ", ..."
+        return f"{prefix} (ids found on that page: {sample})"
+
+
 @dataclass
 class SiteIndex:
     """Precomputed index of pages, heading IDs, wikilink tables, and cached dir scans."""
@@ -1066,6 +1350,7 @@ class SiteIndex:
     dir_cache: dict[Path, dict[str, tuple[str, bool]]]
     clean_tables: CleanLinkTables
     embed_index: EmbedIndex | None = None
+    anchors: AnchorIndex | None = None
     _page_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
     _asset_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
     _wiki_tri: TrigramSuggestionIndex | None = field(default=None, init=False, repr=False)
@@ -1294,6 +1579,8 @@ class SiteIndex:
 def _scan_docs_non_md_and_dirs(
     docs_dir: Path,
     output_dir: Path,
+    *,
+    exclude: tuple[str, ...] = (),
 ) -> tuple[list[PurePosixPath], set[PurePosixPath]]:
     """List non-Markdown files and subdirectories under ``docs_dir`` in one pass."""
     files_result: list[PurePosixPath] = []
@@ -1301,6 +1588,7 @@ def _scan_docs_non_md_and_dirs(
     docs_norm = docs_dir.resolve()
     out_norm = output_dir.resolve()
     out_inside_docs = out_norm == docs_norm or _is_within(out_norm, docs_norm)
+    matcher = ExcludeMatcher(exclude) if exclude else None
 
     def _walk(curr: Path, rel: PurePosixPath | None) -> None:
         if out_inside_docs and curr == out_norm:
@@ -1314,14 +1602,18 @@ def _scan_docs_non_md_and_dirs(
             name = entry.name
             entry_rel = PurePosixPath(name) if rel is None else rel / name
             if entry.is_dir(follow_symlinks=False):
-                if name in (".git", "node_modules", ".venv", "__pycache__") or name.startswith("."):
+                if name in DEFAULT_EXCLUDE_DIRS or name.startswith("."):
                     continue
                 entry_path = Path(entry.path)
                 if out_inside_docs and entry_path == out_norm:
                     continue
+                if matcher is not None and matcher.matches_dir(entry_rel):
+                    continue
                 dirs_result.add(entry_rel)
                 _walk(entry_path, entry_rel)
             elif entry.is_file(follow_symlinks=True):
+                if matcher is not None and matcher.matches_file(entry_rel):
+                    continue
                 if Path(name).suffix.lower() in _MD_EXTENSIONS:
                     continue
                 files_result.append(entry_rel)
@@ -1331,35 +1623,51 @@ def _scan_docs_non_md_and_dirs(
     return sorted(files_result, key=lambda p: p.as_posix()), dirs_result
 
 
-def _scan_docs_non_md_files(docs_dir: Path, output_dir: Path) -> list[PurePosixPath]:
-    """List non-Markdown files under ``docs_dir`` (skipping output_dir and dot-dirs)."""
-    files, _dirs = _scan_docs_non_md_and_dirs(docs_dir, output_dir)
+def _scan_docs_non_md_files(
+    docs_dir: Path,
+    output_dir: Path,
+    *,
+    exclude: tuple[str, ...] = (),
+) -> list[PurePosixPath]:
+    """List non-Markdown files under ``docs_dir`` (skipping output_dir and excluded dirs)."""
+    files, _dirs = _scan_docs_non_md_and_dirs(docs_dir, output_dir, exclude=exclude)
     return files
 
 
 def build_index(site: Site) -> SiteIndex:
-    """Build lookup tables for pages, headings, wikilinks, and doc assets."""
+    """Build lookup tables for pages, headings, anchors, wikilinks, and doc assets."""
     docs_dir = _norm_path(site.config.docs_dir.resolve())
     repo_root = _norm_path(site.config.repo_root.resolve())
     pages_by_rel: dict[PurePosixPath, Page] = {}
     heading_ids: dict[PurePosixPath, set[str]] = {}
     heading_text_map: dict[PurePosixPath, dict[str, str]] = {}
+    anchor_index = AnchorIndex()
 
     for page in sorted(site.pages, key=lambda p: p.rel.as_posix()):
         pages_by_rel[page.rel] = page
-        heading_ids[page.rel] = {h.id for h in page.headings}
+        for anchor_id, source in extract_page_anchors(
+            page,
+            allow_html=site.config.allow_html,
+        ):
+            anchor_index.add(page.rel, anchor_id, source)
+        heading_ids[page.rel] = anchor_index.ids_for(page.rel)
         text_map: dict[str, str] = {}
         for h in page.headings:
             text_map.setdefault(h.text.strip().lower(), h.id)
         heading_text_map[page.rel] = text_map
 
     site.by_rel = pages_by_rel
-    docs_non_md, docs_dirs = _scan_docs_non_md_and_dirs(docs_dir, site.config.output_dir)
+    docs_non_md, docs_dirs = _scan_docs_non_md_and_dirs(
+        docs_dir,
+        site.config.output_dir,
+        exclude=site.config.exclude,
+    )
     clean_tables = build_clean_tables(
         pages_by_rel,
         docs_non_md,
         docs_dirs,
         has_scan_sets=True,
+        exclude=site.config.exclude,
     )
 
     return SiteIndex(
@@ -1373,6 +1681,7 @@ def build_index(site: Site) -> SiteIndex:
         dir_cache={},
         clean_tables=clean_tables,
         embed_index=build_embed_index(docs_non_md),
+        anchors=anchor_index,
     )
 
 
@@ -1449,11 +1758,16 @@ def _resolve_heading_fragment(
     *,
     is_wikilink: bool,
 ) -> tuple[str | None, bool]:
-    """Return ``(resolved_id, is_valid)`` for a heading fragment on ``target_page``."""
+    """Return ``(resolved_id, is_valid)`` for a heading or HTML/footnote anchor."""
     decoded = unquote(raw_fragment).strip()
-    ids = index.heading_ids.get(target_page.rel, set())
-    if decoded in ids:
-        return decoded, True
+    if index.anchors is not None:
+        if index.anchors.contains(target_page.rel, decoded):
+            return decoded, True
+        ids = index.anchors.ids_for(target_page.rel)
+    else:
+        ids = index.heading_ids.get(target_page.rel, set())
+        if decoded in ids:
+            return decoded, True
 
     if is_wikilink:
         by_text = index.heading_text_map.get(target_page.rel, {})
@@ -1464,6 +1778,29 @@ def _resolve_heading_fragment(
             return slugged, True
 
     return None, False
+
+
+def _format_anchor_missing_msg(
+    index: SiteIndex,
+    page_rel: PurePosixPath,
+    raw_frag: str,
+    *,
+    same_page: bool,
+) -> str:
+    if index.anchors is not None:
+        return index.anchors.format_missing_message(page_rel, raw_frag, same_page=same_page)
+    prefix = (
+        f"Heading anchor not found: #{raw_frag}"
+        if same_page
+        else f"Heading anchor '#{raw_frag}' not found in {page_rel.as_posix()}"
+    )
+    known = sorted(index.heading_ids.get(page_rel, ()))
+    if not known:
+        return f"{prefix} (no ids found on that page)"
+    sample = ", ".join(known[:6])
+    if len(known) > 6:
+        sample += ", ..."
+    return f"{prefix} (ids found on that page: {sample})"
 
 
 def _register_asset(
@@ -1660,6 +1997,8 @@ def resolve_site_with_index(
         fragment: str | None,
         line: int | None,
         query: str | None = None,
+        *,
+        from_excluded_dir: bool = False,
     ) -> None:
         mode = config.source_link_mode
         if mode == "editor":
@@ -1705,7 +2044,8 @@ def resolve_site_with_index(
         token.attrSet("href", rel_href)
         if mode == "auto":
             if remote_url is None:
-                _emit_md2s010_once(source_page.rel.as_posix(), line)
+                if not from_excluded_dir:
+                    _emit_md2s010_once(source_page.rel.as_posix(), line)
             else:
                 token.attrSet("data-remote", remote_url)
 
@@ -1838,7 +2178,9 @@ def resolve_site_with_index(
                                     code=MD2S005,
                                     file=page_file,
                                     line=line,
-                                    message=f"Heading anchor not found: #{raw_frag}",
+                                    message=_format_anchor_missing_msg(
+                                        index, page.rel, raw_frag, same_page=True
+                                    ),
                                     target=f"#{raw_frag}",
                                     suggestion=index.suggest_heading(
                                         page.rel, _base_slug(raw_frag)
@@ -1913,9 +2255,8 @@ def resolve_site_with_index(
                                     code=MD2S005,
                                     file=page_file,
                                     line=line,
-                                    message=(
-                                        f"Heading anchor '#{raw_frag}' not found in "
-                                        f"{target_page.rel.as_posix()}"
+                                    message=_format_anchor_missing_msg(
+                                        index, target_page.rel, raw_frag, same_page=False
                                     ),
                                     target=f"{target_page.rel.as_posix()}#{raw_frag}",
                                     suggestion=index.suggest_heading(
@@ -1929,12 +2270,17 @@ def resolve_site_with_index(
 
                     # Standard Markdown link_open
                     href = str(child.attrGet("href") or "")
-                    kind = classify(href)
+                    kind, uri_scheme = classify_with_scheme(href)
 
                     if kind == "external":
                         _add_token_attr_word(child, "class", "external")
                         _add_token_attr_word(child, "rel", "noopener")
-                    elif kind in ("mailto_tel", "empty", "scheme_ignored"):
+                    elif kind == "external_scheme":
+                        if uri_scheme:
+                            child.attrSet("data-scheme", uri_scheme)
+                    elif kind == "scheme_ignored":
+                        child.attrSet("href", "#")
+                    elif kind in ("mailto_tel", "empty"):
                         pass
                     elif kind == "anchor":
                         raw_frag = href.strip()[1:]
@@ -1953,7 +2299,9 @@ def resolve_site_with_index(
                                     code=MD2S005,
                                     file=page_file,
                                     line=line,
-                                    message=f"Heading anchor not found: #{raw_frag}",
+                                    message=_format_anchor_missing_msg(
+                                        index, page.rel, raw_frag, same_page=True
+                                    ),
                                     target=f"#{raw_frag}",
                                     suggestion=index.suggest_heading(page.rel, unquote(raw_frag)),
                                 )
@@ -2017,9 +2365,8 @@ def resolve_site_with_index(
                                         code=MD2S005,
                                         file=page_file,
                                         line=line,
-                                        message=(
-                                            f"Heading anchor '#{res.fragment}' not found in "
-                                            f"{res.page.rel.as_posix()}"
+                                        message=_format_anchor_missing_msg(
+                                            index, res.page.rel, res.fragment, same_page=False
                                         ),
                                         target=f"{res.page.rel.as_posix()}#{res.fragment}",
                                         suggestion=index.suggest_heading(
@@ -2047,6 +2394,7 @@ def resolve_site_with_index(
                                 res.fragment,
                                 line,
                                 query=res.query,
+                                from_excluded_dir=res.from_excluded_dir,
                             )
                         else:
                             code = res.broken_code or MD2S002
@@ -2170,10 +2518,13 @@ def resolve_site_with_index(
                         continue
 
                     src_val = str(child.attrGet("src") or "")
-                    kind = classify(src_val)
+                    kind, uri_scheme = classify_with_scheme(src_val)
                     local_img_path: Path | None = None
                     if kind == "external":
                         _add_token_attr_word(child, "class", "external")
+                    elif kind == "external_scheme":
+                        if uri_scheme:
+                            child.attrSet("data-scheme", uri_scheme)
                     elif kind in ("mailto_tel", "empty", "anchor", "scheme_ignored"):
                         pass
                     else:

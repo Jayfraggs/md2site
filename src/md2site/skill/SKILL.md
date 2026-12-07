@@ -40,6 +40,7 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 | `MD2S013` | Duplicate explicit heading ID | Assign a distinct `{#id}` to each heading on the page. |
 | `MD2S014` | Math expression exceeds max_length | Split or shorten the expression, or increase `math.max_length` in config. |
 | `MD2S015` | Unterminated container or nesting limit | Add a closing `:::` line for every opened container and keep nesting bounded. |
+| `MD2S016` | Skipped non-Markdown files | Convert files to `.md` or add them to `exclude` if intentionally omitted. |
 
 ## Commands
 
