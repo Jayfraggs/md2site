@@ -25,3 +25,4 @@ html_anchors
 link_edge_cases
 frontmatter_yaml
 frontmatter_toml
+attr_lists

@@ -73,10 +73,15 @@ def extract_h1(body: str) -> str | None:
 
         h1_match = _H1_RE.match(raw_line)
         if h1_match:
+            from md2site.attrs import parse_trailing_attr_list
             from md2site.ext_inline import extract_trailing_custom_id
 
             heading = h1_match.group(1).strip()
-            heading, _ = extract_trailing_custom_id(heading)
+            parsed_attr = parse_trailing_attr_list(heading, raw_check_text=heading)
+            if parsed_attr is not None:
+                heading = parsed_attr[0].strip()
+            else:
+                heading, _ = extract_trailing_custom_id(heading)
             if heading:
                 return heading
 

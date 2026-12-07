@@ -24,8 +24,16 @@ from pygments.lexers import get_lexer_by_name
 from pygments.styles import get_all_styles, get_style_by_name
 from pygments.util import ClassNotFound
 
-from md2site.config import Config, ConfigError
-from md2site.diagnostics import MD2S013
+from md2site.attrs import (
+    ParsedAttrList,
+    apply_sanitized_attrs,
+    parse_attr_list,
+    parse_leading_attr_list,
+    parse_trailing_attr_list,
+    sanitize_attr_list,
+)
+from md2site.config import DEFAULT_ATTR_ALLOWLIST, Config, ConfigError
+from md2site.diagnostics import MD2S013, MD2S021
 from md2site.ext_blocks import admonitions_and_containers_plugin
 from md2site.ext_inline import (
     build_inline_toc_html,
@@ -187,7 +195,10 @@ def _headings_core_rule(state: StateCore) -> None:
         text = ""
         if idx + 1 < len(tokens) and tokens[idx + 1].type == "inline":
             inline_tok = tokens[idx + 1]
-            candidate_id = strip_heading_custom_id(inline_tok)
+            if "_attr_id" in token.meta:
+                candidate_id: str | None = token.meta.get("_attr_id")
+            else:
+                candidate_id = strip_heading_custom_id(inline_tok)
             if candidate_id is not None:
                 if candidate_id in reserved:
                     line_no = (token.map[0] + 1) if token.map is not None else 1
@@ -286,6 +297,361 @@ def _alerts_core_rule(state: StateCore) -> None:
         idx += 1
 
 
+def _find_matching_close(
+    tokens: list[Token], open_idx: int, open_type: str, close_type: str
+) -> int:
+    """Find matching closing token index for ``tokens[open_idx]``."""
+    depth = 0
+    for idx in range(open_idx, len(tokens)):
+        t = tokens[idx].type
+        if t == open_type:
+            depth += 1
+        elif t == close_type:
+            depth -= 1
+            if depth == 0:
+                return idx
+    return len(tokens) - 1
+
+
+def _is_attr_only_inline(inline_tok: Token) -> ParsedAttrList | None:
+    """Return ``ParsedAttrList`` if ``inline_tok`` contains only an unescaped attr list."""
+    children = inline_tok.children or []
+    if not children:
+        return None
+    for child in children:
+        if child.type != "text" or child.markup != "":
+            return None
+    raw_stripped = inline_tok.content.lstrip(" \t")
+    if raw_stripped.startswith("\\{"):
+        return None
+    return parse_attr_list(inline_tok.content.strip())
+
+
+def _extract_standalone_attr(tokens: list[Token], idx: int) -> tuple[ParsedAttrList, int] | None:
+    """Check whether ``tokens[idx:idx+3]`` is a standalone attribute-list paragraph."""
+    if idx + 2 >= len(tokens):
+        return None
+    if tokens[idx].type != "paragraph_open" or tokens[idx].hidden:
+        return None
+    if tokens[idx + 1].type != "inline" or tokens[idx + 2].type != "paragraph_close":
+        return None
+    parsed = _is_attr_only_inline(tokens[idx + 1])
+    if parsed is None:
+        return None
+    line_no = (tokens[idx].map[0] + 1) if tokens[idx].map is not None else 1
+    return parsed, line_no
+
+
+def _strip_trailing_attr_from_inline(inline_tok: Token) -> tuple[ParsedAttrList, bool] | None:
+    """Strip a trailing attribute list from ``inline_tok.children`` if present.
+
+    Returns ``(parsed, after_softbreak)`` or ``None``.
+    """
+    children = inline_tok.children
+    if not children:
+        return None
+
+    # Case 1: standalone line immediately after softbreak
+    if (
+        len(children) >= 2
+        and children[-2].type == "softbreak"
+        and children[-1].type == "text"
+        and children[-1].markup == ""
+    ):
+        raw_lines = inline_tok.content.splitlines()
+        last_raw = raw_lines[-1] if raw_lines else ""
+        if not last_raw.lstrip(" \t").startswith("\\{"):
+            parsed = parse_attr_list(children[-1].content.strip())
+            if parsed is not None:
+                del children[-2:]
+                if "\n" in inline_tok.content:
+                    inline_tok.content = inline_tok.content.rsplit("\n", 1)[0]
+                return parsed, True
+
+    # Case 2: trailing attr list at end of final text token
+    last = children[-1]
+    if last.type == "text" and last.markup == "":
+        res = parse_trailing_attr_list(last.content, raw_check_text=inline_tok.content)
+        if res is not None:
+            prefix, parsed = res
+            cleaned = prefix.rstrip(" \t")
+            if cleaned:
+                last.content = cleaned
+            else:
+                del children[-1]
+            trim_raw = inline_tok.content.rstrip(" \t")
+            if trim_raw.endswith(parsed.raw):
+                inline_tok.content = trim_raw[: -len(parsed.raw)].rstrip(" \t")
+            return parsed, False
+    return None
+
+
+def _strip_table_trailing_attr_row(
+    tokens: list[Token], table_open_idx: int, table_close_idx: int
+) -> tuple[ParsedAttrList, int, int, int, int, int] | None:
+    """Detect a GFM table's trailing ``{: ... }`` line absorbed as a final ``tr``."""
+    if table_close_idx - 1 <= table_open_idx:
+        return None
+    if tokens[table_close_idx - 1].type != "tbody_close":
+        return None
+    tbody_close_idx = table_close_idx - 1
+    tbody_open_idx = -1
+    for k in range(tbody_close_idx - 1, table_open_idx, -1):
+        if tokens[k].type == "tbody_open":
+            tbody_open_idx = k
+            break
+    if tbody_open_idx == -1 or tbody_close_idx - 1 <= tbody_open_idx:
+        return None
+    if tokens[tbody_close_idx - 1].type != "tr_close":
+        return None
+    tr_close_idx = tbody_close_idx - 1
+    tr_open_idx = -1
+    for k in range(tr_close_idx - 1, tbody_open_idx, -1):
+        if tokens[k].type == "tr_open":
+            tr_open_idx = k
+            break
+    if tr_open_idx == -1:
+        return None
+
+    inlines: list[Token] = []
+    for k in range(tr_open_idx + 1, tr_close_idx):
+        if tokens[k].type == "inline":
+            inlines.append(tokens[k])
+    if not inlines:
+        return None
+    parsed = _is_attr_only_inline(inlines[0])
+    if parsed is None:
+        return None
+    if any(cell.content.strip() != "" for cell in inlines[1:]):
+        return None
+
+    line_no = (tokens[tr_open_idx].map[0] + 1) if tokens[tr_open_idx].map is not None else 1
+    return parsed, line_no, tr_open_idx, tr_close_idx, tbody_open_idx, tbody_close_idx
+
+
+def _attr_lists_core_rule(state: StateCore) -> None:
+    """Attach safe allowlisted attribute lists to headings, inline links/images, and blocks."""
+    if not state.md.options.get("md2site_attr_lists", True) or "{" not in state.src:
+        return
+
+    allowlist = state.md.options.get("md2site_attr_allowlist", DEFAULT_ATTR_ALLOWLIST)
+    block_diags: list[tuple[int, str, str, str | None]] = state.env.setdefault(
+        "block_diagnostics", []
+    )
+    raw_lines = state.src.splitlines()
+    tokens = state.tokens
+
+    def _sanitize_and_warn(parsed: ParsedAttrList, line_no: int) -> Any:
+        sanitized = sanitize_attr_list(parsed, allowlist)
+        for attr_name, reason in sanitized.dropped:
+            block_diags.append((line_no, MD2S021, reason, attr_name))
+        return sanitized
+
+    # Pass 1: inline attributes attached directly after link_close or image
+    for tok in tokens:
+        if tok.type != "inline" or not tok.children:
+            continue
+        children = tok.children
+        k = 0
+        line_no = (tok.map[0] + 1) if tok.map is not None else 1
+        while k < len(children):
+            child = children[k]
+            if child.type in ("image", "link_close") and k + 1 < len(children):
+                nxt = children[k + 1]
+                if nxt.type == "text" and nxt.markup == "" and nxt.content.startswith("{"):
+                    res = parse_leading_attr_list(nxt.content)
+                    if res is not None:
+                        parsed, end_idx = res
+                        target_tok: Token | None = None
+                        if child.type == "image":
+                            target_tok = child
+                        else:
+                            depth = 0
+                            for back in range(k, -1, -1):
+                                bt = children[back].type
+                                if bt == "link_close":
+                                    depth += 1
+                                elif bt == "link_open":
+                                    depth -= 1
+                                    if depth == 0:
+                                        target_tok = children[back]
+                                        break
+                        if target_tok is not None:
+                            sanitized = _sanitize_and_warn(parsed, line_no)
+                            apply_sanitized_attrs(target_tok, sanitized)
+                            rem = nxt.content[end_idx:]
+                            if rem:
+                                nxt.content = rem
+                            else:
+                                del children[k + 1]
+            k += 1
+
+    # Pass 2: headings, fences, tables, blockquotes, lists, list items, paragraphs
+    stack: list[Token] = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        ttype = tok.type
+
+        if ttype == "heading_open":
+            if i + 1 < len(tokens) and tokens[i + 1].type == "inline":
+                inl = tokens[i + 1]
+                res = _strip_trailing_attr_from_inline(inl)
+                if res is not None:
+                    parsed, _ = res
+                    line_no = (tok.map[0] + 1) if tok.map is not None else 1
+                    sanitized = _sanitize_and_warn(parsed, line_no)
+                    tok.meta["_attr_id"] = sanitized.attr_id
+                    apply_sanitized_attrs(tok, sanitized, set_id=False)
+            i += 1
+            continue
+
+        if ttype == "fence":
+            standalone = _extract_standalone_attr(tokens, i + 1)
+            if standalone is not None:
+                parsed, line_no = standalone
+                sanitized = _sanitize_and_warn(parsed, line_no)
+                apply_sanitized_attrs(tok, sanitized, classes_only=True)
+                del tokens[i + 1 : i + 4]
+            i += 1
+            continue
+
+        if ttype == "table_open":
+            close_idx = _find_matching_close(tokens, i, "table_open", "table_close")
+            tbl_row = _strip_table_trailing_attr_row(tokens, i, close_idx)
+            if tbl_row is not None:
+                parsed, line_no, tr_o, tr_c, tb_o, tb_c = tbl_row
+                sanitized = _sanitize_and_warn(parsed, line_no)
+                apply_sanitized_attrs(tok, sanitized, classes_only=True)
+                if tr_o == tb_o + 1 and tr_c == tb_c - 1:
+                    del tokens[tb_o : tb_c + 1]
+                    close_idx -= tb_c - tb_o + 1
+                else:
+                    del tokens[tr_o : tr_c + 1]
+                    close_idx -= tr_c - tr_o + 1
+            standalone = _extract_standalone_attr(tokens, close_idx + 1)
+            if standalone is not None:
+                parsed, line_no = standalone
+                sanitized = _sanitize_and_warn(parsed, line_no)
+                apply_sanitized_attrs(tok, sanitized, classes_only=True)
+                del tokens[close_idx + 1 : close_idx + 4]
+            i += 1
+            continue
+
+        if ttype == "blockquote_open":
+            stack.append(tok)
+            close_idx = _find_matching_close(tokens, i, "blockquote_open", "blockquote_close")
+            standalone = _extract_standalone_attr(tokens, close_idx + 1)
+            if standalone is not None:
+                parsed, line_no = standalone
+                sanitized = _sanitize_and_warn(parsed, line_no)
+                apply_sanitized_attrs(tok, sanitized)
+                del tokens[close_idx + 1 : close_idx + 4]
+            elif (
+                close_idx - 3 >= i
+                and tokens[close_idx - 1].type == "paragraph_close"
+                and tokens[close_idx - 2].type == "inline"
+            ):
+                inl = tokens[close_idx - 2]
+                if inl.map is not None and 0 <= inl.map[1] - 1 < len(raw_lines):
+                    src_last = raw_lines[inl.map[1] - 1].lstrip(" \t")
+                    if src_last.startswith("{"):
+                        res = _strip_trailing_attr_from_inline(inl)
+                        if res is not None:
+                            parsed, after_sb = res
+                            if after_sb:
+                                line_no = inl.map[1]
+                                sanitized = _sanitize_and_warn(parsed, line_no)
+                                apply_sanitized_attrs(tok, sanitized)
+                                if not inl.children:
+                                    del tokens[close_idx - 3 : close_idx]
+            i += 1
+            continue
+
+        if ttype in ("bullet_list_open", "ordered_list_open"):
+            stack.append(tok)
+            close_type = (
+                "bullet_list_close" if ttype == "bullet_list_open" else "ordered_list_close"
+            )
+            close_idx = _find_matching_close(tokens, i, ttype, close_type)
+            standalone = _extract_standalone_attr(tokens, close_idx + 1)
+            if standalone is not None:
+                parsed, line_no = standalone
+                sanitized = _sanitize_and_warn(parsed, line_no)
+                apply_sanitized_attrs(tok, sanitized)
+                del tokens[close_idx + 1 : close_idx + 4]
+            elif (
+                close_idx - 4 >= i
+                and tokens[close_idx - 1].type == "list_item_close"
+                and tokens[close_idx - 2].type == "paragraph_close"
+                and tokens[close_idx - 3].type == "inline"
+            ):
+                inl = tokens[close_idx - 3]
+                if (
+                    inl.map is not None
+                    and 0 <= inl.map[1] - 1 < len(raw_lines)
+                    and raw_lines[inl.map[1] - 1].startswith("{")
+                ):
+                    res = _strip_trailing_attr_from_inline(inl)
+                    if res is not None:
+                        parsed, after_sb = res
+                        if after_sb:
+                            line_no = inl.map[1]
+                            sanitized = _sanitize_and_warn(parsed, line_no)
+                            apply_sanitized_attrs(tok, sanitized)
+                            if not inl.children:
+                                del tokens[close_idx - 4 : close_idx - 1]
+            i += 1
+            continue
+
+        if ttype == "list_item_open":
+            stack.append(tok)
+            i += 1
+            continue
+
+        if ttype in (
+            "blockquote_close",
+            "bullet_list_close",
+            "ordered_list_close",
+            "list_item_close",
+        ):
+            if stack:
+                stack.pop()
+            i += 1
+            continue
+
+        if ttype == "paragraph_open":
+            if (
+                i + 2 < len(tokens)
+                and tokens[i + 1].type == "inline"
+                and tokens[i + 2].type == "paragraph_close"
+            ):
+                target: Token | None = (
+                    stack[-1]
+                    if (tok.hidden and stack and stack[-1].type == "list_item_open")
+                    else (tok if not tok.hidden else None)
+                )
+                inl = tokens[i + 1]
+                res = _strip_trailing_attr_from_inline(inl)
+                if res is not None and target is not None:
+                    parsed, after_sb = res
+                    line_no = (
+                        (inl.map[1] if after_sb else inl.map[0] + 1) if inl.map is not None else 1
+                    )
+                    sanitized = _sanitize_and_warn(parsed, line_no)
+                    apply_sanitized_attrs(target, sanitized)
+                standalone = _extract_standalone_attr(tokens, i + 3)
+                if standalone is not None and target is not None:
+                    parsed, line_no = standalone
+                    sanitized = _sanitize_and_warn(parsed, line_no)
+                    apply_sanitized_attrs(target, sanitized)
+                    del tokens[i + 3 : i + 6]
+            i += 1
+            continue
+
+        i += 1
+
+
 def _make_fence_renderer(
     *,
     mermaid_enabled: bool = True,
@@ -374,9 +740,15 @@ def _make_fence_renderer(
         lang = meta.lang
         lang_lower = lang.lower()
 
+        extra_cls = token.attrGet("class")
+        extra_cls_str = str(extra_cls).strip() if extra_cls else ""
+
         if mermaid_enabled and lang_lower == "mermaid":
             escaped = html.escape(token.content, quote=True)
-            return f'<pre class="mermaid" data-src="{escaped}">{escaped}</pre>\n'
+            m_cls = (
+                f"mermaid {html.escape(extra_cls_str, quote=True)}" if extra_cls_str else "mermaid"
+            )
+            return f'<pre class="{m_cls}" data-src="{escaped}">{escaped}</pre>\n'
 
         if math_enabled and lang_lower == "math" and not (token.meta or {}).get("math_over_limit"):
             escaped_tex = html.escape(token.content.rstrip("\n"), quote=False)
@@ -391,19 +763,24 @@ def _make_fence_renderer(
             if (lang and within_highlight_budget and (mermaid_enabled or lang_lower != "mermaid"))
             else None
         )
+        cb_cls = (
+            f"code-block {html.escape(extra_cls_str, quote=True)}"
+            if extra_cls_str
+            else "code-block"
+        )
 
         # Keep existing byte-identical output for plain fences with no extra metadata
         if not meta.title and not meta.hl_intervals and not meta.line_numbers:
             if lexer is not None:
                 highlighted = highlight(token.content, lexer, formatter)
-                return f'<div class="code-block" data-lang="{escaped_lang}">{highlighted}</div>\n'
+                return f'<div class="{cb_cls}" data-lang="{escaped_lang}">{highlighted}</div>\n'
             escaped_code = html.escape(token.content, quote=False)
             return (
-                f'<div class="code-block" data-lang="{escaped_lang}">'
+                f'<div class="{cb_cls}" data-lang="{escaped_lang}">'
                 f"<pre><code>{escaped_code}</code></pre></div>\n"
             )
 
-        attrs = ['class="code-block"', f'data-lang="{escaped_lang}"']
+        attrs = [f'class="{cb_cls}"', f'data-lang="{escaped_lang}"']
         if meta.line_numbers:
             attrs.append('data-line-numbers="true"')
         if meta.line_start is not None:
@@ -452,6 +829,8 @@ def make_engine(config: Config) -> MarkdownIt:
             "md2site_math": config.math.enabled,
             "md2site_max_front_matter_bytes": config.max_front_matter_bytes,
             "md2site_frontmatter_parser": config.frontmatter.parser,
+            "md2site_attr_lists": config.attr_lists,
+            "md2site_attr_allowlist": config.attr_allowlist,
             "md2site_toc_depth": config.toc_depth,
         },
     ).enable(["table", "strikethrough"])
@@ -478,6 +857,8 @@ def make_engine(config: Config) -> MarkdownIt:
         md.core.ruler.push("md2site_toc_marker", toc_marker_core_rule)
 
     md.core.ruler.push("md2site_alerts", _alerts_core_rule)
+    if config.attr_lists:
+        md.core.ruler.push("md2site_attr_lists", _attr_lists_core_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
 
     orig_heading_open = md.renderer.rules.get("heading_open")
