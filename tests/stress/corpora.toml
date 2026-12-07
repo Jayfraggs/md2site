@@ -2,6 +2,112 @@
 # Run `pytest -m realworld --update-baseline` ONLY after intentionally fixing
 # parser/linker behavior; baselines must never be raised to make a PR pass.
 
+[corpus.docusaurus_docs]
+repo = "https://github.com/facebook/docusaurus.git"
+sha = "1223ca77b185b984d6e92a8caf9fa6794adba545"
+docs_subdir = "website/docs"
+link_style = "auto"
+max_build_s = 20.0
+max_rss_mb = 512.0
+
+[corpus.docusaurus_docs.config]
+
+[corpus.docusaurus_docs.baseline]
+pages = 0
+errors = 0
+warnings = 0
+MD2S001 = 0
+MD2S002 = 0
+MD2S004 = 0
+MD2S005 = 0
+unrendered_math_pct = 0.00
+
+[corpus.docusaurus_docs.baseline.syntax_leaks]
+admonition = 0
+tab = 0
+container = 0
+attr_list = 0
+toc = 0
+mdbook_directive = 0
+liquid_tag = 0
+hugo_shortcode = 0
+mdx_import = 0
+jsx_tabs = 0
+attr_list_ext = 0
+
+[corpus.docusaurus_docs.baseline.skipped_ext]
+".mdx" = 89
+
+[corpus.jekyll_docs]
+repo = "https://github.com/jekyll/jekyll.git"
+sha = "97c3bdc822df9d5bea4c269b29a28de5a5e29d70"
+docs_subdir = "docs/_docs"
+link_style = "auto"
+max_build_s = 15.0
+max_rss_mb = 512.0
+
+[corpus.jekyll_docs.config]
+
+[corpus.jekyll_docs.baseline]
+pages = 90
+errors = 0
+warnings = 66
+MD2S001 = 65
+MD2S002 = 1
+MD2S004 = 0
+MD2S005 = 0
+unrendered_math_pct = 0.00
+
+[corpus.jekyll_docs.baseline.syntax_leaks]
+admonition = 0
+tab = 0
+container = 0
+attr_list = 0
+toc = 0
+mdbook_directive = 0
+liquid_tag = 243
+hugo_shortcode = 0
+mdx_import = 0
+jsx_tabs = 0
+attr_list_ext = 411
+
+[corpus.jekyll_docs.baseline.skipped_ext]
+
+[corpus.linux_insides]
+repo = "https://github.com/0xAX/linux-insides.git"
+sha = "54421385086f75081f6af353e3b46cb3896aca24"
+docs_subdir = "."
+link_style = "auto"
+max_build_s = 15.0
+max_rss_mb = 512.0
+
+[corpus.linux_insides.config]
+
+[corpus.linux_insides.baseline]
+pages = 83
+errors = 0
+warnings = 1
+MD2S001 = 0
+MD2S002 = 1
+MD2S004 = 0
+MD2S005 = 0
+unrendered_math_pct = 0.00
+
+[corpus.linux_insides.baseline.syntax_leaks]
+admonition = 0
+tab = 0
+container = 0
+attr_list = 0
+toc = 0
+mdbook_directive = 0
+liquid_tag = 0
+hugo_shortcode = 0
+mdx_import = 0
+jsx_tabs = 0
+attr_list_ext = 0
+
+[corpus.linux_insides.baseline.skipped_ext]
+
 [corpus.mkdocs_material]
 repo = "https://github.com/squidfunk/mkdocs-material.git"
 sha = "bcc3f28764178139b4cee96b9fb0c2ccd9bf2bd2"
@@ -9,6 +115,8 @@ docs_subdir = "docs"
 link_style = "auto"
 max_build_s = 15.0
 max_rss_mb = 768.0
+
+[corpus.mkdocs_material.config]
 
 [corpus.mkdocs_material.baseline]
 pages = 85
@@ -26,6 +134,49 @@ tab = 0
 container = 0
 attr_list = 0
 toc = 0
+mdbook_directive = 0
+liquid_tag = 0
+hugo_shortcode = 0
+mdx_import = 1
+jsx_tabs = 0
+attr_list_ext = 35
+
+[corpus.mkdocs_material.baseline.skipped_ext]
+
+[corpus.rust_book]
+repo = "https://github.com/rust-lang/book.git"
+sha = "c976903459e37407cfa6964530ea3469957b3549"
+docs_subdir = "src"
+link_style = "auto"
+max_build_s = 15.0
+max_rss_mb = 512.0
+
+[corpus.rust_book.config]
+
+[corpus.rust_book.baseline]
+pages = 112
+errors = 0
+warnings = 47
+MD2S001 = 0
+MD2S002 = 33
+MD2S004 = 0
+MD2S005 = 14
+unrendered_math_pct = 0.00
+
+[corpus.rust_book.baseline.syntax_leaks]
+admonition = 0
+tab = 0
+container = 0
+attr_list = 0
+toc = 0
+mdbook_directive = 0
+liquid_tag = 0
+hugo_shortcode = 0
+mdx_import = 0
+jsx_tabs = 0
+attr_list_ext = 0
+
+[corpus.rust_book.baseline.skipped_ext]
 
 [corpus.vuejs_docs]
 repo = "https://github.com/vuejs/docs.git"
@@ -34,6 +185,8 @@ docs_subdir = "src"
 link_style = "auto"
 max_build_s = 12.0
 max_rss_mb = 512.0
+
+[corpus.vuejs_docs.config]
 
 [corpus.vuejs_docs.baseline]
 pages = 119
@@ -51,3 +204,12 @@ tab = 0
 container = 0
 attr_list = 0
 toc = 0
+mdbook_directive = 0
+liquid_tag = 0
+hugo_shortcode = 0
+mdx_import = 0
+jsx_tabs = 0
+attr_list_ext = 1
+
+[corpus.vuejs_docs.baseline.skipped_ext]
+".txt" = 21

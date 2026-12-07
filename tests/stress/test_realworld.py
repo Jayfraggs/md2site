@@ -24,9 +24,25 @@ pytestmark = pytest.mark.realworld
 CORPORA_PATH = Path(__file__).resolve().parent / "corpora.toml"
 
 _ATTR_LIST_RE = re.compile(r"\{[#.][A-Za-z0-9_-]+\}")
+_ATTR_LIST_EXT_RE = re.compile(r"\{\s*(?:[.#][A-Za-z0-9_-]+|:\s*[^}\n]+)")
 _MATH_BLOCK_RE = re.compile(r"\$\$[^$\n]+\$\$")
 _MATH_INLINE_RE = re.compile(r"(?<![\\$])\$(?!\s)[^$\n]{1,120}(?<!\s)(?<!\\)\$")
 _EXTERNAL_SCHEMES = ("http://", "https://", "mailto:", "tel:", "javascript:", "data:", "//")
+_SKIP_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__"})
+_DOC_LIKE_SKIP_EXTS = frozenset({".mdx", ".rst", ".adoc", ".txt"})
+_LEAK_KEYS = (
+    "admonition",
+    "tab",
+    "container",
+    "attr_list",
+    "toc",
+    "mdbook_directive",
+    "liquid_tag",
+    "hugo_shortcode",
+    "mdx_import",
+    "jsx_tabs",
+    "attr_list_ext",
+)
 
 
 def _cache_root() -> Path:
@@ -39,6 +55,18 @@ def _cache_root() -> Path:
 def _load_corpora() -> dict[str, dict[str, Any]]:
     data = tomllib.loads(CORPORA_PATH.read_text(encoding="utf-8"))
     return dict(data.get("corpus", {}))
+
+
+def _format_toml_value(val: Any) -> str:
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, (int, float)):
+        return repr(val)
+    if isinstance(val, str):
+        return json.dumps(val)
+    if isinstance(val, list):
+        return "[" + ", ".join(_format_toml_value(v) for v in val) + "]"
+    return json.dumps(val)
 
 
 def _save_corpora(corpora: dict[str, dict[str, Any]]) -> None:
@@ -58,6 +86,11 @@ def _save_corpora(corpora: dict[str, dict[str, Any]]) -> None:
         lines.append(f"max_build_s = {float(entry['max_build_s']):.1f}")
         lines.append(f"max_rss_mb = {float(entry['max_rss_mb']):.1f}")
         lines.append("")
+        cfg = entry.get("config", {})
+        lines.append(f"[corpus.{name}.config]")
+        for ck in sorted(cfg):
+            lines.append(f"{ck} = {_format_toml_value(cfg[ck])}")
+        lines.append("")
         base = entry["baseline"]
         lines.append(f"[corpus.{name}.baseline]")
         for k in ("pages", "errors", "warnings", "MD2S001", "MD2S002", "MD2S004", "MD2S005"):
@@ -66,8 +99,13 @@ def _save_corpora(corpora: dict[str, dict[str, Any]]) -> None:
         lines.append("")
         leaks = base["syntax_leaks"]
         lines.append(f"[corpus.{name}.baseline.syntax_leaks]")
-        for k in ("admonition", "tab", "container", "attr_list", "toc"):
-            lines.append(f"{k} = {int(leaks[k])}")
+        for k in _LEAK_KEYS:
+            lines.append(f"{k} = {int(leaks.get(k, 0))}")
+        lines.append("")
+        skipped_ext = base.get("skipped_ext", {})
+        lines.append(f"[corpus.{name}.baseline.skipped_ext]")
+        for ext in sorted(skipped_ext):
+            lines.append(f'"{ext}" = {int(skipped_ext[ext])}')
         lines.append("")
     CORPORA_PATH.write_text("\n".join(lines), encoding="utf-8")
 
@@ -143,6 +181,7 @@ class _HtmlAuditParser(HTMLParser):
         self.links: list[str] = []
         self.article_chunks: list[str] = []
         self.heading_texts: list[str] = []
+        self.jsx_tabs_count = 0
         self._in_article = 0
         self._skip_depth = 0
         self._in_heading = False
@@ -155,6 +194,8 @@ class _HtmlAuditParser(HTMLParser):
             self._in_article += 1
         if t in {"pre", "code", "script", "style", "svg", "textarea"}:
             self._skip_depth += 1
+        if self._in_article > 0 and self._skip_depth == 0 and t == "tabs":
+            self.jsx_tabs_count += 1
         if (
             self._in_article > 0
             and self._skip_depth == 0
@@ -193,15 +234,20 @@ class _HtmlAuditParser(HTMLParser):
                 self._heading_buf.append(data)
 
 
+def _count_skipped_ext(docs_dir: Path) -> dict[str, int]:
+    counts: Counter[str] = Counter()
+    for _root, dirs, files in os.walk(docs_dir):
+        dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
+        for fname in sorted(files):
+            ext = Path(fname).suffix.lower()
+            if ext in _DOC_LIKE_SKIP_EXTS:
+                counts[ext] += 1
+    return dict(sorted(counts.items()))
+
+
 def _audit_built_site(out_dir: Path) -> tuple[list[str], dict[str, int], float]:
     broken_claimed: list[str] = []
-    leaks: dict[str, int] = {
-        "admonition": 0,
-        "tab": 0,
-        "container": 0,
-        "attr_list": 0,
-        "toc": 0,
-    }
+    leaks: dict[str, int] = {k: 0 for k in _LEAK_KEYS}
     html_files = sorted(out_dir.rglob("*.html"))
     math_pages = 0
 
@@ -218,8 +264,8 @@ def _audit_built_site(out_dir: Path) -> tuple[list[str], dict[str, int], float]:
             target_part = unquote(href.split("#", 1)[0].split("?", 1)[0])
             if not target_part:
                 continue
-            if target_part.startswith("/"):
-                # Raw HTML <a href="/..."> in upstream docs is untouched by md2site; skip.
+            if target_part.startswith("/") or target_part.lstrip().startswith("{{"):
+                # Raw HTML <a href="/..."> or <a href="{{ ... }}"> is untouched; skip.
                 continue
             base_dir = "" if rel_dir == "." else rel_dir
             resolved = posixpath.normpath(posixpath.join(base_dir, target_part))
@@ -239,6 +285,16 @@ def _audit_built_site(out_dir: Path) -> tuple[list[str], dict[str, int], float]:
                 leaks["container"] += 1
             if s.strip().lower() == "[toc]":
                 leaks["toc"] += 1
+            if "{{#" in line:
+                leaks["mdbook_directive"] += 1
+            if "{%" in line:
+                leaks["liquid_tag"] += 1
+            if "{{<" in line:
+                leaks["hugo_shortcode"] += 1
+            if s.startswith("import "):
+                leaks["mdx_import"] += 1
+        leaks["jsx_tabs"] += parser.jsx_tabs_count + article_text.count("<Tabs")
+        leaks["attr_list_ext"] += len(_ATTR_LIST_EXT_RE.findall(article_text))
         for heading in parser.heading_texts:
             if _ATTR_LIST_RE.search(heading):
                 leaks["attr_list"] += 1
@@ -252,7 +308,7 @@ def _audit_built_site(out_dir: Path) -> tuple[list[str], dict[str, int], float]:
 def check_ratchet(actual: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
     """Return list of regression failure descriptions comparing actual against baseline."""
     failures: list[str] = []
-    if int(baseline.get("pages", 0)) <= 0:
+    if int(baseline.get("pages", 0)) <= 0 and not baseline.get("skipped_ext"):
         return ["Baseline not initialized (pages == 0). Run with --update-baseline first."]
     min_pages = int(int(baseline["pages"]) * 0.99)
     if int(actual["pages"]) < min_pages:
@@ -267,11 +323,19 @@ def check_ratchet(actual: dict[str, Any], baseline: dict[str, Any]) -> list[str]
         )
     base_leaks = baseline.get("syntax_leaks", {})
     act_leaks = actual.get("syntax_leaks", {})
-    for leak_key in ("admonition", "tab", "container", "attr_list", "toc"):
+    for leak_key in _LEAK_KEYS:
         if int(act_leaks.get(leak_key, 0)) > int(base_leaks.get(leak_key, 0)):
             failures.append(
                 f"syntax_leaks.{leak_key} regressed: {act_leaks[leak_key]} > "
                 f"baseline {base_leaks[leak_key]}"
+            )
+    base_skip = baseline.get("skipped_ext", {})
+    act_skip = actual.get("skipped_ext", {})
+    for ext in sorted(set(base_skip) | set(act_skip)):
+        if int(act_skip.get(ext, 0)) > int(base_skip.get(ext, 0)):
+            failures.append(
+                f"skipped_ext[{ext!r}] regressed: {act_skip.get(ext, 0)} > "
+                f"baseline {base_skip.get(ext, 0)}"
             )
     return failures
 
@@ -289,17 +353,16 @@ def test_realworld_corpus_ratchet(
 
     out_dir = tmp_path / f"{corpus_name}_site"
     cfg_path = tmp_path / "md2site.config.json"
-    cfg_path.write_text(
-        json.dumps(
-            {
-                "site_title": f"Realworld {corpus_name}",
-                "docs_dir": str(docs_dir),
-                "output_dir": str(out_dir),
-                "link_style": spec["link_style"],
-            }
-        ),
-        encoding="utf-8",
-    )
+    cfg_payload: dict[str, Any] = {
+        "site_title": f"Realworld {corpus_name}",
+        "docs_dir": str(docs_dir),
+        "repo_root": str(_cache_root() / f"{corpus_name}-{spec['sha'][:8]}"),
+        "output_dir": str(out_dir),
+        "link_style": spec["link_style"],
+    }
+    for ck, cv in spec.get("config", {}).items():
+        cfg_payload[ck] = cv
+    cfg_path.write_text(json.dumps(cfg_payload), encoding="utf-8")
 
     check_cmd = [
         sys.executable,
@@ -364,6 +427,7 @@ def test_realworld_corpus_ratchet(
         "MD2S005": int(code_counts.get("MD2S005", 0)),
         "unrendered_math_pct": math_pct,
         "syntax_leaks": leaks,
+        "skipped_ext": _count_skipped_ext(docs_dir),
     }
 
     if request.config.getoption("--update-baseline"):
