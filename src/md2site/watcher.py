@@ -172,6 +172,7 @@ class WatchSession:
         self._engine: MarkdownIt = make_engine(config)
         self._outgoing_by_rel: dict[PurePosixPath, tuple[str, ...]] = {}
         self._page_by_src: dict[Path, Page] = {}
+        self._include_dependents: dict[Path, tuple[PurePosixPath, ...]] = {}
         self._site_index: SiteIndex | None = None
         self._render_session: RenderSession | None = None
         self._lock = threading.Lock()
@@ -186,6 +187,7 @@ class WatchSession:
     def _refresh_outgoing_cache(self, site: Site) -> None:
         self._outgoing_by_rel = {p.rel: _extract_outgoing_targets(p.tokens) for p in site.pages}
         self._page_by_src = {p.src: p for p in site.pages}
+        self._include_dependents = dict(site.include_dependents)
         self._site_index = build_index(site)
         sharded = (
             self.config.search.enabled
@@ -227,8 +229,11 @@ class WatchSession:
             result = self.initial_build()
             return result, False, None
 
+        # Changed file is an included dependency -> full rebuild of dependent site
+        include_dep_hit = any(p in self._include_dependents for p in resolved_changes)
+
         # Attempt incremental fast path when exactly 1 existing Markdown page changed
-        if len(resolved_changes) == 1:
+        if not include_dep_hit and len(resolved_changes) == 1:
             changed_file = next(iter(resolved_changes))
             if changed_file.suffix.lower() in _MD_EXTENSIONS and changed_file.is_file():
                 target_page = self._page_by_src.get(changed_file)
@@ -259,6 +264,8 @@ class WatchSession:
             parser=self.config.frontmatter.parser,
         )
         if fm_err is not None:
+            return None
+        if self.config.includes.enabled and ("{{#" in body or "--8<--" in body):
             return None
 
         new_title = page_title(meta, body, target_page.rel.name)
@@ -446,12 +453,19 @@ def watch_and_serve(
     debouncer = EventDebouncer(_on_debounced, delay_s=0.15)
     handler = _WatchdogHandler(config, debouncer)
     observer = Observer()
-    observer.schedule(handler, str(config.docs_dir.resolve()), recursive=True)
+    docs_res = config.docs_dir.resolve()
+    observer.schedule(handler, str(docs_res), recursive=True)
+    watched_dirs: set[Path] = {docs_res}
     if config.config_path is not None:
         cfg_dir = config.config_path.resolve().parent
-        docs_res = config.docs_dir.resolve()
         if cfg_dir != docs_res and docs_res not in cfg_dir.parents:
             observer.schedule(handler, str(cfg_dir), recursive=False)
+            watched_dirs.add(cfg_dir)
+    for inc_dep in sorted(initial.site.include_dependents):
+        dep_dir = inc_dep.parent.resolve()
+        if dep_dir not in watched_dirs and docs_res not in dep_dir.parents:
+            observer.schedule(handler, str(dep_dir), recursive=False)
+            watched_dirs.add(dep_dir)
     observer.start()
 
     try:

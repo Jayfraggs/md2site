@@ -88,3 +88,4 @@ class Site:
     diagnostics: list[Diagnostic]
     synthetic_out_rels: set[PurePosixPath] = field(default_factory=set)
     graph: LinkGraph | None = None
+    include_dependents: dict[Path, tuple[PurePosixPath, ...]] = field(default_factory=dict)

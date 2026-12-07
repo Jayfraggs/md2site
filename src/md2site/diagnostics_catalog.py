@@ -36,6 +36,7 @@ MD2S013 = "MD2S013"
 MD2S014 = "MD2S014"
 MD2S015 = "MD2S015"
 MD2S016 = "MD2S016"
+MD2S017 = "MD2S017"
 MD2S019 = "MD2S019"
 MD2S021 = "MD2S021"
 MD2S022 = "MD2S022"
@@ -276,6 +277,24 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
         ),
         example="89 .mdx files were not built",
         fix="Convert files to `.md` or add them to `exclude` if intentionally omitted.",
+        fixable=False,
+        since="0.4.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S017,
+        title="Include error",
+        level="warning",
+        summary="missing include target, anchor error, path escape, cap exceeded, or include cycle",
+        cause=(
+            "An `{{#include}}`, `{{#rustdoc_include}}`, `{{#playground}}`, or `--8<--` directive "
+            "targeted a missing file, invalid range or anchor, path escaping `repo_root`, exceeded "
+            "depth or byte limits, or formed an include cycle."
+        ),
+        example="{{#include snippets/missing.rs}}",
+        fix=(
+            "Fix the include path, line range, or `ANCHOR:` name, keep includes inside allowed "
+            "roots, and break cycles or raise `includes.max_depth` / `includes.max_bytes`."
+        ),
         fixable=False,
         since="0.4.0",
     ),

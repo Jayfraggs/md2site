@@ -29,6 +29,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S014`](#md2s014) | Math expression exceeds max_length | `warning` | no | 0.3.0 |
 | [`MD2S015`](#md2s015) | Unterminated container or nesting limit | `warning` | no | 0.3.0 |
 | [`MD2S016`](#md2s016) | Skipped non-Markdown files | `info` | no | 0.4.0 |
+| [`MD2S017`](#md2s017) | Include error | `warning` | no | 0.4.0 |
 | [`MD2S019`](#md2s019) | Alias or redirect collision | `warning` | no | 0.4.0 |
 | [`MD2S021`](#md2s021) | Dropped disallowed attribute | `info` | no | 0.4.0 |
 | [`MD2S022`](#md2s022) | Stale or invalid suppression / baseline | `info` | no | 0.4.0 |
@@ -162,6 +163,14 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** Files with doc-like extensions such as `.mdx`, `.rst`, `.adoc`, or `.txt` were found under `docs_dir` and skipped rather than rendered as HTML pages.
 - **Example:** `89 .mdx files were not built`
 - **Fix:** Convert files to `.md` or add them to `exclude` if intentionally omitted.
+
+### MD2S017 {#md2s017}
+
+**Include error** (`warning`, since `0.4.0`, auto-fixable: `false`)
+
+- **Cause:** An `{{#include}}`, `{{#rustdoc_include}}`, `{{#playground}}`, or `--8<--` directive targeted a missing file, invalid range or anchor, path escaping `repo_root`, exceeded depth or byte limits, or formed an include cycle.
+- **Example:** `{{#include snippets/missing.rs}}`
+- **Fix:** Fix the include path, line range, or `ANCHOR:` name, keep includes inside allowed roots, and break cycles or raise `includes.max_depth` / `includes.max_bytes`.
 
 ### MD2S019 {#md2s019}
 

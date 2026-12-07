@@ -33,3 +33,4 @@ link_map
 link_ignore
 mdx
 mdx_tabs
+includes

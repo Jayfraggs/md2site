@@ -175,6 +175,7 @@ See [docs/configuration.md](docs/configuration.md) for the complete default JSON
 | `MD2S014` | math expression exceeds math.max_length (left as literal text) | no | 0.3.0 |
 | `MD2S015` | unterminated container/admonition/tab block (auto-closed at end of document) | no | 0.3.0 |
 | `MD2S016` | doc-like files with unsupported extensions were skipped | no | 0.4.0 |
+| `MD2S017` | missing include target, anchor error, path escape, cap exceeded, or include cycle | no | 0.4.0 |
 | `MD2S019` | two pages claim the same URL path or an alias shadows a real page | no | 0.4.0 |
 | `MD2S021` | unsafe or non-allowlisted attribute dropped from attribute list | no | 0.4.0 |
 | `MD2S022` | suppression rule, inline tag, or baseline entry is unused, unmatched, or invalid | no | 0.4.0 |

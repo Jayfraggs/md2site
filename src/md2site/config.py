@@ -14,6 +14,7 @@ NAV_MODES = frozenset({"auto", "full", "windowed"})
 THEME_MODES = frozenset({"system", "light", "dark"})
 FRONTMATTER_PARSERS = frozenset({"builtin", "auto"})
 REDIRECT_FORMATS = frozenset({"html", "netlify"})
+INCLUDE_ROOTS = frozenset({"file", "docs", "repo"})
 DEFAULT_ATTR_ALLOWLIST: tuple[str, ...] = (
     "id",
     "class",
@@ -96,6 +97,16 @@ class RedirectsConfig:
 
     enabled: bool = True
     formats: tuple[str, ...] = ("html",)
+
+
+@dataclass(frozen=True)
+class IncludesConfig:
+    """Build-time Markdown/snippet include expansion settings."""
+
+    enabled: bool = True
+    max_depth: int = 8
+    max_bytes: int = 1_000_000
+    roots: tuple[str, ...] = ("file", "docs", "repo")
 
 
 @dataclass(frozen=True)
@@ -206,6 +217,7 @@ class Config:
     ignore: tuple[IgnoreRuleConfig, ...] = ()
     baseline: str = ""
     mdx: bool = True
+    includes: IncludesConfig = field(default_factory=IncludesConfig)
     redirects: RedirectsConfig = field(default_factory=RedirectsConfig)
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
@@ -235,6 +247,12 @@ def default_config_dict() -> dict[str, Any]:
         "ignore": [],
         "baseline": "",
         "mdx": True,
+        "includes": {
+            "enabled": True,
+            "max_depth": 8,
+            "max_bytes": 1_000_000,
+            "roots": ["file", "docs", "repo"],
+        },
         "redirects": {"enabled": True, "formats": ["html"]},
         "nav_mode": "auto",
         "nav_window_threshold": 150,
@@ -790,6 +808,34 @@ def load_config(
     baseline = _require_str(merged, "baseline").strip()
     mdx = _require_bool(merged, "mdx")
 
+    includes_dict = merged["includes"]
+    includes_enabled = _require_bool(includes_dict, "enabled", "includes")
+    includes_max_depth = _require_int(includes_dict, "max_depth", "includes")
+    if includes_max_depth < 0:
+        raise ConfigError("Invalid value for 'includes.max_depth': must be >= 0")
+    includes_max_bytes = _require_int(includes_dict, "max_bytes", "includes")
+    if includes_max_bytes < 0:
+        raise ConfigError("Invalid value for 'includes.max_bytes': must be >= 0")
+    raw_roots = includes_dict["roots"]
+    if not isinstance(raw_roots, list) or not all(isinstance(r, str) for r in raw_roots):
+        raise ConfigError("Invalid value for 'includes.roots': expected list of strings")
+    seen_roots: list[str] = []
+    for root_name in raw_roots:
+        if root_name not in INCLUDE_ROOTS:
+            allowed_roots = ", ".join(sorted(INCLUDE_ROOTS))
+            raise ConfigError(
+                f"Invalid value in 'includes.roots': {root_name!r} "
+                f"(expected one of: {allowed_roots})"
+            )
+        if root_name not in seen_roots:
+            seen_roots.append(root_name)
+    includes_cfg = IncludesConfig(
+        enabled=includes_enabled,
+        max_depth=includes_max_depth,
+        max_bytes=includes_max_bytes,
+        roots=tuple(seen_roots),
+    )
+
     redirects_dict = merged["redirects"]
     redirects_enabled = _require_bool(redirects_dict, "enabled", "redirects")
     raw_formats = redirects_dict["formats"]
@@ -832,6 +878,7 @@ def load_config(
         ignore=ignore,
         baseline=baseline,
         mdx=mdx,
+        includes=includes_cfg,
         redirects=redirects_cfg,
         nav_mode=nav_mode,
         nav_window_threshold=nav_window_threshold,

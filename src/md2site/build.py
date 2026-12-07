@@ -20,7 +20,9 @@ from md2site.assets import (
 from md2site.baseline import apply_baseline, load_baseline_file, resolve_baseline_path
 from md2site.config import Config
 from md2site.diagnostics import MD2S019, sort_key
+from md2site.frontmatter import split_front_matter
 from md2site.gitdates import apply_git_dates
+from md2site.includes import IncludeCache, LineOriginMap, expand_includes
 from md2site.links import resolve_site_with_index
 from md2site.llms import build_llms_outputs, is_llms_eligible
 from md2site.markdown import make_engine, parse, render
@@ -114,31 +116,68 @@ def run_pipeline(
     # Pass 1: scan
     pages, scan_diags = scan(config, include_drafts=drafts)
 
-    # Pass 2a: parse (reuse one MarkdownIt engine per run)
+    # Pass 2a: expand includes + parse (reuse one MarkdownIt engine per run)
     engine = make_engine(config)
+    include_cache = IncludeCache()
+    include_diags: list[Diagnostic] = []
+    line_maps: dict[str, LineOriginMap] = {}
+    inc_dep_sets: dict[Path, set[PurePosixPath]] = {}
     raw_bodies: dict[PurePosixPath, str] | None = {} if (write and config.llms.enabled) else None
     for page in pages:
         if page._body is not None:
-            if raw_bodies is not None and len(page._body) <= 131_072 and is_llms_eligible(page):
-                raw_bodies[page.rel] = page._body
-            parse(page, page._body, engine, body_line_offset=page._body_line_offset)
-            page._body = None
+            body_text = page._body
+            body_offset = page._body_line_offset
         else:
             raw_text = page.src.read_bytes().decode("utf-8-sig", errors="replace")
-            parse(page, raw_text, engine)
+            _, body_text, body_offset, _ = split_front_matter(
+                raw_text,
+                max_bytes=config.max_front_matter_bytes,
+                parser=config.frontmatter.parser,
+            )
+
+        if config.includes.enabled:
+            inc_res = expand_includes(
+                body_text,
+                source_path=page.src,
+                page_rel=page.rel.as_posix(),
+                config=config,
+                body_line_offset=body_offset,
+                cache=include_cache,
+            )
+            body_text = inc_res.text
+            line_maps[page.rel.as_posix()] = inc_res.line_map
+            if inc_res.diagnostics:
+                include_diags.extend(inc_res.diagnostics)
+            for dep_path in inc_res.dependencies:
+                inc_dep_sets.setdefault(dep_path, set()).add(page.rel)
+
+        if raw_bodies is not None and len(body_text) <= 131_072 and is_llms_eligible(page):
+            raw_bodies[page.rel] = body_text
+        parse(page, body_text, engine, body_line_offset=body_offset)
+        page._body = None
 
     # Pass 2b: index + resolve
     cfg_label = config.config_path.name if config.config_path is not None else "md2site.config.json"
     nav, nav_diags = resolve_nav(pages, config.nav, config_file=cfg_label)
+    include_dependents = {dep: tuple(sorted(rels)) for dep, rels in sorted(inc_dep_sets.items())}
     site = Site(
         config=config,
         pages=pages,
         nav=nav,
         by_rel={},
         assets=[],
-        diagnostics=[*scan_diags, *nav_diags],
+        diagnostics=[*scan_diags, *include_diags, *nav_diags],
+        include_dependents=include_dependents,
     )
+    remap_start = len(site.diagnostics)
     site_index = resolve_site_with_index(site)
+    if line_maps:
+        for idx in range(remap_start, len(site.diagnostics)):
+            d = site.diagnostics[idx]
+            if d.line is not None:
+                lmap = line_maps.get(d.file)
+                if lmap is not None:
+                    site.diagnostics[idx] = lmap.remap(d)
     tag_index = build_tag_index(site.pages, config, site.diagnostics)
     site.diagnostics = apply_suppressions(site, site.diagnostics, config)
 
