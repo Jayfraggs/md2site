@@ -34,7 +34,7 @@ See [the stress suite guide](../tests/stress/README.md) for profile details, `bu
 | **Hypothesis fuzzing** | `test_fuzz_properties.py`, `strategies.py` | 10 parser/linker/UI invariants (`ci` 200 examples, `nightly` 2,000 examples) + committed `regressions/` |
 | **Dev server & watch storms** | `test_server_stress.py`, `test_watch_stress.py` | 200 concurrent GETs, 40+ path-traversal payloads, 500 SSE cycles, slowloris, 6 FS mutation storms over 500 pages |
 | **Real-world corpora ratchet** | `test_realworld.py`, `corpora.toml` | Pinned OSS docs (`vuejs/docs`, `squidfunk/mkdocs-material`) checked for regressions & syntax leaks |
-| **Browser smoke (`file://`)** | `test_browser_smoke.py` | Optional Chromium checks for `Ctrl+K` search, Mermaid `<svg>`, depth >= 3 assets, theme persistence, 375 px overflow |
+| **Browser & Accessibility (`file://`)** | `tests/browser/`, `test_browser_smoke.py` | Headless Chromium/Firefox/WebKit verification over `file://` (sharded search vs Python scorer parity, `<dialog>` lightbox, tabs, MathML layout, windowed nav, Mermaid, copy) + `axe-core` WCAG checks across 6 pages × 2 themes |
 
 ## Real-world corpora ratchet (`@pytest.mark.realworld`)
 
@@ -46,16 +46,31 @@ pytest -m realworld -v
 
 Baselines (`pages`, diagnostic code counts, unrendered math %, and rendered-article syntax leaks) act as a **strict one-way ratchet**: counts may decrease as parser/linker support improves, but regressions fail the suite. Update baselines only intentionally via `--update-baseline`.
 
-## Optional browser smoke (`@pytest.mark.browser`)
+## Browser & Accessibility Suite (`@pytest.mark.browser`)
 
 ```bash
 pip install -e ".[dev,stress,browser]"
 python -m playwright install chromium
-pytest -m browser -v
+pytest -m browser -vv --browsers chromium
+# Multi-engine (Chromium + Firefox + WebKit):
+pytest -m browser -vv --browsers chromium,firefox,webkit
+# Fast PR smoke subset:
+pytest -m browser_smoke -vv
 ```
 
-See [the browser test guide](../tests/stress/browser_README.md) for details. When Playwright or Chromium is absent, `pytest -m browser` skips cleanly.
+- **Local vs CI behavior:** When Playwright or browser binaries are absent locally, tests skip with setup instructions. In CI (`CI=true`), missing browsers fail immediately.
+- **Traces on failure:** Every `@pytest.mark.browser` failure automatically retries once and saves Playwright `trace.zip` files to `test-results/browser-traces/`. Inspect any trace locally via:
+
+```bash
+python -m playwright show-trace test-results/browser-traces/<trace>.zip
+```
+
+- **Accessibility (`axe-core`):** Offline vendored `tests/vendor/axe.min.js` (test-only, never shipped in the wheel) audits six representative pages in light and dark mode plus mobile (`375px`), saving PNG screenshots and JSON reports to `test-results/browser-artifacts/`. Any genuine temporary exception must be registered in `tests/browser/axe_waivers.json` with `rule`, `page`, `rationale`, and an expiry release.
+- **Flake quarantine:** Never silence flaky browser assertions with skips. Record repeatedly flaky node IDs (needing retry twice in a week) in `tests/browser/quarantine.txt` with owner, issue note, and date (`xfail` tracked visibly).
 
 ## GitHub Actions automation
 
-`.github/workflows/stress.yml` runs nightly at `03:17 UTC` (`full` profile on Ubuntu + `realworld` corpora), on manual `workflow_dispatch` (`quick` or `full`), and on pull requests carrying the `stress` label (plus cross-platform quick runs on macOS and Windows). `tests/stress/report.py` renders `stress-report.json` into a Markdown table for `$GITHUB_STEP_SUMMARY`.
+- `.github/workflows/ci.yml` runs Python matrix tests plus `browser-smoke` (`-m browser_smoke` on Chromium).
+- `.github/workflows/browser.yml` runs the full `pytest -m browser` + `axe-core` suite on Chromium for every push/PR and on `chromium`, `firefox`, and `webkit` nightly and via manual `workflow_dispatch`, uploading traces, screenshots, and axe JSON reports as artifacts.
+- `.github/workflows/stress.yml` runs nightly at `03:17 UTC` (`full` profile on Ubuntu + `realworld` corpora), on manual `workflow_dispatch` (`quick` or `full`), and on pull requests carrying the `stress` label (plus cross-platform quick runs on macOS and Windows). `tests/stress/report.py` renders `stress-report.json` into a Markdown table for `$GITHUB_STEP_SUMMARY`.
+

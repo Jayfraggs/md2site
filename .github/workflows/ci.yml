@@ -86,3 +86,24 @@ jobs:
           test -f /tmp/smoke-docs/_site/index.html
           test -f /tmp/smoke-docs/_site/assets/md2site.css
           test -f /tmp/smoke-docs/_site/assets/vendor/mermaid.min.js
+
+  browser-smoke:
+    name: Browser smoke subset (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - run: python -m pip install -e ".[dev,stress,browser]"
+      - run: python -m playwright install --with-deps chromium
+      - run: pytest -m browser_smoke --browsers chromium -vv
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-browser-smoke-traces
+          path: test-results/browser-traces
+          if-no-files-found: ignore
+

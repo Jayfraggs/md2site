@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Playwright multi-engine `file://` browser suite (`tests/browser/`, `pytest -m browser`) covering Chromium, Firefox, and WebKit across 6 representative sites (global offline isolation, dark-mode no-flash paint, sharded search vs `tests/search_ref.py` Python reference scorer parity across 22 queries, missing-shard error state, `<dialog>` lightbox keyboard/focus, content tabs, KaTeX MathML layout/contrast, windowed lazy nav-data loading, Mermaid theme re-render, and code copy excluding line numbers).
+- Offline `axe-core` accessibility suite (`tests/vendor/axe.min.js`, test-only MPL-2.0) auditing 6 pages across light, dark, and mobile viewports, plus `.github/workflows/browser.yml` and fast `browser-smoke` CI job in `.github/workflows/ci.yml`.
+
+### Fixed
+
+- Search body-shard `onerror` handler in `search.js` now tracks `shardErrors` and displays a visible partial-index error state in `#search-status` (`data-shard-error="true"`) instead of failing silently.
+- Moved `role="option"`, `id="search-opt-N"`, and `aria-selected` onto `<a class="search-result-link">` (with `role="none"` on `<li>`) in `search.js` to resolve ARIA `nested-interactive` violations.
+- Added Tab/Shift+Tab focus trapping and explicit close-button focus to the `<dialog class="md2s-lightbox">` modal in `app.js`.
+- Fixed WCAG 2.5.3 `label-content-name-mismatch` accessible names on `#search-open`, `#theme-toggle`, `#nav-toggle`, and `.search-close`, made horizontally scrollable `.math-display` blocks keyboard focusable in `math-init.js`, and updated `.search-modal mark` and `.code-block .highlight .hll` light/dark highlight colors to clear WCAG AA (`>= 4.5:1`).
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

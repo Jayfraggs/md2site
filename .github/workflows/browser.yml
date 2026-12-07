@@ -1,0 +1,87 @@
+name: Browser
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+    inputs:
+      browsers:
+        description: Comma-separated engines or 'all' (default all on manual dispatch)
+        required: false
+        default: all
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan browser matrix
+    runs-on: ubuntu-latest
+    outputs:
+      engines: ${{ steps.set.outputs.engines }}
+    steps:
+      - id: set
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo 'engines=["chromium","firefox","webkit"]' >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW="${{ github.event.inputs.browsers }}"
+            if [ -z "$RAW" ] || [ "$RAW" = "all" ]; then
+              echo 'engines=["chromium","firefox","webkit"]' >> "$GITHUB_OUTPUT"
+            else
+              python3 -c 'import json,sys; print("engines=" + json.dumps([p.strip() for p in sys.argv[1].split(",") if p.strip()]))' "$RAW" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo 'engines=["chromium"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  browser-tests:
+    name: Browser & A11y (${{ matrix.browser }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJson(needs.plan.outputs.engines) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install package with dev, stress, and browser extras
+        run: python -m pip install --upgrade pip && pip install -e ".[dev,stress,browser]"
+
+      - name: Install Playwright browser & system deps (${{ matrix.browser }})
+        run: python -m playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Build dogfood docs fixture cleanly
+        run: md2site build docs --strict --out /tmp/browser-dogfood-smoke && rm -rf /tmp/browser-dogfood-smoke
+
+      - name: Run Playwright browser and axe-core suite (${{ matrix.browser }})
+        run: pytest -m browser --browsers ${{ matrix.browser }} -vv
+
+      - name: Upload Playwright traces on failure (${{ matrix.browser }})
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-traces-${{ matrix.browser }}
+          path: test-results/browser-traces
+          if-no-files-found: ignore
+
+      - name: Upload axe reports and screenshots (${{ matrix.browser }})
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-artifacts-${{ matrix.browser }}
+          path: test-results/browser-artifacts
+          if-no-files-found: ignore

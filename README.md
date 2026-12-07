@@ -195,6 +195,7 @@ Browsers enforce strict restrictions when opening HTML files straight from disk:
 - Scaling is linear (`O(n log n)` / sub-linear per-page HTML via windowed nav): 1,000 pages build in **~2.3 s** and 4,000 pages build in **~8.5 s** with ~19 KB avg HTML per page (down from 67 s / 465 KB in `0.2.0`).
 - Incremental `watch` re-renders only the edited page cleanly in < 150 ms; unchanged outputs are skipped by content comparison.
 - Install stress & fuzz tooling with `pip install -e ".[dev,stress]"` and run `pytest -m "stress and not browser" --stress-profile quick` or `pytest -m realworld -v` — see [docs/stress-testing.md](docs/stress-testing.md).
+- Run real-browser `file://` Playwright + offline `axe-core` accessibility verification across Chromium, Firefox, and WebKit with `pip install -e ".[dev,stress,browser]"` and `pytest -m browser --browsers chromium` (see [docs/stress-testing.md](docs/stress-testing.md)).
 
 ## Non-goals
 
