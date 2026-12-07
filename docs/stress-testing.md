@@ -74,3 +74,12 @@ python -m playwright show-trace test-results/browser-traces/<trace>.zip
 - `.github/workflows/browser.yml` runs the full `pytest -m browser` + `axe-core` suite on Chromium for every push/PR and on `chromium`, `firefox`, and `webkit` nightly and via manual `workflow_dispatch`, uploading traces, screenshots, and axe JSON reports as artifacts.
 - `.github/workflows/stress.yml` runs nightly at `03:17 UTC` (`full` profile on Ubuntu + `realworld` corpora), on manual `workflow_dispatch` (`quick` or `full`), and on pull requests carrying the `stress` label (plus cross-platform quick runs on macOS and Windows). `tests/stress/report.py` renders `stress-report.json` into a Markdown table for `$GITHUB_STEP_SUMMARY`.
 
+
+### Warm Cache & Parallel Worker Cases (`test_cache_stress.py`, `test_cache_equivalence.py`)
+
+- `warm_noop_1000` (`<= 0.25 s`) & `warm_edit_1000` (`<= 0.40 s`): 1,000-page no-op and single-body-edit incremental rebuild latency plus `.md2site-cache` size check (`<= 3x` output).
+- `warm_noop_8000` (`<= 1.50 s`, `--stress-profile full`): 8,000-page no-op incremental rebuild.
+- `cache_cold_1000`: cached cold build overhead vs `--no-cache` (`13.8–14.0%` total delta on 2 vCPU Xeon due to upfront source hashing & dependency fingerprints; `<= 25%` gate).
+- `jobs_equiv_2000`: verifies byte-identical `tree_hash` across `--jobs 1`, `--jobs 2`, and `--jobs 4` on `mixed_site(2000)`.
+- `WarmCacheEquivalenceMachine`: Hypothesis stateful sequence testing verifying warm incremental builds match cold builds across file edits, renames, deletes, includes, aliases, and config flips.
+- `SIGKILL` mid-cache-write chaos recovery test proving clean rebuild after truncated/partial cache artifacts.

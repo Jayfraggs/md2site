@@ -138,6 +138,10 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
     "links.py:_WINDOWS_DRIVE_RE": [
         (links._WINDOWS_DRIVE_RE.match, lambda n: "C:/" + ("a/" * max(1, n // 2))),
     ],
+    "paths.py:_SAFE_POSIX_PATH_RE": [
+        (paths._SAFE_POSIX_PATH_RE.match, lambda n: ("a/" * max(1, n // 2)) + " "),
+        (paths._SAFE_POSIX_PATH_RE.match, lambda n: ("a" * n) + "\n"),
+    ],
     "markdown.py:_ALERT_RE": [
         (markdown._ALERT_RE.match, lambda n: "[!NOTE]" + (" " * n) + "body"),
         (markdown._ALERT_RE.match, lambda n: "[!WARNING" + ("!" * n)),

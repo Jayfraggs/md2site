@@ -41,7 +41,7 @@ Items parked from prompts or deferred for later prompts.
 - [x] Site/page metadata, SEO tags, RTL `lang` support, `404.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`, and root passthroughs (Prompt 26).
 - [x] Diagnostics catalog, `explain`, `check --suggest-patch`, `fix --write`, `llms.txt`, and refreshed `SKILL.md` / `hook` (Prompt 27).
 - [x] Link graph (`md2site graph`), backlinks panel, `edit_url`, `git_dates`, tags index, `<dialog>` lightbox, and WCAG AA contrast suite (Prompt 28).
-- [ ] Optional `--jobs N` multiprocessing worker pool for >2,000-page sites (`build.py`) when single-process linear scaling meets budgets cleanly (parked from Prompt 22 Task 10).
+- [x] Optional `--jobs N` multiprocessing worker pool for >2,000-page sites (`build.py` + `parallel.py`) when single-process linear scaling meets budgets cleanly (implemented in Prompt 38 with `jobs: 1` default after 4,000-page benchmark decision).
 - [ ] Paginate/cap `render_dir_children_fallback` on giant flat directories with root `index.md` (10k flat pages produced 437 KB `index.html`, while inner pages stayed 8.9 KB; P2 from Prompt 29 adversarial pass).
 - [ ] Support KaTeX `htmlAndMathml`, `// [!code]` line markers, versioned docs, and i18n/RTL layout polish (v0.4 backlog).
 - [ ] Optional SARIF export (`--sarif`) for CI code-scanning integration (parked from Prompt 34 out-of-scope).

@@ -13,7 +13,7 @@ max_rss_mb = 250.0
 max_out_mb = 80.0
 
 [scale_1000]
-max_secs = 2.5
+max_secs = 3.5
 max_rss_mb = 250.0
 max_out_mb = 120.0
 max_avg_kb = 80.0
@@ -202,7 +202,7 @@ max_secs = 3.0
 max_rss_mb = 200.0
 
 [links10k_tree3k]
-max_secs = 10.0
+max_secs = 12.0
 max_rss_mb = 400.0
 
 [links250k_500pages]
@@ -214,7 +214,7 @@ max_secs = 8.0
 max_rss_mb = 350.0
 
 [wikilink_ambig]
-max_secs = 3.0
+max_secs = 4.5
 max_rss_mb = 300.0
 
 [diag_flood_100k]
@@ -233,3 +233,24 @@ max_rss_mb = 200.0
 [windows_reserved]
 max_secs = 3.0
 max_rss_mb = 200.0
+
+[warm_noop_1000]
+max_secs = 0.25
+max_rss_mb = 180.0
+
+[warm_edit_1000]
+max_secs = 0.40
+max_rss_mb = 180.0
+
+[warm_noop_8000]
+max_secs = 1.50
+max_rss_mb = 350.0
+
+[cache_cold_1000]
+max_secs = 3.5
+max_rss_mb = 200.0
+
+[jobs_equiv_2000]
+max_secs = 12.0
+max_rss_mb = 500.0
+

@@ -594,6 +594,7 @@ def extract_outgoing_refs(
 ) -> list[dict[str, Any]]:
     """Extract compact pre-resolution target refs from parsed tokens for fingerprinting."""
     refs: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, ...]] = set()
     t_total = len(tokens)
     t_idx = 0
     while t_idx < t_total:
@@ -614,7 +615,11 @@ def extract_outgoing_refs(
             ):
                 wl = kids[0].meta.get("wikilink")
                 if wl is not None and str(wl.get("raw", "")).strip().lower() == "toc":
-                    refs.append({"k": "toc", "tgt": str(wl.get("target", ""))})
+                    tgt = str(wl.get("target", ""))
+                    rkey = ("toc", tgt)
+                    if rkey not in seen_keys:
+                        seen_keys.add(rkey)
+                        refs.append({"k": "toc", "tgt": tgt})
                     t_idx += 3
                     continue
         if tok.type == "inline" and tok.children:
@@ -625,27 +630,42 @@ def extract_outgoing_refs(
                     link_depth += 1
                     wl = child.meta.get("wikilink")
                     if wl is not None:
-                        refs.append(
-                            {
-                                "k": "wl",
-                                "tgt": str(wl["target"]),
-                                "frag": str(wl["fragment"]) if wl.get("fragment") else "",
-                                "raw": str(wl.get("raw", "")),
-                            }
-                        )
+                        tgt = str(wl["target"])
+                        frag = str(wl["fragment"]) if wl.get("fragment") else ""
+                        raw = str(wl.get("raw", ""))
+                        rkey = ("wl", tgt, frag, raw)
+                        if rkey not in seen_keys:
+                            seen_keys.add(rkey)
+                            refs.append({"k": "wl", "tgt": tgt, "frag": frag, "raw": raw})
                     else:
-                        refs.append({"k": "href", "v": str(child.attrGet("href") or "")})
+                        hv = str(child.attrGet("href") or "")
+                        rkey = ("href", hv)
+                        if rkey not in seen_keys:
+                            seen_keys.add(rkey)
+                            refs.append({"k": "href", "v": hv})
                 elif ctype == "link_close":
                     if link_depth > 0:
                         link_depth -= 1
                 elif ctype == "image":
                     wl = child.meta.get("wikilink")
                     if wl is not None:
-                        refs.append({"k": "wlembed", "tgt": str(wl["target"])})
+                        tgt = str(wl["target"])
+                        rkey = ("wlembed", tgt)
+                        if rkey not in seen_keys:
+                            seen_keys.add(rkey)
+                            refs.append({"k": "wlembed", "tgt": tgt})
                     else:
-                        refs.append({"k": "img", "v": str(child.attrGet("src") or "")})
+                        sv = str(child.attrGet("src") or "")
+                        rkey = ("img", sv)
+                        if rkey not in seen_keys:
+                            seen_keys.add(rkey)
+                            refs.append({"k": "img", "v": sv})
                 elif ctype == "code_inline" and autolink_code_paths and link_depth == 0:
-                    refs.append({"k": "code", "v": child.content})
+                    cv = child.content
+                    rkey = ("code", cv)
+                    if rkey not in seen_keys:
+                        seen_keys.add(rkey)
+                        refs.append({"k": "code", "v": cv})
         t_idx += 1
     return refs
 

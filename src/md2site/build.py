@@ -780,6 +780,10 @@ def run_pipeline(
             if saved_pre_diags:
                 site.diagnostics[:0] = saved_pre_diags
 
+            resolved_by_file: dict[str, list[Diagnostic]] = {}
+            for _d in new_resolved_diags:
+                resolved_by_file.setdefault(_d.file, []).append(_d)
+
             miss_edges_changed = False
             for p in resolve_miss_pages:
                 rel_str = rel_str_by_rel[p.rel]
@@ -792,7 +796,7 @@ def run_pipeline(
                 )
                 parse_d_set = set(p.meta.get("_parse_diagnostics", ()))
                 res_diags_by_rel[rel_str] = filter_resolved_diags_for_page(
-                    new_resolved_diags,
+                    resolved_by_file.get(rel_str, ()),
                     page_rel=rel_str,
                     parse_diag_set=parse_d_set,
                     scan_diag_set=scan_d_set,
@@ -1019,7 +1023,7 @@ def run_pipeline(
                 reused_sess.pages_by_rel = {p.rel: p for p in site.pages}
                 session = reused_sess
             else:
-                if collect_info:
+                if collect_info and config.backlinks:
                     _ensure_site_graph()
                 session = RenderSession.create(
                     site, search_sharded=search_sharded, tag_index=tag_index
