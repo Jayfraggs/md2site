@@ -61,6 +61,8 @@ order: 3
   "nav_mode": "auto",
   "nav_window_threshold": 150,
   "nav_sibling_limit": 50,
+  "nav_from": "auto",
+  "nav_unlisted": "append",
   "nav": null,
   "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000 },
   "theme": {
@@ -116,6 +118,8 @@ order: 3
 - `attr_lists` / `attr_allowlist`: Enable safe Pandoc/kramdown-style attribute lists (`{ #id .cls key=val }` and `{: ... }`, `true` default) filtered through `attr_allowlist` (`id`, `class`, `title`, `lang`, `dir`, `width`, `height`, `loading`, `decoding`, `align`, `target`, `rel`, `data-*`, `aria-*`). Unsafe attributes (`style`, `on*`, `srcdoc`, `href`, `src`, `formaction`, `action`, `xmlns*`, `xlink:href`, `form`, `background`, `poster`) are always blocked and emit `MD2S021`. See [Markdown Extensions](./markdown-extensions.md#attribute-lists).
 - `nav_mode`: Sidebar navigation mode: `"auto"` (windowed above `nav_window_threshold`), `"full"`, or `"windowed"`. When windowed, each page renders only root/ancestor/current/sibling entries, emits synthetic directory index pages where missing, and hydrates deeper subtrees lazily via `assets/nav-tree.js` + `assets/nav-data.js`.
 - `nav_window_threshold` / `nav_sibling_limit`: Page count threshold before `"auto"` switches to windowed nav (`150` default) and max siblings rendered inline per directory before truncating with a synthetic `"N more pages..."` directory link (`50` default).
+- `nav_from`: Navigation auto-discovery / importer mode (`"auto"` default): searches `mkdocs.yml`/`mkdocs.yaml` -> `SUMMARY.md` -> `_sidebar.md` -> directory order. Set to `"mkdocs"`, `"summary"`, `"sidebar"`, or `"none"`. Overridden by explicit `nav`. See [Navigation & Importing](./navigation.md).
+- `nav_unlisted`: Handling for visible pages omitted from an imported navigation file (`"append"` groups them under a collapsed **Other pages** tree; `"hide"` omits them from the sidebar while still building and indexing them).
 - `search.max_index_bytes`: Optional UTF-8 byte budget for the search index (`0` = unlimited). When exceeded, bodies trim fairly across pages while preserving titles, URLs, and headings first.
 - `search.shard_threshold_bytes`: Search payload threshold (`400000` bytes default; `0` disables sharding). Above this size, builds emit lightweight `assets/search-index-meta.js` (titles, URLs, headings) plus ~200 KB `assets/search-body-N.js` shards loaded lazily via `<script>` tags cleanly from `file://`.
 - `nav`: Optional sidebar ordering override (`null` by default for automatic directory order). Entries can be page paths (`"index.md"`), trailing-slash folder names (`"guide/"`) for automatic subfolder expansion, or section objects (`{"label": "Reference", "page": "cli.md", "children": [...]}`). Pages omitted from explicit `nav` are still built and searchable. Missing nav targets emit an `MD2S001` warning.

@@ -17,6 +17,7 @@ order: 0
 - [Quickstart](./quickstart.md) — initialize, build, check, and watch in under two minutes.
 - [CLI Reference](./cli.md) — every subcommand, flag, and exit code.
 - [Configuration](./configuration.md) — customize titles, excludes, themes, and link modes.
+- [Navigation & Importing](./navigation.md) — `SUMMARY.md`, `mkdocs.yml`, `_sidebar.md`, `nav_unlisted`, and section pages.
 - [Link Resolution & Diagnostics](./link-resolution.md) — relative `.md` links, `[[Wikilinks]]`, repo source links, and `MD2S001`–`MD2S010`.
 - [Theming & Reader UI](./theming.md) — CSS tokens, light/dark toggle, Pygments highlighting, and print styles.
 - [Search & Mermaid](./search-and-mermaid.md) — offline `search-index.js` modal and vendored Mermaid diagrams.

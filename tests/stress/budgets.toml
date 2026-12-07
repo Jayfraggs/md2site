@@ -63,6 +63,11 @@ max_rss_mb = 250.0
 max_secs = 6.0
 max_rss_mb = 250.0
 
+[nav_import_8k]
+max_secs = 22.0
+max_rss_mb = 800.0
+max_out_mb = 500.0
+
 # --- Hostile inputs ---
 [bq_depth3000]
 max_secs = 3.0

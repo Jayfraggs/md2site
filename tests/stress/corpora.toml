@@ -85,7 +85,7 @@ max_rss_mb = 512.0
 [corpus.linux_insides.config]
 
 [corpus.linux_insides.baseline]
-pages = 83
+pages = 82
 errors = 0
 warnings = 0
 MD2S001 = 0
@@ -119,6 +119,7 @@ max_rss_mb = 768.0
 
 [corpus.mkdocs_material.config]
 ignore = [{"code" = "MD2S005", "file" = "blog/**", "reason" = "generated at build time"}, {"code" = "MD2S005", "file" = "plugins/**", "reason" = "generated at build time"}, {"code" = "MD2S005", "file" = "reference/**", "reason" = "generated at build time"}, {"code" = "MD2S005", "file" = "setup/**", "reason" = "generated at build time"}]
+nav_from = "mkdocs"
 
 [corpus.mkdocs_material.baseline]
 pages = 85
@@ -155,9 +156,10 @@ max_rss_mb = 512.0
 
 [corpus.rust_book.config]
 link_map = {"../nomicon/" = "https://doc.rust-lang.org/nomicon/", "../reference/" = "https://doc.rust-lang.org/reference/", "../std/" = "https://doc.rust-lang.org/std/", "../unstable-book/" = "https://doc.rust-lang.org/unstable-book/"}
+nav_from = "summary"
 
 [corpus.rust_book.baseline]
-pages = 112
+pages = 111
 errors = 0
 warnings = 1
 MD2S001 = 0

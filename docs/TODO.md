@@ -47,4 +47,5 @@ Items parked from prompts or deferred for later prompts.
 - [ ] Optional SARIF export (`--sarif`) for CI code-scanning integration (parked from Prompt 34 out-of-scope).
 - [x] Diagnostic `info` level, `ignore` globs, inline suppression comments, line-independent baselines, and read-only `md2site doctor` (Prompt 34).
 - [x] Bounded MDX-lite (`.mdx`, `<Tabs>`), build-time includes (`{{#include}}`, `{{#rustdoc_include}}`, `--8<--`, `MD2S017`), and shared foreign-syntax detectors (`MD2S016`) (Prompt 35).
+- [x] Navigation import from `SUMMARY.md` (mdBook), `mkdocs.yml` (`nav:` subset), and `_sidebar.md` (Docsify), `nav_from` / `nav_unlisted` modes, synthetic section pages, and `MD2S020` diagnostics (Prompt 36).
 

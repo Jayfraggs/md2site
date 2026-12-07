@@ -20,12 +20,13 @@ from hypothesis import strategies as st  # noqa: E402
 
 from md2site.build import run_pipeline
 from md2site.config import Config
-from md2site.diagnostics import MD2S005
+from md2site.diagnostics import MD2S005, MD2S020
 from md2site.frontmatter import split_front_matter
 from md2site.links import resolve_site
 from md2site.markdown import make_engine, parse, render
 from md2site.model import Page, Site
-from md2site.nav import build_nav
+from md2site.nav import build_nav, flatten
+from md2site.navimport import parse_mkdocs_nav, parse_summary_or_sidebar
 from md2site.paths import assign_out_rels
 from md2site.search import build_search_index_js
 from tests.stress.harness import tree_hash
@@ -402,3 +403,96 @@ def test_prop_10_check_and_build_diagnostics_identical(body: str) -> None:
         check_res = run_pipeline(cfg, write=False)
         build_res = run_pipeline(cfg, write=True)
         assert check_res.diagnostics == build_res.diagnostics
+
+
+@given(
+    kind=st.sampled_from(["summary", "mkdocs"]),
+    unlisted_mode=st.sampled_from(["append", "hide"]),
+    page_count=st.integers(min_value=2, max_value=8),
+    entries=st.lists(
+        st.tuples(
+            st.integers(min_value=0, max_value=9),  # >= page_count triggers missing target
+            st.booleans(),  # indented inside section
+        ),
+        min_size=1,
+        max_size=10,
+    ),
+)
+def test_prop_11_imported_nav_invariants(
+    kind: str,
+    unlisted_mode: str,
+    page_count: int,
+    entries: list[tuple[int, bool]],
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        docs = root / "docs"
+        out = root / "_site"
+        docs.mkdir()
+        page_rels = [f"p{i}.md" for i in range(page_count)]
+        for rel in page_rels:
+            (docs / rel).write_text(f"# Title {rel}\n", encoding="utf-8")
+
+        if kind == "summary":
+            lines = ["# Summary\n", "- Section Group"]
+            for idx, (target_i, nested) in enumerate(entries):
+                tgt = f"p{target_i}.md"
+                pref = "  - " if nested else "- "
+                lines.append(f"{pref}[Label {idx}]({tgt})")
+            (docs / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        else:
+            lines = ["site_name: Fuzz", "nav:", "  - Section Group:"]
+            in_sec = True
+            for idx, (target_i, nested) in enumerate(entries):
+                tgt = f"p{target_i}.md"
+                if nested:
+                    if not in_sec:
+                        lines.append("  - Group Again:")
+                        in_sec = True
+                    lines.append(f"      - Label {idx}: {tgt}")
+                else:
+                    in_sec = False
+                    lines.append(f"  - Label {idx}: {tgt}")
+            (docs / "mkdocs.yml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        cfg = Config(
+            docs_dir=docs,
+            output_dir=out,
+            repo_root=root,
+            nav_from=kind,
+            nav_unlisted=unlisted_mode,
+        )
+        res = run_pipeline(cfg, write=True)
+        nav_pages = {p.rel.as_posix() for p in flatten(res.site.nav)}
+
+        # Duplicate tracking & missing target warnings match inputs
+        listed_valid: set[str] = set()
+        expected_missing = 0
+        expected_dups = 0
+        for target_i, _ in entries:
+            tgt = f"p{target_i}.md"
+            if target_i < page_count:
+                if tgt in listed_valid:
+                    expected_dups += 1
+                listed_valid.add(tgt)
+            else:
+                expected_missing += 1
+
+        md20_warn = [d for d in res.diagnostics if d.code == MD2S020 and d.level == "warning"]
+        md20_info = [d for d in res.diagnostics if d.code == MD2S020 and d.level == "info"]
+        assert len(md20_warn) == expected_missing
+        assert len(md20_info) == expected_dups
+        assert all(d.line is not None for d in (*md20_warn, *md20_info))
+
+        if unlisted_mode == "append":
+            assert set(page_rels).issubset(nav_pages)
+        else:
+            assert nav_pages == listed_valid
+
+
+@given(raw=st.text(min_size=0, max_size=400))
+def test_prop_12_nav_parsers_never_raise(raw: str) -> None:
+    s_items, s_diags = parse_summary_or_sidebar(raw, nav_display_file="SUMMARY.md", is_summary=True)
+    m_items, m_diags = parse_mkdocs_nav(raw, nav_display_file="mkdocs.yml")
+    assert isinstance(s_items, list) and isinstance(s_diags, list)
+    assert isinstance(m_items, list) and isinstance(m_diags, list)

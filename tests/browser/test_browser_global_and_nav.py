@@ -232,3 +232,41 @@ def test_theme_persist_mobile_drawer_and_print(
     assert page.evaluate("document.documentElement.dataset.theme") == after
     assert _bg_rgb(page) != ((255, 255, 255) if after == "dark" else (11, 15, 25))
     diag.assert_clean()
+
+
+def test_imported_nav_section_and_expansion(
+    browser_engine: str,
+    browser_sites: BrowserSites,
+    make_ctx: ContextFactory,
+) -> None:
+    """Assert imported nav renders imported order, section pages link cleanly, and groups expand."""
+    _ = browser_engine
+    ctx, page, diag = make_ctx.new_page(viewport={"width": 1280, "height": 800})
+    _ = ctx
+    page.goto((browser_sites.nav_import_out / "zebra.html").as_uri(), wait_until="load")
+
+    nav = page.locator('nav[aria-label="Documentation"]')
+    labels = [txt.strip() for txt in nav.locator("a.nav-link").all_inner_texts() if txt.strip()]
+    assert labels.index("First Stop") < labels.index("Second Stop")
+    assert nav.locator('a[aria-current="page"]').inner_text().strip() == "First Stop"
+
+    # Toggle collapsed 'Other pages' group and confirm unlisted page link becomes visible
+    other_details = nav.locator("details:has(summary:has-text('Other pages'))")
+    assert other_details.get_attribute("open") is None
+    other_details.locator("summary").first.click()
+    assert other_details.get_attribute("open") is not None
+    assert other_details.locator("a:has-text('Unlisted Extra')").is_visible()
+
+    # Click synthetic section page link ('Guide Section') -> lands on guide/index.html
+    nav.locator('a.nav-link:has-text("Guide Section")').first.click()
+    page.wait_for_load_state("load")
+    assert page.locator("h1").inner_text().strip().startswith("Guide Section")
+
+    # Follow child page link ('Setup Step') -> group open + aria-current set on child
+    nav.locator('a.nav-link:has-text("Setup Step")').first.click()
+    page.wait_for_load_state("load")
+    assert page.locator("h1").inner_text().strip().startswith("Guide Setup")
+    assert nav.locator('a[aria-current="page"]').inner_text().strip() == "Setup Step"
+    guide_details = nav.locator("details:has(a:has-text('Guide Section'))")
+    assert guide_details.get_attribute("open") is not None
+    diag.assert_clean()

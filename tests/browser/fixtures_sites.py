@@ -17,7 +17,7 @@ _MKDOCS_FIXTURE_DOCS = _REPO_ROOT / "tests" / "fixtures" / "mkdocs_syntax" / "do
 
 @dataclass(frozen=True)
 class BrowserSites:
-    """Output directories for all six session-cached test sites."""
+    """Output directories for all session-cached test sites."""
 
     docs_out: Path
     mkdocs_out: Path
@@ -25,6 +25,7 @@ class BrowserSites:
     windowed_out: Path
     math_out: Path
     rich_out: Path
+    nav_import_out: Path
 
 
 def _write_file(path: Path, text: str) -> None:
@@ -294,8 +295,41 @@ def _build_rich_site(root: Path) -> Path:
     return out
 
 
+def _build_nav_import_site(root: Path) -> Path:
+    docs = root / "nav_import_src" / "docs"
+    out = root / "nav_import_out"
+    docs.mkdir(parents=True, exist_ok=True)
+    _write_file(
+        docs / "mkdocs.yml",
+        "site_name: Imported Nav Browser\n"
+        "nav:\n"
+        "  - First Stop: zebra.md\n"
+        "  - Second Stop: alpha.md\n"
+        "  - Guide Section:\n"
+        "      - Setup Step: guide/setup.md\n"
+        "      - Usage Step: guide/usage.md\n",
+    )
+    _write_file(docs / "zebra.md", "# Zebra First\n\nFirst chapter in imported order.\n")
+    _write_file(docs / "alpha.md", "# Alpha Second\n\nSecond chapter in imported order.\n")
+    _write_file(docs / "guide" / "setup.md", "# Guide Setup\n\nSetup details.\n")
+    _write_file(docs / "guide" / "usage.md", "# Guide Usage\n\nUsage details.\n")
+    _write_file(docs / "unlisted_extra.md", "# Unlisted Extra\n\nAppended unlisted doc.\n")
+
+    cfg = Config(
+        site_title="Imported Nav Browser",
+        docs_dir=docs,
+        output_dir=out,
+        repo_root=root / "nav_import_src",
+        nav_from="mkdocs",
+        nav_unlisted="append",
+    )
+    res = run_pipeline(cfg, write=True)
+    assert not any(d.level == "error" for d in res.diagnostics)
+    return out
+
+
 def build_all_browser_sites(base_tmp: Path) -> BrowserSites:
-    """Build all six session-scoped fixture sites once under ``base_tmp``."""
+    """Build all session-scoped fixture sites once under ``base_tmp``."""
     docs_out = base_tmp / "docs_out"
     docs_cfg = dataclasses.replace(load_config(_DOCS_DIR), output_dir=docs_out)
     docs_res = run_pipeline(docs_cfg, write=True)
@@ -322,4 +356,5 @@ def build_all_browser_sites(base_tmp: Path) -> BrowserSites:
         windowed_out=_build_windowed_site(base_tmp),
         math_out=_build_math_site(base_tmp),
         rich_out=_build_rich_site(base_tmp),
+        nav_import_out=_build_nav_import_site(base_tmp),
     )

@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import time
-from pathlib import Path
+from collections import deque
+from html.parser import HTMLParser
+from pathlib import Path, PurePosixPath
+from urllib.parse import unquote
 
 from md2site.build import run_pipeline
 from md2site.cli import main
-from md2site.config import load_config
+from md2site.config import Config, load_config
 from md2site.diagnostics import MD2S009, MD2S020
+from md2site.watcher import WatchSession
 
 
 def _write_site(
@@ -299,3 +304,211 @@ def test_mkdocs_parent_docs_dir_precedence_and_no_nav_fallback(tmp_path: Path) -
     )
     res_flow_empty = run_pipeline(load_config(docs), write=False)
     assert res_flow_empty.site.nav_source_kind == "none"
+
+
+class _HrefCollector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.all_hrefs: list[str] = []
+        self.nav_hrefs: list[str] = []
+        self._in_nav = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = dict(attrs)
+        if tag == "nav" and attr_map.get("aria-label") == "Documentation":
+            self._in_nav = True
+        if tag == "a":
+            href = attr_map.get("href")
+            if href:
+                self.all_hrefs.append(href)
+                if self._in_nav:
+                    self.nav_hrefs.append(href)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "nav" and self._in_nav:
+            self._in_nav = False
+
+
+def _crawl_local_html(out_dir: Path, start: str = "index.html") -> set[str]:
+    visited: set[str] = set()
+    q: deque[str] = deque([start])
+    while q:
+        rel = q.popleft()
+        if rel in visited:
+            continue
+        target = out_dir / rel
+        if not target.is_file():
+            continue
+        visited.add(rel)
+        parser = _HrefCollector()
+        parser.feed(target.read_text(encoding="utf-8"))
+        parser.close()
+        rel_dir = posixpath.dirname(rel)
+        for href in parser.all_hrefs:
+            if href.startswith(("#", "http://", "https://", "mailto:", "javascript:")):
+                continue
+            path_only = unquote(href.split("#", 1)[0].split("?", 1)[0])
+            if not path_only or path_only.startswith("/"):
+                continue
+            norm = posixpath.normpath(posixpath.join(rel_dir, path_only))
+            if not norm.startswith("..") and norm.endswith(".html") and norm not in visited:
+                q.append(norm)
+    return visited
+
+
+def test_nav_unlisted_append_vs_hide_and_no_js_reachability(tmp_path: Path) -> None:
+    docs = _write_site(
+        tmp_path,
+        {
+            "SUMMARY.md": "- [Intro](index.md)\n",
+            "index.md": "# Intro\n",
+            "extra/one.md": "# Extra One\n",
+            "extra/two.md": "# Extra Two\n",
+            "secret.md": "---\nhidden: true\n---\n# Secret\n",
+        },
+        config={"nav_from": "summary", "nav_unlisted": "append"},
+    )
+    res_app = run_pipeline(load_config(docs), write=True)
+    assert res_app.site.nav_unlisted_count == 2
+    out_app = docs / "_site"
+
+    idx_html = (out_app / "index.html").read_text(encoding="utf-8")
+    assert "Other pages" in idx_html
+    assert "Extra One" in idx_html and "Extra Two" in idx_html
+    assert "Secret" not in idx_html
+
+    visited = _crawl_local_html(out_app, "index.html")
+    assert {"index.html", "extra/one.html", "extra/two.html"}.issubset(visited)
+    assert "secret.html" not in visited
+
+    # nav_unlisted: "hide" keeps pages built & searchable, omits them from sidebar
+    (docs / "md2site.config.json").write_text(
+        json.dumps({"nav_from": "summary", "nav_unlisted": "hide"}),
+        encoding="utf-8",
+    )
+    res_hide = run_pipeline(load_config(docs), write=True)
+    assert res_hide.site.nav_unlisted_count == 2
+    assert (out_app / "extra" / "one.html").is_file()
+    assert (out_app / "extra" / "two.html").is_file()
+
+    idx_hide = (out_app / "index.html").read_text(encoding="utf-8")
+    assert "Other pages" not in idx_hide
+    assert "Extra One" not in idx_hide
+    search_js = (out_app / "assets" / "search-index.js").read_text(encoding="utf-8")
+    assert "Extra One" in search_js and "Extra Two" in search_js
+
+
+def test_windowed_imported_nav_section_pages_and_no_js_crawl(tmp_path: Path) -> None:
+    files: dict[str, str] = {"index.md": "# Home\n"}
+    yml_lines = ["site_name: Windowed Imported Nav", "nav:", "  - Home: index.md", "  - Track A:"]
+    for i in range(18):
+        rel = f"track_a/p{i:02d}.md"
+        files[rel] = f"# Track A {i:02d}\n"
+        yml_lines.append(f"      - A Item {i:02d}: {rel}")
+    # Top-level section with no shared dir and an existing index conflict guard
+    files["misc/index.md"] = "# Real Misc Index\n"
+    files["misc/detail.md"] = "# Misc Detail\n"
+    yml_lines.extend(
+        [
+            "  - Misc Section:",
+            "      - Misc Index: misc/index.md",
+            "      - Misc Detail: misc/detail.md",
+        ]
+    )
+    files["unlisted.md"] = "# Unlisted Page\n"
+    files["mkdocs.yml"] = "\n".join(yml_lines) + "\n"
+
+    docs = _write_site(
+        tmp_path,
+        files,
+        config={
+            "site_url": "https://example.org/docs/",
+            "nav_from": "mkdocs",
+            "nav_mode": "windowed",
+            "nav_sibling_limit": 4,
+            "nav_unlisted": "append",
+        },
+    )
+    res = run_pipeline(load_config(docs), write=True)
+    out = docs / "_site"
+
+    # Synthetic section page created without clobbering misc/index.html
+    assert (out / "track_a" / "index.html").is_file()
+    assert (out / "_sections" / "misc-section.html").is_file()
+    assert "Real Misc Index" in (out / "misc" / "index.html").read_text(encoding="utf-8")
+
+    # Windowing keeps sibling links bounded + renders 'more' link on deep pages
+    p9_html = (out / "track_a" / "p09.html").read_text(encoding="utf-8")
+    assert "nav-more-link" in p9_html
+
+    # Every built non-hidden page is reachable via HTML <a> crawl without JS
+    visited = _crawl_local_html(out, "index.html")
+    expected_pages = {p.out_rel.as_posix() for p in res.site.pages if not p.hidden}
+    assert expected_pages.issubset(visited)
+    assert "track_a/index.html" in visited
+    assert "_sections/misc-section.html" in visited
+
+    # Synthetic section pages must be excluded from sitemap.xml, llms.txt, and search-index.js
+    sitemap = (out / "sitemap.xml").read_text(encoding="utf-8")
+    llms = (out / "llms.txt").read_text(encoding="utf-8")
+    search_js = (out / "assets" / "search-index.js").read_text(encoding="utf-8")
+    for text in (sitemap, llms, search_js):
+        assert "_sections/" not in text
+        assert "track_a/index.html" not in text
+
+
+def test_watcher_rebuilds_when_external_nav_file_edited(tmp_path: Path) -> None:
+    proj = tmp_path / "repo"
+    docs = proj / "docs"
+    docs.mkdir(parents=True)
+    yml = proj / "mkdocs.yml"
+    yml.write_text(
+        "docs_dir: docs\nnav:\n  - Alpha: a.md\n  - Beta: b.md\n",
+        encoding="utf-8",
+    )
+    (docs / "a.md").write_text("# Alpha\n", encoding="utf-8")
+    (docs / "b.md").write_text("# Beta\n", encoding="utf-8")
+
+    cfg = Config(
+        site_title="Nav Watch",
+        docs_dir=docs,
+        output_dir=docs / "_site",
+        repo_root=proj,
+        nav_from="mkdocs",
+    )
+    session = WatchSession(cfg, path_arg=docs, config_file=None)
+    init_res = session.initial_build()
+    assert [n.label for n in init_res.site.nav] == ["Alpha", "Beta"]
+
+    yml.write_text(
+        "docs_dir: docs\nnav:\n  - Beta: b.md\n  - Alpha: a.md\n",
+        encoding="utf-8",
+    )
+    res_rebuilt, was_inc, err = session.handle_changes({yml})
+    assert err is None
+    assert was_inc is False
+    assert res_rebuilt is not None
+    assert [n.label for n in res_rebuilt.site.nav] == ["Beta", "Alpha"]
+    a_html = (docs / "_site" / "a.html").read_text(encoding="utf-8")
+    nav_html = a_html.split('aria-label="Documentation"', 1)[1].split("</nav>", 1)[0]
+    assert nav_html.index("Beta") < nav_html.index("Alpha")
+
+
+def test_graph_orphans_with_imported_nav(tmp_path: Path, capsys) -> None:
+    docs = _write_site(
+        tmp_path,
+        {
+            "SUMMARY.md": "- [Home](index.md)\n- [Nav Only](nav_only.md)\n",
+            "index.md": "# Home\n\nRoot with no Markdown link to Nav Only.\n",
+            "nav_only.md": "# Nav Only\n\nReferenced only in SUMMARY.md.\n",
+        },
+        config={"nav_from": "summary"},
+    )
+    res = run_pipeline(load_config(docs), write=False)
+    assert res.site.graph is not None
+    assert PurePosixPath("nav_only.md") in res.site.graph.orphans()
+
+    rc = main(["graph", str(docs), "--orphans"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "nav_only.md" in out

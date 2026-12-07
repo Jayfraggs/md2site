@@ -41,6 +41,10 @@ Adding those four `ignore` rules (with a required `"reason"`) to `md2site.config
 
 On Jekyll's documentation (`90` pages, `66` declaring `permalink`), `md2site` resolves clean permalink aliases automatically. Setting `"url_prefix": "/docs"` and ignoring out-of-tree site collections via `"link_ignore": ["/tutorials/**", "/resources/**", "docs/pages/**"]` drops warnings from `64` to `7`.
 
+### Example: Importing `mdBook` / `MkDocs` / `Docsify` Navigation
+
+`md2site` auto-discovers `mkdocs.yml`, `SUMMARY.md`, and `_sidebar.md` (`"nav_from": "auto"` default) so existing chapter order and labels are preserved immediately without rewriting files. Unlisted pages stay reachable under a collapsed **Other pages** group (`"nav_unlisted": "append"`), or can be kept searchable while hidden from the sidebar via `"nav_unlisted": "hide"`. See [Navigation & Importing](./navigation.md).
+
 ## 2. Targeted Suppressions
 
 - **Config rules (`ignore`):** Match by `code` (or `"*"`), optional `file` and `target` globs, and a required `reason` (missing reasons emit `MD2S022` warning; unused rules emit `MD2S022` info):

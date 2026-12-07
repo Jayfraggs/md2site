@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -256,5 +257,53 @@ def test_asset_heavy_100(
         budgets,
         time_factor=stress_time_factor,
         params="n=100,64KB",
+        record_fn=stress_recorder,
+    )
+
+
+def _nav_import_8k_corpus(docs_dir: Path, _seed: int) -> None:
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    summary_lines = ["# Summary\n", "- [Home](index.md)"]
+    (docs_dir / "index.md").write_text("# Home\n\n8k imported nav benchmark.\n", encoding="utf-8")
+    sections = 50
+    per_sec = 160
+    for s in range(sections):
+        sec_dir = docs_dir / f"sec_{s:02d}"
+        sec_dir.mkdir(parents=True, exist_ok=True)
+        summary_lines.append(f"- [Section {s:02d}](sec_{s:02d}/p000.md)")
+        for j in range(per_sec):
+            rel = f"sec_{s:02d}/p{j:03d}.md"
+            (docs_dir / rel).write_text(
+                f"# Sec {s:02d} Page {j:03d}\n\nConcise benchmark body.\n",
+                encoding="utf-8",
+            )
+            if j > 0:
+                summary_lines.append(f"  - [Item {s:02d}-{j:03d}]({rel})")
+    (docs_dir / "SUMMARY.md").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
+
+
+@pytest.mark.timeout(180)
+def test_nav_import_8k(
+    stress_profile: str,
+    stress_time_factor: float,
+    budgets: dict[str, dict[str, Any]],
+    corpus_cache: CorpusCache,
+    stress_recorder: Callable[..., None],
+) -> None:
+    if stress_profile == "quick":
+        pytest.skip("nav_import_8k requires --stress-profile full")
+    docs = corpus_cache.get_or_build(
+        "nav_import_8k",
+        {"n": 8001},
+        seed=42,
+        builder=_nav_import_8k_corpus,
+    )
+    m = run_build(docs, timeout=120.0 * stress_time_factor)
+    check_budget(
+        m,
+        "nav_import_8k",
+        budgets,
+        time_factor=stress_time_factor,
+        params="n=8001,summary",
         record_fn=stress_recorder,
     )
