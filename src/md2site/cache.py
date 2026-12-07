@@ -978,14 +978,15 @@ def _window_items_sig(
     active_idx: int | None,
     limit: int,
     node_cache: dict[int, tuple[Any, ...]] | None = None,
+    nav_ids: dict[int, str] | None = None,
 ) -> tuple[Any, ...]:
     def _nsig(n: NavNode) -> tuple[Any, ...]:
-        if node_cache is None:
-            return _nav_node_shallow_sig(n)
         nid = id(n)
+        if node_cache is None:
+            return (*_nav_node_shallow_sig(n), nav_ids.get(nid) if nav_ids is not None else None)
         cached = node_cache.get(nid)
         if cached is None:
-            cached = _nav_node_shallow_sig(n)
+            cached = (*_nav_node_shallow_sig(n), nav_ids.get(nid) if nav_ids is not None else None)
             node_cache[nid] = cached
         return cached
 
@@ -1020,9 +1021,9 @@ def nav_fragment_hash(
         return full_nav_hash
 
     root_nodes = session.site.nav
-    chain = session.ancestor_chains.get(page.out_rel)
-    if chain is None:
-        chain = session.dir_to_chain.get(page.out_rel.parent, ())
+    chain = session.ancestor_chains.get(page.rel)
+    if not chain:
+        chain = session.dir_to_chain.get(page.out_rel, ())
 
     limit = session.site.config.nav_sibling_limit
     if hash_cache is not None:
@@ -1038,10 +1039,14 @@ def nav_fragment_hash(
             hit = win_cache.get(wkey)
             if hit is not None:
                 return hit
-            sig = _repr_sha256(_window_items_sig(children, active_idx, limit, node_cache))
+            sig = _repr_sha256(
+                _window_items_sig(children, active_idx, limit, node_cache, session.nav_ids)
+            )
             win_cache[wkey] = sig
             return sig
-        return _repr_sha256(_window_items_sig(children, active_idx, limit, node_cache))
+        return _repr_sha256(
+            _window_items_sig(children, active_idx, limit, node_cache, session.nav_ids)
+        )
 
     top_active = chain[0] if chain else None
     slices: list[Any] = [_cached_win(root_nodes, top_active)]
@@ -1052,7 +1057,9 @@ def nav_fragment_hash(
         node = cur_list[idx]
         if node.children:
             next_active = chain[pos + 1] if pos + 1 < len(chain) else None
-            slices.append((idx, _cached_win(node.children, next_active)))
+            slices.append(
+                (idx, session.nav_ids.get(id(node)), _cached_win(node.children, next_active))
+            )
         cur_list = node.children
 
     extra = session.large_index_children.get(page.out_rel)

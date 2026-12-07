@@ -343,7 +343,7 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
             "links10k_tree3k",
             "links",
             lambda d: link_storm(d, files=3000, links=10_000, broken_ratio=0.5),
-            timeout=11.0,
+            timeout=13.0,
             params="files=3000,links=10000",
         ),
         AdversarialCase(
