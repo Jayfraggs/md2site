@@ -185,6 +185,8 @@ def test_prop_2_resolve_idempotent(body: str) -> None:
 
 @example(href="guide\\setup")
 @example(href="javascript:alert(1)")
+@example(href="vbscript:msgbox(1)")
+@example(href="irc://irc.libera.chat/#jekyll")
 @given(href=hrefs)
 def test_prop_3_url_shape_and_no_dangerous_schemes(href: str) -> None:
     safe_href = href.replace("\n", "").replace(")", "")
@@ -198,8 +200,12 @@ def test_prop_3_url_shape_and_no_dangerous_schemes(href: str) -> None:
     inspector.close()
     for val, attrs in inspector.anchors:
         low = val.strip().lower()
-        assert not low.startswith(("javascript:", "data:")), f"dangerous href emitted: {val!r}"
+        assert not low.startswith(("javascript:", "data:", "vbscript:")), (
+            f"dangerous href emitted: {val!r}"
+        )
         if "broken-link" in attrs.get("class", "").split():
+            continue
+        if attrs.get("data-scheme"):
             continue
         if low.startswith(("http://", "https://", "//", "mailto:", "tel:", "#")) or val == "":
             continue

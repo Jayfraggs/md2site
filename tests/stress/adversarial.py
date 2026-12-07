@@ -289,4 +289,20 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
         AdversarialCase(
             "windows_reserved", "names", _build_windows_reserved, mode="windows_reserved"
         ),
+        AdversarialCase(
+            "scheme_long_pump",
+            "pump",
+            lambda d: _write_index(
+                d,
+                "# T\n\n" + " ".join(f"[l{i}]({'a+.-' * 20}:payload)" for i in range(1000)) + "\n",
+            ),
+        ),
+        AdversarialCase(
+            "html_attr_ids_huge",
+            "size",
+            lambda d: _write_index(
+                d,
+                "# T\n\n" + ('<span id="x1" name="y1">a</span>\n' * 10_000),
+            ),
+        ),
     ]

@@ -214,7 +214,7 @@ class _HtmlAuditParser(HTMLParser):
         if t == "a":
             cls = (attr_map.get("class") or "").split()
             href = attr_map.get("href")
-            if href and "broken-link" not in cls:
+            if href and "broken-link" not in cls and not attr_map.get("data-scheme"):
                 self.links.append(href)
 
     def handle_endtag(self, tag: str) -> None:
@@ -245,11 +245,14 @@ def _count_skipped_ext(docs_dir: Path) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
-def _audit_built_site(out_dir: Path) -> tuple[list[str], dict[str, int], float]:
+def _audit_built_site(
+    out_dir: Path, *, repo_root: Path | None = None
+) -> tuple[list[str], dict[str, int], float]:
     broken_claimed: list[str] = []
     leaks: dict[str, int] = {k: 0 for k in _LEAK_KEYS}
     html_files = sorted(out_dir.rglob("*.html"))
     math_pages = 0
+    resolved_repo_root = repo_root.resolve() if repo_root is not None else None
 
     for html_file in html_files:
         rel_dir = html_file.relative_to(out_dir).parent.as_posix()
@@ -270,6 +273,14 @@ def _audit_built_site(out_dir: Path) -> tuple[list[str], dict[str, int], float]:
             base_dir = "" if rel_dir == "." else rel_dir
             resolved = posixpath.normpath(posixpath.join(base_dir, target_part))
             if resolved.startswith("..") or not (out_dir / resolved).exists():
+                if resolved_repo_root is not None:
+                    repo_target = (html_file.parent / target_part).resolve()
+                    try:
+                        repo_target.relative_to(resolved_repo_root)
+                        if repo_target.is_file():
+                            continue
+                    except ValueError:
+                        pass
                 broken_claimed.append(
                     f"{html_file.relative_to(out_dir)}: {href!r} -> {resolved!r} missing"
                 )
@@ -410,7 +421,9 @@ def test_realworld_corpus_ratchet(
             f"{corpus_name} RSS {bld_measure.peak_rss_mb:.1f} MB exceeded {spec['max_rss_mb']} MB"
         )
 
-    broken_claimed, leaks, math_pct = _audit_built_site(out_dir)
+    broken_claimed, leaks, math_pct = _audit_built_site(
+        out_dir, repo_root=_cache_root() / f"{corpus_name}-{spec['sha'][:8]}"
+    )
     assert not broken_claimed, (
         f"{corpus_name} site crawler found {len(broken_claimed)} broken claimed-resolved links; "
         f"sample: {broken_claimed[:5]}"

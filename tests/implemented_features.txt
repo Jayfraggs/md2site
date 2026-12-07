@@ -18,3 +18,8 @@ metadata
 sitemap
 notfound
 llms
+link_schemes
+query_only_links
+link_hidden_dirs
+html_anchors
+link_edge_cases

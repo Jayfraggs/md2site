@@ -260,3 +260,42 @@ def test_math_one_million_braces_bounded_quickly() -> None:
     assert any(d[1] == "MD2S014" for d in env["block_diagnostics"])
     assert not env.get("_md2s_has_valid_math")
     assert tokens
+
+
+@pytest.mark.parametrize(
+    ("name", "fn", "make_input"),
+    [
+        (
+            "links.scan_uri_scheme_long_alpha",
+            links.scan_uri_scheme,
+            lambda n: ("a+b.-" * max(1, n // 5)) + ":rest",
+        ),
+        (
+            "links.scan_uri_scheme_colons",
+            links.scan_uri_scheme,
+            lambda n: "scheme:" + (":" * n),
+        ),
+        (
+            "markdown.extract_html_anchor_ids_open_angles",
+            markdown.extract_html_anchor_ids,
+            lambda n: "<" * n,
+        ),
+        (
+            "markdown.extract_html_anchor_ids_attrs",
+            markdown.extract_html_anchor_ids,
+            lambda n: "<div " + ('id="a" name=b ' * max(1, n // 14)) + "></div>",
+        ),
+        (
+            "markdown.extract_html_anchor_ids_comments",
+            markdown.extract_html_anchor_ids,
+            lambda n: "<!-- " + ('<a id="fake"> ' * max(1, n // 15)),
+        ),
+    ],
+)
+def test_linear_scanners_are_linearish(
+    name: str,
+    fn: Callable[[str], object],
+    make_input: Callable[[int], str],
+) -> None:
+    _ = name
+    assert_linearish(fn, make_input, sizes=(10_000, 40_000, 160_000), max_exponent=1.5)
