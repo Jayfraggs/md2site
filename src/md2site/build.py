@@ -18,12 +18,14 @@ from md2site.assets import (
     write_if_changed,
 )
 from md2site.config import Config
+from md2site.diagnostics import MD2S019
 from md2site.gitdates import apply_git_dates
 from md2site.links import resolve_site_with_index
 from md2site.llms import build_llms_outputs, is_llms_eligible
 from md2site.markdown import make_engine, parse, render
 from md2site.model import Diagnostic, Site
 from md2site.nav import resolve_nav
+from md2site.redirects import render_netlify_redirects, render_redirect_stub
 from md2site.render import (
     RenderSession,
     build_nav_data_js,
@@ -391,6 +393,72 @@ def run_pipeline(
                 written.append(Path(md_dest_str))
             else:
                 skipped += 1
+
+    if config.redirects.enabled and site_index.aliases and site_index.aliases.redirects:
+        expected_set = set(expected_rel_paths)
+        emitted_synthetic_collisions = False
+        if "html" in config.redirects.formats:
+            for redir_entry in site_index.aliases.redirects:
+                if redir_entry.stub_out_rel in expected_set:
+                    site.diagnostics.append(
+                        Diagnostic(
+                            level="warning",
+                            code=MD2S019,
+                            file=redir_entry.target_page.rel.as_posix(),
+                            line=1,
+                            message=(
+                                f"Redirect stub '{redir_entry.stub_out_rel.as_posix()}' "
+                                "collides with existing generated output (keeping existing file)"
+                            ),
+                            target=redir_entry.stub_out_rel.as_posix(),
+                        )
+                    )
+                    emitted_synthetic_collisions = True
+                    continue
+                stub_html = render_redirect_stub(redir_entry, config)
+                rel_str = redir_entry.stub_out_rel.as_posix()
+                stub_dest_str = (
+                    f"{out_dir_str}{sep}{rel_str.replace('/', sep) if sep != '/' else rel_str}"
+                )
+                expected_rel_paths.append(redir_entry.stub_out_rel)
+                expected_set.add(redir_entry.stub_out_rel)
+                if _write_site_file(
+                    out_dir,
+                    stub_dest_str,
+                    stub_html.encode("utf-8"),
+                    created_dirs=created_dirs,
+                    check_existing=not cold_out,
+                ):
+                    written.append(Path(stub_dest_str))
+                else:
+                    skipped += 1
+
+        if "netlify" in config.redirects.formats:
+            netlify_txt = render_netlify_redirects(site_index.aliases.redirects)
+            netlify_rel = PurePosixPath("_redirects")
+            if netlify_txt and netlify_rel not in expected_set:
+                netlify_dest = out_dir / netlify_rel
+                expected_rel_paths.append(netlify_rel)
+                expected_set.add(netlify_rel)
+                if _write_site_file(
+                    out_dir,
+                    netlify_dest,
+                    netlify_txt.encode("utf-8"),
+                    created_dirs=created_dirs,
+                ):
+                    written.append(netlify_dest)
+                else:
+                    skipped += 1
+
+        if emitted_synthetic_collisions:
+            site.diagnostics.sort(
+                key=lambda d: (
+                    d.file,
+                    d.line if d.line is not None else 0,
+                    d.code,
+                    d.message,
+                )
+            )
 
     removed_files = clean_stale_files(out_dir, expected_rel_paths, config)
     duration_ms = int((time.perf_counter() - t0) * 1000)
