@@ -137,3 +137,13 @@ Enabled by default (`math.enabled: true`, `math.max_length: 4000`):
 - **Pandoc currency-safe rules:** Opening `$` must not be followed by whitespace; closing `$` must not be preceded by whitespace or followed by a digit (so `$5 and $10` stays literal); escape literal dollars with `\$`. Code spans, fenced code blocks, bare URLs, and HTML attributes stay untouched; unescaped `|` pipes inside table math (`$|x|$`) do not split GFM cells.
 - **Bounded input (`MD2S014`):** Formulas longer than `math.max_length` render as literal text with diagnostic warning `MD2S014`.
 - **Offline MathML rendering & fallback:** [`assets.py`](../src/md2site/assets.py) emits vendored `assets/vendor/katex.min.js` (`0.19.1`) and `assets/math-init.js` **only** when a site contains math, and only math-bearing pages load those scripts (`defer`). KaTeX renders in `output: "mathml"` mode so zero web fonts are required over `file://` and native `<math>` inherits theme colors in Chrome/Edge, Firefox, and Safari. With JavaScript disabled, expressions render in monospace pre-wrapped TeX source. TeX source is excluded from the full-text search body while heading TOC titles keep the plain TeX text.
+
+## Attribute Lists (`attr_lists`) {#attribute-lists}
+
+Enabled by default (`attr_lists: true`), supporting `{ #id .class key=val }` and `{: ... }` (bounded to 2 KB; all-or-nothing syntax; escape literal braces with `\{`):
+
+- **Supported attachment positions:** ATX and setext headings (integrated with explicit ID reservation and duplicate `MD2S013` checks), inline immediately after links (`[Docs](guide.md){ .btn target="_blank" }`) or images (`![Logo](logo.png){ width=240 loading=lazy }`), paragraphs and tight/single-paragraph list items (`<li id="...">`), standalone lines after blocks (`blockquote`, lists, fenced code blocks as extra `.code-block` classes), and GFM tables (both standalone after a table and absorbed trailing `{: .cls }` rows).
+- **Safe attributes & normalization:** Filtered through `attr_allowlist` (`id`, `class`, `title`, `lang`, `dir`, `width`, `height`, `loading`, `decoding`, `align`, `target`, `rel`, `data-*`, `aria-*`). `target="_blank"` merges `rel="noopener"`, and `align=left|right|center|justify` becomes `.md-align-<val>`.
+- **Security fail-closed (`MD2S021`):** `style`, `on*` event handlers, `srcdoc`, `href`, `src`, `formaction`, `action`, `xmlns`, `xmlns:*`, `xlink:href`, `form`, `background`, and `poster` are always stripped regardless of `attr_allowlist`, emitting diagnostic [`MD2S021`](./diagnostics.md#md2s021).
+- Attribute list text is excluded from heading slugs, inline TOCs, `extract_h1` page titles, and search text.
+

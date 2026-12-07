@@ -221,6 +221,34 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
             ),
         ),
         AdversarialCase(
+            "fm_folded_5mb",
+            "frontmatter",
+            lambda d: _write_index(
+                d,
+                "---\ndesc: >\n" + ("  " + ("w" * 98) + "\n") * 50_000 + "---\n\n# Body\n",
+            ),
+        ),
+        AdversarialCase(
+            "fm_flow_500k",
+            "frontmatter",
+            lambda d: _write_index(d, "---\ntags: " + ("[" * 500_000) + "\n---\n\n# Body\n"),
+        ),
+        AdversarialCase(
+            "attr_list_100k",
+            "pump",
+            lambda d: _write_index(d, "# T\n\nPara " + ("{ .a " * 100_000) + "}\n"),
+        ),
+        AdversarialCase(
+            "attr_braces_1m",
+            "pump",
+            lambda d: _write_index(d, "# T\n\nPara " + ("{" * 1_000_000) + "}\n"),
+        ),
+        AdversarialCase(
+            "attr_quotes_pump",
+            "pump",
+            lambda d: _write_index(d, '# T\n\nPara { title="' + ('\\"' * 50_000) + '" }\n'),
+        ),
+        AdversarialCase(
             "bom_crlf",
             "frontmatter",
             lambda d: (d / "index.md").write_bytes(

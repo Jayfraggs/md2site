@@ -179,6 +179,14 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
             "Inline \\(x + y\\) and $|x|$ norm.\n",
         ]
     )
+    attr_blk = st.sampled_from(
+        [
+            "## Attr Heading { #hid .cls data-k=v }\n",
+            '[Ext](other.md){ .btn target="_blank" onclick=alert(1) }\n',
+            "Quote body\n> line 2\n{: .qcls style=color:red }\n",
+            "| A | B |\n|---|---|\n| 1 | 2 |\n{: .tbl }\n",
+        ]
+    )
 
     return st.one_of(
         heading,
@@ -193,6 +201,7 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         container_blk,
         tabs_blk,
         math_blk,
+        attr_blk,
         footnote,
         task,
         deflist,

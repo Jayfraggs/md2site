@@ -1254,39 +1254,31 @@ def split_front_matter(
     if not text:
         return {}, text, 0, None
 
-    norm = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-    raw_lines = norm.splitlines(keepends=True)
-    if not raw_lines:
+    start = 1 if text.startswith("\ufeff") else 0
+    if start >= len(text):
         return {}, text, 0, None
 
-    first_stripped = raw_lines[0].rstrip("\n").rstrip(" \t")
-    if first_stripped == "---":
+    # Fast O(len(first_line)) check: skip scanning whole document if line 1 isn't --- or +++
+    first_nl = text.find("\n", start)
+    first_cr = text.find("\r", start, len(text) if first_nl == -1 else first_nl)
+    if first_cr != -1:
+        first_eol = first_cr
+        step = 2 if (first_cr + 1 < len(text) and text[first_cr + 1] == "\n") else 1
+    else:
+        first_eol = first_nl
+        step = 1
+
+    first_line = (text[start:] if first_eol == -1 else text[start:first_eol]).rstrip(" \t")
+    if first_line == "---":
         kind = "yaml"
         close_marker = "---"
-    elif first_stripped == "+++":
+    elif first_line == "+++":
         kind = "toml"
         close_marker = "+++"
     else:
         return {}, text, 0, None
 
-    close_idx: int | None = None
-    byte_count = 0
-    for i in range(1, len(raw_lines)):
-        line_str = raw_lines[i]
-        line_clean = line_str.rstrip("\n").rstrip(" \t")
-        if line_clean == close_marker or (kind == "yaml" and line_clean == "..."):
-            close_idx = i
-            break
-        byte_count += len(line_str.encode("utf-8"))
-        if max_bytes > 0 and byte_count > max_bytes:
-            return (
-                {},
-                "",
-                0,
-                f"line 1: Front matter exceeds max_front_matter_bytes ({max_bytes})",
-            )
-
-    if close_idx is None:
+    if first_eol == -1:
         return (
             {},
             text,
@@ -1294,9 +1286,58 @@ def split_front_matter(
             f"line 1: {kind.upper()} front matter is missing closing '{close_marker}' delimiter",
         )
 
-    raw_fm = "".join(raw_lines[1:close_idx])
-    body = "".join(raw_lines[close_idx + 1 :])
-    body_offset = close_idx + 1
+    pos = first_eol + step
+    n = len(text)
+    fm_start = pos
+    line_num = 1
+    close_line_start: int | None = None
+    body_start = n
+    byte_count = 0
+
+    while pos < n:
+        nl = text.find("\n", pos)
+        cr = text.find("\r", pos, n if nl == -1 else nl)
+        if cr != -1:
+            eol = cr
+            eol_step = 2 if (cr + 1 < n and text[cr + 1] == "\n") else 1
+        else:
+            eol = nl
+            eol_step = 1
+
+        line_end = n if eol == -1 else eol
+        next_pos = n if eol == -1 else eol + eol_step
+        line_clean = text[pos:line_end].rstrip(" \t")
+        if line_clean == close_marker or (kind == "yaml" and line_clean == "..."):
+            close_line_start = pos
+            body_start = next_pos
+            break
+
+        byte_count += len(text[pos:next_pos].encode("utf-8"))
+        if max_bytes > 0 and byte_count > max_bytes:
+            return (
+                {},
+                "",
+                0,
+                f"line 1: Front matter exceeds max_front_matter_bytes ({max_bytes})",
+            )
+        line_num += 1
+        pos = next_pos
+
+    if close_line_start is None:
+        return (
+            {},
+            text,
+            0,
+            f"line 1: {kind.upper()} front matter is missing closing '{close_marker}' delimiter",
+        )
+
+    raw_fm = text[fm_start:close_line_start]
+    if "\r" in raw_fm:
+        raw_fm = raw_fm.replace("\r\n", "\n").replace("\r", "\n")
+    body = text[body_start:]
+    if "\r" in body:
+        body = body.replace("\r\n", "\n").replace("\r", "\n")
+    body_offset = line_num + 1
 
     if kind == "toml":
         meta, err = _parse_toml_front_matter(raw_fm)

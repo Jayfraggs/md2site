@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from md2site import frontmatter, links, markdown, nav, paths, render, scanner, titles
+from md2site import attrs, frontmatter, links, markdown, nav, paths, render, scanner, titles
 from md2site.config import Config
 from md2site.markdown import make_engine
 from tests.stress.harness import compute_log_log_slope
@@ -295,6 +295,21 @@ def test_math_one_million_braces_bounded_quickly() -> None:
             frontmatter._parse_yaml_subset,
             lambda n: 'title: "' + ('\\"' * max(1, n // 2)),
         ),
+        (
+            "attrs.parse_attr_list_open_classes",
+            attrs.parse_attr_list,
+            lambda n: "{ .a" * max(1, n // 4),
+        ),
+        (
+            "attrs.parse_trailing_attr_list_braces_pump",
+            attrs.parse_trailing_attr_list,
+            lambda n: ("{" * n) + " }",
+        ),
+        (
+            "attrs.parse_trailing_attr_list_quotes_pump",
+            attrs.parse_trailing_attr_list,
+            lambda n: 'Heading { title="' + ('\\"' * max(1, n // 2)) + " }",
+        ),
     ],
 )
 def test_linear_scanners_are_linearish(
@@ -304,3 +319,27 @@ def test_linear_scanners_are_linearish(
 ) -> None:
     _ = name
     assert_linearish(fn, make_input, sizes=(10_000, 40_000, 160_000), max_exponent=1.5)
+
+
+def test_v04_frontmatter_and_attrs_adversarial_pumps_bounded() -> None:
+    # > + 5MB front matter stops at max_front_matter_bytes quickly
+    t0 = time.perf_counter()
+    huge_folded = "---\ndesc: >\n" + ("  " + ("a" * 98) + "\n") * 50_000 + "---\nBody\n"
+    meta, _body, _off, err = frontmatter.split_front_matter(huge_folded)
+    assert time.perf_counter() - t0 < 1.0
+    assert meta == {} and err is not None
+
+    # '[' x 500k unclosed flow bracket pump stops cleanly in <1s
+    t1 = time.perf_counter()
+    m_flow, _b2, _o2, e_flow = frontmatter.split_front_matter(
+        "---\ntags: " + ("[" * 500_000) + "\n---\n", max_bytes=1_000_000
+    )
+    assert time.perf_counter() - t1 < 1.0
+    assert m_flow == {} and e_flow is not None
+
+    # '{ .a' x 100k, '{{{{' x 1M, quote pumps in attr_lists complete in <1s
+    t2 = time.perf_counter()
+    assert attrs.parse_trailing_attr_list("{ .a" * 100_000) is None
+    assert attrs.parse_trailing_attr_list("{" * 1_000_000 + "}") is None
+    assert attrs.parse_trailing_attr_list('Text { title="' + ('\\"' * 50_000) + " }") is None
+    assert time.perf_counter() - t2 < 1.0

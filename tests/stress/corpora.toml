@@ -69,7 +69,7 @@ liquid_tag = 243
 hugo_shortcode = 0
 mdx_import = 0
 jsx_tabs = 0
-attr_list_ext = 411
+attr_list_ext = 25
 
 [corpus.jekyll_docs.baseline.skipped_ext]
 
@@ -121,11 +121,11 @@ max_rss_mb = 768.0
 [corpus.mkdocs_material.baseline]
 pages = 85
 errors = 0
-warnings = 100
+warnings = 78
 MD2S001 = 1
 MD2S002 = 0
 MD2S004 = 0
-MD2S005 = 86
+MD2S005 = 70
 unrendered_math_pct = 0.00
 
 [corpus.mkdocs_material.baseline.syntax_leaks]
@@ -139,7 +139,7 @@ liquid_tag = 0
 hugo_shortcode = 0
 mdx_import = 1
 jsx_tabs = 0
-attr_list_ext = 35
+attr_list_ext = 4
 
 [corpus.mkdocs_material.baseline.skipped_ext]
 
