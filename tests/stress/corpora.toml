@@ -47,12 +47,14 @@ max_build_s = 15.0
 max_rss_mb = 512.0
 
 [corpus.jekyll_docs.config]
+link_ignore = ["/tutorials/**", "/resources/**", "docs/pages/**"]
+url_prefix = "/docs"
 
 [corpus.jekyll_docs.baseline]
 pages = 90
 errors = 0
-warnings = 64
-MD2S001 = 63
+warnings = 7
+MD2S001 = 6
 MD2S002 = 1
 MD2S004 = 0
 MD2S005 = 0
@@ -152,13 +154,14 @@ max_build_s = 15.0
 max_rss_mb = 512.0
 
 [corpus.rust_book.config]
+link_map = {"../nomicon/" = "https://doc.rust-lang.org/nomicon/", "../reference/" = "https://doc.rust-lang.org/reference/", "../std/" = "https://doc.rust-lang.org/std/", "../unstable-book/" = "https://doc.rust-lang.org/unstable-book/"}
 
 [corpus.rust_book.baseline]
 pages = 112
 errors = 0
-warnings = 33
+warnings = 0
 MD2S001 = 0
-MD2S002 = 33
+MD2S002 = 0
 MD2S004 = 0
 MD2S005 = 0
 unrendered_math_pct = 0.00

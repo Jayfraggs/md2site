@@ -249,6 +249,39 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
             lambda d: _write_index(d, '# T\n\nPara { title="' + ('\\"' * 50_000) + '" }\n'),
         ),
         AdversarialCase(
+            "alias_collision_10k_storm",
+            "links",
+            lambda d: (
+                _write_index(d, "# Home\n\n[Claim](/shared-target/)\n"),
+                [
+                    (d / f"p_{i}.md").write_text(
+                        f"---\npermalink: /shared-target/\n---\n# Page {i}\n",
+                        encoding="utf-8",
+                    )
+                    for i in range(2_000)
+                ],
+            )[0],
+            timeout=15.0,
+        ),
+        AdversarialCase(
+            "alias_50k_5k_pages",
+            "size",
+            lambda d: (
+                _write_index(d, "# Home\n"),
+                [
+                    (d / f"p_{i}.md").write_text(
+                        "---\naliases:\n"
+                        + "".join(f"  - /a_{i}_{j}\n" for j in range(10))
+                        + f"---\n# Page {i}\n",
+                        encoding="utf-8",
+                    )
+                    for i in range(5_000)
+                ],
+            )[0],
+            timeout=35.0,
+            full_only=True,
+        ),
+        AdversarialCase(
             "bom_crlf",
             "frontmatter",
             lambda d: (d / "index.md").write_bytes(

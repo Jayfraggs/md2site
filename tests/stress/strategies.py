@@ -84,6 +84,7 @@ def front_matter() -> st.SearchStrategy[str]:
         st.just("---\n: : :\nunclosed: [1, 2\n---\n\n"),
         st.just("---\ntitle: unclosed_fm\nkey: val\n"),
         st.just('+++\ntitle = "toml"\n+++\n\n'),
+        st.just("---\npermalink: /alias/p/\nredirect_from: [/old/p.html]\nslug: /slug-p\n---\n\n"),
         st.text(alphabet=_WEIRD_CHARS, min_size=0, max_size=120).map(lambda s: f"---\n{s}\n---\n"),
     )
     return st.one_of(st.just(""), valid_yaml, malformed_yaml)

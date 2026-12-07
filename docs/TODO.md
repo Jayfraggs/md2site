@@ -33,7 +33,7 @@ Items parked from prompts or deferred for later prompts.
 - [x] Clean, extensionless, and `.html` link resolution (`link_style`: `"auto"` / `"strict"`, `MD2S012`, verbatim manifests) (Prompt 19).
 - [x] Subprocess stress harness, `budgets.toml`, scaling slope checks, adversarial catalog, ReDoS AST audit, chaos/FS edge tests (Prompt 20).
 - [x] Hypothesis property tests, server/watch storm stress, real-world OSS corpora ratchet, optional browser smoke, and `.github/workflows/stress.yml` (Prompt 21).
-- [ ] Harden `_glob_to_regex` in `src/md2site/scanner.py` against superlinear backtracking on patterns containing multiple `**/` segments (P22).
+- [x] Replace `_glob_to_regex` in `src/md2site/scanner.py` with a linear-time Thompson-NFA glob matcher in [`src/md2site/globs.py`](../src/md2site/globs.py) (P22, completed in v0.4.0).
 - [x] Fix v0.3 scalability & O(N^2) bottlenecks: windowed navigation, trigram typo index, wikilink resolution cache, O(N) tasklists & bracket memoization, bounded front matter scan, grouped/capped terminal diagnostics, and search index sharding (Prompt 22).
 - [x] Inline Markdown extensions (`linkify`, `==mark==`, `~sub~`, `^sup^`, `:emoji:`, `<dl>`, `{#id}`, `[TOC]`, code-fence meta) (Prompt 23).
 - [x] Admonitions (`!!!`/`???`), VitePress containers (`:::`), and accessible content tabs (`===`) (Prompt 24).

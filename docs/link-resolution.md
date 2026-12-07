@@ -64,6 +64,16 @@ Set `"link_style": "strict"` in `md2site.config.json` to restrict local resoluti
 
 Broken anchors (`MD2S005`) report candidate IDs found on that page alongside the closest suggestion. Skipped doc-like files (`.mdx`, `.rst`, `.adoc`, `.txt`) emit one `MD2S016` summary notice per extension rather than disappearing silently.
 
+## Aliases, `url_prefix`, `link_map` & Redirects
+
+`md2site` indexes legacy and vanity routes declared in page front matter (`permalink`, `url`, `slug`, `aliases`, `redirect_from`) via [`aliases.py`](../src/md2site/aliases.py):
+
+- **Table precedence (first match wins):** exact non-Markdown file → exact rendered `.html` page → declared aliases in sorted nav order → directory `index.md`/`README.md` → extensionless probe. Colliding declarations emit `MD2S019`, and redirect stubs never overwrite real pages.
+- **`url_prefix`:** When configured (e.g. `"/docs"`), leading-`/` site links matching `<url_prefix>/...` have the prefix stripped once on a segment boundary (both with and without the prefix are accepted).
+- **`link_map`:** Prefix rewrites matched longest-prefix-first before local link checking, preserving `#anchor` and `?query` suffixes; externalized HTTP(S) targets gain `class="external" rel="noopener"`.
+- **`link_ignore`:** Linear-time glob patterns matched via [`globs.py`](../src/md2site/globs.py); matching links remain untouched without `class="broken-link"` or `MD2S001`/`MD2S002`.
+- **Redirect emission (`redirects.enabled`):** `"html"` writes minimal self-contained `file://`-safe `<meta http-equiv="refresh">` stubs (`noindex`, relative `url=`, fallback link, optional `<link rel="canonical">` when `site_url` is set); `"netlify"` writes sorted `301` rules to `_redirects`.
+
 ## Diagnostics Codes
 
 Defined in [`diagnostics_catalog.py`](../src/md2site/diagnostics_catalog.py) and documented with examples and fixes in the [Diagnostics Reference](./diagnostics.md) (or via `md2site explain <CODE>`).

@@ -9,7 +9,19 @@ from pathlib import Path
 
 import pytest
 
-from md2site import attrs, frontmatter, links, markdown, nav, paths, render, scanner, titles
+from md2site import (
+    aliases,
+    attrs,
+    frontmatter,
+    globs,
+    links,
+    markdown,
+    nav,
+    paths,
+    render,
+    scanner,
+    titles,
+)
 from md2site.config import Config
 from md2site.markdown import make_engine
 from tests.stress.harness import compute_log_log_slope
@@ -145,9 +157,6 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
     ],
     "render.py:_UNSAFE_SCRIPT_RE": [
         (render._UNSAFE_SCRIPT_RE.search, lambda n: ("</scrip" * max(1, n // 7)) + "</script"),
-    ],
-    "scanner.py:_glob_to_regex": [
-        (_glob_test_fn(), lambda n: ("prompts/" * max(1, n // 8)) + "other.md"),
     ],
     "titles.py:_NUMERIC_PREFIX_RE": [
         (titles._NUMERIC_PREFIX_RE.match, lambda n: ("1" * n) + "    title"),
@@ -310,6 +319,16 @@ def test_math_one_million_braces_bounded_quickly() -> None:
             attrs.parse_trailing_attr_list,
             lambda n: 'Heading { title="' + ('\\"' * max(1, n // 2)) + " }",
         ),
+        (
+            "globs.compile_glob_repeated_stars",
+            globs.compile_glob,
+            lambda n: ("**/" * max(1, n // 3)) + "*.md",
+        ),
+        (
+            "aliases.normalize_alias_key_slashes",
+            lambda s: aliases.normalize_alias_key(s, url_prefix="/docs"),
+            lambda n: "/docs/" + ("/" * n) + "page?a=1#b",
+        ),
     ],
 )
 def test_linear_scanners_are_linearish(
@@ -319,6 +338,14 @@ def test_linear_scanners_are_linearish(
 ) -> None:
     _ = name
     assert_linearish(fn, make_input, sizes=(10_000, 40_000, 160_000), max_exponent=1.5)
+
+
+def test_v04_glob_10k_pump_bounded_quickly() -> None:
+    t0 = time.perf_counter()
+    matcher = globs.compile_glob(("**/" * 10_000) + "target.html")
+    assert matcher.match(("dir/" * 1000) + "target.html")
+    assert not matcher.match(("dir/" * 1000) + "other.md")
+    assert time.perf_counter() - t0 < 1.0
 
 
 def test_v04_frontmatter_and_attrs_adversarial_pumps_bounded() -> None:

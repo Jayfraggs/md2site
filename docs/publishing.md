@@ -70,3 +70,12 @@ jobs:
 ```
 
 If deploying to a custom domain, place a `CNAME` file at `docs/CNAME` and set `"site_url"` to `https://your-domain.example/` in `md2site.config.json`.
+
+## Migrating from Jekyll, Docusaurus, or mdBook
+
+Add any needed prefix/map/redirect rules directly in `md2site.config.json`:
+
+- **Jekyll / Hugo:** Preserve existing `permalink`, `url`, `aliases`, or `redirect_from` front matter. `md2site` keeps clean page URLs working, strips a mounted `url_prefix` (e.g. `"/docs"`), and emits static HTML redirect stubs automatically; use `link_ignore` for links pointing to collections outside `docs_dir`.
+- **Docusaurus / MkDocs:** Set `slug` or `url_prefix` for mounted docs paths, and enable `"redirects": {"enabled": true, "formats": ["html", "netlify"]}` if your host (Netlify or Cloudflare Pages) serves `_redirects` rules alongside static HTML stubs.
+- **mdBook:** Map sibling books hosted separately with `link_map` (e.g. `{"../std/": "https://doc.rust-lang.org/std/", "../reference/": "https://doc.rust-lang.org/reference/"}`) and ignore generated external artifacts via `link_ignore`.
+

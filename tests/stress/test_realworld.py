@@ -66,6 +66,11 @@ def _format_toml_value(val: Any) -> str:
         return json.dumps(val)
     if isinstance(val, list):
         return "[" + ", ".join(_format_toml_value(v) for v in val) + "]"
+    if isinstance(val, dict):
+        pairs = ", ".join(
+            f"{json.dumps(str(k))} = {_format_toml_value(v)}" for k, v in sorted(val.items())
+        )
+        return "{" + pairs + "}"
     return json.dumps(val)
 
 
@@ -246,8 +251,14 @@ def _count_skipped_ext(docs_dir: Path) -> dict[str, int]:
 
 
 def _audit_built_site(
-    out_dir: Path, *, repo_root: Path | None = None
+    out_dir: Path,
+    *,
+    repo_root: Path | None = None,
+    link_ignore: tuple[str, ...] = (),
 ) -> tuple[list[str], dict[str, int], float]:
+    from md2site.globs import compile_glob
+
+    ignore_matchers = tuple(compile_glob(pat.lstrip("/")) for pat in link_ignore if pat)
     broken_claimed: list[str] = []
     leaks: dict[str, int] = {k: 0 for k in _LEAK_KEYS}
     html_files = sorted(out_dir.rglob("*.html"))
@@ -272,6 +283,8 @@ def _audit_built_site(
                 continue
             base_dir = "" if rel_dir == "." else rel_dir
             resolved = posixpath.normpath(posixpath.join(base_dir, target_part))
+            if any(m.match(target_part) or m.match(resolved) for m in ignore_matchers):
+                continue
             if resolved.startswith("..") or not (out_dir / resolved).exists():
                 if resolved_repo_root is not None:
                     repo_target = (html_file.parent / target_part).resolve()
@@ -421,8 +434,11 @@ def test_realworld_corpus_ratchet(
             f"{corpus_name} RSS {bld_measure.peak_rss_mb:.1f} MB exceeded {spec['max_rss_mb']} MB"
         )
 
+    raw_ignore = spec.get("config", {}).get("link_ignore", ())
     broken_claimed, leaks, math_pct = _audit_built_site(
-        out_dir, repo_root=_cache_root() / f"{corpus_name}-{spec['sha'][:8]}"
+        out_dir,
+        repo_root=_cache_root() / f"{corpus_name}-{spec['sha'][:8]}",
+        link_ignore=tuple(str(x) for x in raw_ignore),
     )
     assert not broken_claimed, (
         f"{corpus_name} site crawler found {len(broken_claimed)} broken claimed-resolved links; "

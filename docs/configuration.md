@@ -23,6 +23,10 @@ order: 3
   "repo_root": "auto",
   "exclude": [],
   "link_style": "auto",
+  "url_prefix": "",
+  "link_map": {},
+  "link_ignore": [],
+  "redirects": { "enabled": true, "formats": ["html"] },
   "source_link_mode": "relative",
   "remote_repo_url": "",
   "remote_branch": "main",
@@ -79,6 +83,10 @@ order: 3
 - `repo_root`: `"auto"` walks upward from the config directory to the nearest ancestor containing `.git` (falling back to the config directory).
 - `exclude`: Glob patterns matched against POSIX paths relative to `docs_dir` (e.g. `["prompts/**", "*.tmp.md"]`). Dot-directories, `.git`, `node_modules`, `.venv`, `__pycache__`, and `output_dir` are always excluded.
 - `link_style`: `"auto"` (default) resolves extensionless links (`/guide/quick-start`), `.html`/`.htm` links (`/guide/tooling.html`), dotted filenames (`/api/v1.2`), and trailing-`/` directory links (`/guide/`) in addition to explicit `.md` files. Set to `"strict"` to enforce v0.2 explicit `.md` and directory-`/` resolution only.
+- `url_prefix`: Site base path prefix (for example `"/docs"` or `"v2"`) stripped once on a segment boundary from leading-`/` local links during resolution.
+- `link_map`: Prefix-rewrite dictionary mapping externalized or relocated URL prefixes (for example `{"../std/": "https://doc.rust-lang.org/std/"}`) to replacement URLs, matched longest-prefix-first with `#anchor` and `?query` preserved.
+- `link_ignore`: List of POSIX glob patterns for intentionally unbuilt local targets that should stay untouched in rendered HTML without emitting `MD2S001`/`MD2S002`.
+- `redirects`: Object `{"enabled": true, "formats": ["html"]}` controlling emission of static HTML `<meta http-equiv="refresh">` redirect stubs and/or Netlify/Cloudflare Pages `_redirects` rules for declared `permalink`, `url`, `slug`, `aliases`, and `redirect_from` front matter (supports `"html"` and `"netlify"`).
 - `source_link_mode`: One of `relative`, `editor`, `remote`, or `auto`. See [Link Resolution](./link-resolution.md#source-file-link-modes).
 - `autolink_code_paths`: When `true`, inline code spans like `` `src/server.py:42` `` automatically link if the file exists under `repo_root`.
 - `linkify`: Autolink bare `http://`, `https://`, `www.` (to `https://`), and email addresses outside code/links (`true` default).
