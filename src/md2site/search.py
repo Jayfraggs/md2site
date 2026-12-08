@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from md2site.model import Site
+from md2site.model import Page, Site
 from md2site.tags import build_tag_index
 
 SHARD_TARGET_BYTES = 200_000
@@ -23,7 +23,44 @@ class SearchPayloads:
     body_shards: tuple[str, ...]
 
 
-def build_index(site: Site) -> list[dict[str, Any]]:
+def quantise_in_degree(count: int) -> int:
+    """Quantise raw inbound page count into 0..7 for compact ranking boost."""
+    if count <= 0:
+        return 0
+    return min(7, count.bit_length())
+
+
+def _extract_keywords(page: Page) -> list[str]:
+    raw = page.meta.get("keywords")
+    if not raw:
+        return []
+    items: list[str] = []
+    if isinstance(raw, (list, tuple)):
+        for x in raw:
+            if isinstance(x, str):
+                s = x.strip()
+                if s:
+                    items.append(s)
+    elif isinstance(raw, str):
+        parts = raw.split(",") if "," in raw else [raw]
+        for x in parts:
+            s = x.strip()
+            if s:
+                items.append(s)
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def build_index(
+    site: Site,
+    *,
+    in_degrees: dict[str, int] | None = None,
+) -> list[dict[str, Any]]:
     """Build deterministic search index entries for all searchable non-draft pages."""
     body_chars = site.config.search.body_chars
     entries: list[dict[str, Any]] = []
@@ -37,11 +74,30 @@ def build_index(site: Site) -> list[dict[str, Any]]:
         entry: dict[str, Any] = {
             "t": page.title,
             "u": page.out_rel.as_posix(),
-            "h": [[h.text, h.id] for h in page.headings],
+            "h": [
+                [h.text, h.id] if h.level == 2 else [h.text, h.id, h.level] for h in page.headings
+            ],
             "b": page.text[:body_chars],
         }
         if site.config.tags and page.tags:
-            entry["k"] = [t.strip() for t in page.tags if t.strip()]
+            tags = [t.strip() for t in page.tags if t.strip()]
+            if tags:
+                entry["k"] = tags
+        if page.aliases:
+            aliases = [a.strip() for a in page.aliases if a.strip()]
+            if aliases:
+                entry["a"] = aliases
+        keywords = _extract_keywords(page)
+        if keywords:
+            entry["w"] = keywords
+        raw_in = 0
+        if in_degrees is not None:
+            raw_in = in_degrees.get(page.rel.as_posix(), 0)
+        elif site.graph is not None:
+            raw_in = len(site.graph.inbound_for(page.rel))
+        q_in = quantise_in_degree(raw_in)
+        if q_in > 0:
+            entry["d"] = q_in
         entries.append(entry)
 
     if site.config.tags and any(p.tags for p in site.pages):
@@ -184,9 +240,13 @@ def _pack_body_shards(
     return tuple(shards)
 
 
-def build_search_payloads(site: Site) -> SearchPayloads:
+def build_search_payloads(
+    site: Site,
+    *,
+    in_degrees: dict[str, int] | None = None,
+) -> SearchPayloads:
     """Build monolithic or sharded search payloads according to ``shard_threshold_bytes``."""
-    raw_entries = build_index(site)
+    raw_entries = build_index(site, in_degrees=in_degrees)
     bounded, full_js = _bound_entry_list(raw_entries, site.config.search.max_index_bytes)
     threshold = site.config.search.shard_threshold_bytes
     if threshold <= 0 or len(full_js.encode("utf-8")) <= threshold:
@@ -194,8 +254,7 @@ def build_search_payloads(site: Site) -> SearchPayloads:
 
     shards = _pack_body_shards(bounded, target_bytes=SHARD_TARGET_BYTES)
     meta_entries = [
-        {"t": e["t"], "u": e["u"], "h": e["h"], **({"k": e["k"]} if "k" in e else {})}
-        for e in bounded
+        {k: e[k] for k in ("t", "u", "h", "k", "a", "w", "d") if k in e} for e in bounded
     ]
     meta_obj = {"shards": len(shards), "entries": meta_entries}
     meta_js = f"window.__MD2SITE_META__={_safe_js_json(meta_obj)};"

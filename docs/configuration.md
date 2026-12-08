@@ -67,7 +67,7 @@ order: 3
   "nav_unlisted": "append",
   "nav": null,
   "external_check": { "timeout": 10, "concurrency": 8, "retries": 1, "ttl_hours": 168, "ignore": [], "per_host": 2 },
-  "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000 },
+  "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000, "fuzzy": true, "stemming": true },
   "theme": {
     "default_mode": "system",
     "accent_color": "#7c3aed",
@@ -127,7 +127,8 @@ order: 3
 - `nav_from`: Navigation auto-discovery / importer mode (`"auto"` default): searches `mkdocs.yml`/`mkdocs.yaml` -> `SUMMARY.md` -> `_sidebar.md` -> directory order. Set to `"mkdocs"`, `"summary"`, `"sidebar"`, or `"none"`. Overridden by explicit `nav`. See [Navigation & Importing](./navigation.md).
 - `nav_unlisted`: Handling for visible pages omitted from an imported navigation file (`"append"` groups them under a collapsed **Other pages** tree; `"hide"` omits them from the sidebar while still building and indexing them).
 - `search.max_index_bytes`: Optional UTF-8 byte budget for the search index (`0` = unlimited). When exceeded, bodies trim fairly across pages while preserving titles, URLs, and headings first.
-- `search.shard_threshold_bytes`: Search payload threshold (`400000` bytes default; `0` disables sharding). Above this size, builds emit lightweight `assets/search-index-meta.js` (titles, URLs, headings) plus ~200 KB `assets/search-body-N.js` shards loaded lazily via `<script>` tags cleanly from `file://`.
+- `search.shard_threshold_bytes`: Search payload threshold (`400000` bytes default; `0` disables sharding). Above this size, builds emit lightweight `assets/search-index-meta.js` (titles, URLs, headings, tags, aliases, keywords, in-degree) plus ~200 KB `assets/search-body-N.js` shards loaded lazily via `<script>` tags cleanly from `file://`.
+- `search.fuzzy` / `search.stemming`: Enable bounded Damerau–Levenshtein typo tolerance against title/heading/tag/alias vocabulary (`true` default) and conservative English suffix stemming (`true` default; never applied to CJK or tokens containing digits). See [Search & Mermaid](./search-and-mermaid.md).
 - `nav`: Optional sidebar ordering override (`null` by default for automatic directory order). Entries can be page paths (`"index.md"`), trailing-slash folder names (`"guide/"`) for automatic subfolder expansion, or section objects (`{"label": "Reference", "page": "cli.md", "children": [...]}`). Pages omitted from explicit `nav` are still built and searchable. Missing nav targets emit an `MD2S001` warning.
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

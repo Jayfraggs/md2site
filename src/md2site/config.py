@@ -85,6 +85,8 @@ class SearchConfig:
     body_chars: int = 6000
     max_index_bytes: int = 0
     shard_threshold_bytes: int = DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES
+    fuzzy: bool = True
+    stemming: bool = True
 
 
 @dataclass(frozen=True)
@@ -361,6 +363,8 @@ def default_config_dict() -> dict[str, Any]:
             "body_chars": 6000,
             "max_index_bytes": 0,
             "shard_threshold_bytes": DEFAULT_SEARCH_SHARD_THRESHOLD_BYTES,
+            "fuzzy": True,
+            "stemming": True,
         },
         "theme": {
             "default_mode": "system",
@@ -716,11 +720,15 @@ def load_config(
     search_shard_threshold = _require_int(search_dict, "shard_threshold_bytes", "search")
     if search_shard_threshold < 0:
         raise ConfigError("Invalid value for 'search.shard_threshold_bytes': must be >= 0")
+    search_fuzzy = _require_bool(search_dict, "fuzzy", "search")
+    search_stemming = _require_bool(search_dict, "stemming", "search")
     search_cfg = SearchConfig(
         enabled=search_enabled,
         body_chars=search_body_chars,
         max_index_bytes=search_max_index_bytes,
         shard_threshold_bytes=search_shard_threshold,
+        fuzzy=search_fuzzy,
+        stemming=search_stemming,
     )
 
     math_dict = merged["math"]

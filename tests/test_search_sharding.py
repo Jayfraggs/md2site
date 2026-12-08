@@ -243,6 +243,7 @@ function runSiteSearch(siteDir, sharded, queries) {
   const vmCtx = vm.createContext(ctx);
 
   const searchJs = fs.readFileSync(path.join(siteDir, "assets/search.js"), "utf-8");
+  vm.runInContext(fs.readFileSync(path.join(siteDir, "assets/search-core.js"), "utf-8"), vmCtx);
   vm.runInContext(searchJs, vmCtx);
 
   openBtn.dispatch("click");

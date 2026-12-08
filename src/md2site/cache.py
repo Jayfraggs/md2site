@@ -1162,6 +1162,12 @@ def collect_page_search_entry_sig(page: Page) -> str:
         if isinstance(raw_search, dict)
         else raw_search
     )
+    raw_kw = page.meta.get("keywords")
+    kw_val = (
+        tuple(str(x).strip() for x in raw_kw)
+        if isinstance(raw_kw, (list, tuple))
+        else str(raw_kw or "").strip()
+    )
     payload = (
         page.out_rel.as_posix(),
         page.title,
@@ -1169,6 +1175,7 @@ def collect_page_search_entry_sig(page: Page) -> str:
         tuple((h.level, h.text, h.id) for h in page.headings),
         page.tags,
         page.aliases,
+        kw_val,
         search_val,
         page.draft,
         page.hidden,

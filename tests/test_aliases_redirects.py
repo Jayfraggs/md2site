@@ -356,8 +356,10 @@ def test_redirects_crawler_exclusions_canonical_netlify_and_determinism(tmp_path
     for excluded in ("old/setup", "legacy-setup.html", "extless"):
         assert excluded not in llms
     search_js = (out / "assets" / "search-index.js").read_text(encoding="utf-8")
+    # Stub pages are never entries; aliases are searchable terms ("a") on the real page.
     for excluded in ("old/setup", "legacy-setup.html", "extless"):
-        assert excluded not in search_js
+        assert f'"u":"{excluded}' not in search_js
+        assert f'"u":"{excluded}/' not in search_js
     assert res1.site.graph is not None
     assert len(res1.site.pages) == 2
 

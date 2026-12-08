@@ -291,7 +291,7 @@ def test_prop_5_escaping_prevents_script_injection(evil: str) -> None:
                 "assets/app.js",
                 "assets/search.js",
                 "assets/vendor/mermaid.min.js",
-            ) or src.endswith(("/assets/app.js", "/assets/search.js"))
+            ) or src.endswith(("/assets/app.js", "/assets/search.js", "/assets/search-core.js"))
         article = html.split("<article", 1)[-1].split("</article>", 1)[0]
         art_insp = _HtmlInspector()
         art_insp.feed(article)

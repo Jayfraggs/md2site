@@ -102,6 +102,7 @@ def plan_static_rel_paths(
         paths.append(PurePosixPath("assets/nav-tree.js"))
         paths.append(PurePosixPath("assets/nav-data.js"))
     if config.search.enabled:
+        paths.append(PurePosixPath("assets/search-core.js"))
         paths.append(PurePosixPath("assets/search.js"))
         if search_sharded:
             paths.append(PurePosixPath("assets/search-index-meta.js"))
@@ -159,6 +160,7 @@ def emit_static(
                 written.append(dest_nav)
 
     if config.search.enabled:
+        _copy_pkg("js/search-core.js", "assets/search-core.js")
         _copy_pkg("js/search.js", "assets/search.js")
         if search_meta_js is not None:
             dest_meta = out_dir / "assets" / "search-index-meta.js"

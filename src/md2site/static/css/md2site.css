@@ -1466,3 +1466,34 @@ img.md2s-zoomable {
     break-inside: avoid;
   }
 }
+
+.search-result-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+}
+.search-result-sec {
+  color: var(--muted, #666);
+  text-decoration: none;
+}
+.search-result-sec:hover,
+.search-result-sec:focus {
+  text-decoration: underline;
+}
+.search-suggest {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9rem;
+}
+.search-suggest-btn {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link, #0366d6);
+  text-decoration: underline;
+  cursor: pointer;
+}

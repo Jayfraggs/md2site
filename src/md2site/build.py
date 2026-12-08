@@ -935,6 +935,26 @@ def run_pipeline(
     out_dir_str = str(out_dir)
     search_sigs_by_rel: dict[str, str] = {}
     if config.search.enabled:
+        valid_page_rels = {p.rel.as_posix() for p in site.pages if not p.draft}
+        inbound_srcs: dict[str, set[str]] = {}
+        if collect_info:
+            for src_s, tgts in graph_targets_by_rel.items():
+                if src_s not in valid_page_rels:
+                    continue
+                for dst_s in tgts:
+                    if dst_s != src_s and dst_s in valid_page_rels:
+                        inbound_srcs.setdefault(dst_s, set()).add(src_s)
+        else:
+            for p in site.pages:
+                src_s = p.rel.as_posix()
+                if src_s not in valid_page_rels:
+                    continue
+                for dst in p.meta.get("_graph_targets", ()):
+                    dst_s = dst.as_posix()
+                    if dst_s != src_s and dst_s in valid_page_rels:
+                        inbound_srcs.setdefault(dst_s, set()).add(src_s)
+        search_in_degrees = {dst_s: len(srcs) for dst_s, srcs in inbound_srcs.items()}
+
         if cache_active:
             sig_items: list[str] = []
             for p, r_s in zip(site.pages, page_rel_strs, strict=True):
@@ -945,12 +965,18 @@ def run_pipeline(
                     psig = collect_page_search_entry_sig(p)
                 search_sigs_by_rel[r_s] = psig
                 sig_items.append(psig)
+            in_deg_sig = tuple(
+                (r, min(7, c.bit_length())) for r, c in sorted(search_in_degrees.items()) if c > 0
+            )
             search_fp = _repr_sha256(
                 (
                     config.search.enabled,
                     config.search.body_chars,
                     config.search.max_index_bytes,
                     config.search.shard_threshold_bytes,
+                    config.search.fuzzy,
+                    config.search.stemming,
+                    in_deg_sig,
                     tuple(sig_items),
                 )
             )
@@ -983,7 +1009,7 @@ def run_pipeline(
                     search_shard_count = cached_scount
 
         if not search_reused:
-            search_payloads = build_search_payloads(site)
+            search_payloads = build_search_payloads(site, in_degrees=search_in_degrees)
             search_sharded = search_payloads.sharded
             search_shard_count = len(search_payloads.body_shards)
 

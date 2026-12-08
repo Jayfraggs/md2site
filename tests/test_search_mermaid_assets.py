@@ -61,7 +61,7 @@ def test_search_index_excludes_drafts_optout_truncates_and_escapes(tmp_path: Pat
     entries = build_index(site)
     assert [e["u"] for e in entries] == ["a.html", "long.html"]
     assert entries[0]["t"] == "Alpha"
-    assert entries[0]["h"] == [["Alpha", "alpha"], ["Sub", "sub"]]
+    assert entries[0]["h"] == [["Alpha", "alpha", 1], ["Sub", "sub"]]
     assert len(entries[1]["b"]) <= 30
 
     js_payload = build_search_index_js(site)

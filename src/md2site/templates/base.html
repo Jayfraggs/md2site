@@ -61,10 +61,16 @@
         id="search-open"
         type="button"
         class="search-trigger"
-        aria-keyshortcuts="Control+k Meta+k"
+        aria-keyshortcuts="Control+k Meta+k /"
         data-search-enabled="{{ 'true' if search_enabled else 'false' }}"
         {%- if search_sharded %}
         data-search-sharded="true"
+        {%- endif %}
+        {%- if search_fuzzy is defined and not search_fuzzy %}
+        data-search-fuzzy="false"
+        {%- endif %}
+        {%- if search_stemming is defined and not search_stemming %}
+        data-search-stemming="false"
         {%- endif %}
         disabled
         hidden
@@ -106,6 +112,7 @@
   <script defer src="{{ root }}assets/nav-tree.js"></script>
   {% endif %}
   {% if search_enabled %}
+  <script defer src="{{ root }}assets/search-core.js"></script>
   <script defer src="{{ root }}assets/search.js"></script>
   {% endif %}
   {% if has_mermaid %}
