@@ -65,7 +65,13 @@ def tokenize(text: str | None) -> list[str]:
     n = normalize_text(text)
     out: list[str] = []
     for _, run in _runs(n, _is_ln):
-        out.extend(g for g in _CJK.split(run) if g)
+        for i, g in enumerate(_CJK.split(run)):
+            if not g:
+                continue
+            if i % 2 == 0 or len(g) < 2:
+                out.append(g)
+            else:
+                out.extend(g[j : j + 2] for j in range(len(g) - 1))
     return out
 
 
@@ -78,6 +84,96 @@ def _words_at(text: str | None) -> list[_W]:
         u16 = idx + sum(1 for c in t[:idx] if ord(c) > 0xFFFF)
         out.extend(_W(w, u16) for w in tokenize(run))
     return out
+
+
+_AZ = re.compile(r"[a-z]+")
+_SKIP = {"series", "species", "always"}
+_ERX = set(
+    [
+        "server",
+        "header",
+        "footer",
+        "filter",
+        "number",
+        "letter",
+        "member",
+        "order",
+        "render",
+        "center",
+        "matter",
+        "master",
+        "border",
+        "folder",
+        "browser",
+        "parser",
+        "scanner",
+        "worker",
+        "anchor",
+        "layer",
+        "router",
+        "buffer",
+        "error",
+        "author",
+    ]
+)
+_ES = re.compile(r"(ss|sh|ch|x|z)es$")
+
+
+def stem(w: str) -> str:
+    if len(w) < 4 or len(w) > 40 or not _AZ.fullmatch(w) or w in _SKIP:
+        return w
+    r = w
+    if len(r) >= 6 and r.endswith("ies"):
+        r = r[:-3] + "y"
+    elif _ES.search(r):
+        r = r[:-2]
+    elif r.endswith("s") and not re.search(r"(ss|us|is)$", r):
+        r = r[:-1]
+    if r.endswith("ing") and len(r) >= 7:
+        r = r[:-3]
+    elif r.endswith("ed") and len(r) >= 6 or r.endswith("er") and len(r) >= 6 and r not in _ERX:
+        r = r[:-2]
+    return r
+
+
+def stem_match(w: str, t: str) -> bool:
+    sw, st = stem(w), stem(t)
+    return sw in (st, t) or w == st or sw + "e" == t or st + "e" == w
+
+
+def dl(a: str, b: str, m: int) -> int:
+    n, k = len(a), len(b)
+    if abs(n - k) > m:
+        return m + 1
+    p2: list[int] = []
+    p1 = list(range(k + 1))
+    for i in range(1, n + 1):
+        c = [i]
+        mn = i
+        for j in range(1, k + 1):
+            v = min(p1[j] + 1, c[j - 1] + 1, p1[j - 1] + (0 if a[i - 1] == b[j - 1] else 1))
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                v = min(v, p2[j - 2] + 1)
+            c.append(v)
+            mn = min(mn, v)
+        if mn > m:
+            return m + 1
+        p2, p1 = p1, c
+    return min(p1[k], m + 1)
+
+
+def _near(vocab: list[str], t: str, m: int, lim: int) -> list[str]:
+    if len(t) < 4 or len(t) > 40 or not _AZ.fullmatch(t):
+        return []
+    o = []
+    for v in vocab:
+        if v == t:
+            continue
+        d = dl(v, t, m)
+        if d <= m:
+            o.append((d, v))
+    o.sort()
+    return [v for _, v in o[:lim]]
 
 
 def parse_query(rq: str | None) -> dict[str, Any]:
@@ -204,16 +300,28 @@ class _Hit:
     ex: bool
     wi: int
     ci: int
+    q: float = 1.0
 
 
-def _p_hit(ws: list[_W], tok: str) -> _Hit | None:
+def _p_hit(ws: list[_W], tok: str, o: dict[str, Any] | None = None) -> _Hit | None:
     b: _Hit | None = None
     for i, w in enumerate(ws):
         if w.word.startswith(tok):
             ex = w.word == tok
             if b is None or (ex and not b.ex) or (ex == b.ex and i == 0 and b.wi > 0):
-                b = _Hit(ex, i, w.index)
-    return b
+                b = _Hit(ex, i, w.index, 1.0)
+    if b or o is None:
+        return b
+    if o["st"] and _AZ.fullmatch(tok):
+        for i, w in enumerate(ws):
+            if stem_match(w.word, tok):
+                return _Hit(False, i, w.index, 0.9)
+    f = o["fz"].get(tok)
+    if f:
+        for i, w in enumerate(ws):
+            if w.word in f:
+                return _Hit(False, i, w.index, 0.5)
+    return None
 
 
 def _ph_off(ws: list[_W], ph: list[str]) -> int:
@@ -226,10 +334,10 @@ def _ph_off(ws: list[_W], ph: list[str]) -> int:
     return -1
 
 
-def _g_hit(gs: list[list[_W]], t: str) -> _Hit | None:
+def _g_hit(gs: list[list[_W]], t: str, o: dict[str, Any] | None = None) -> _Hit | None:
     b: _Hit | None = None
     for g in gs:
-        h = _p_hit(g, t)
+        h = _p_hit(g, t, o)
         if h and (b is None or (h.ex and not b.ex)):
             b = h
     return b
@@ -242,7 +350,7 @@ def _in_ok(u: str, p: str) -> bool:
     return p.endswith("/") or rest in ("", ".html", ".htm") or u[len(p) : len(p) + 1] == "/"
 
 
-def _score(e: dict[str, Any], q: dict[str, Any]) -> dict[str, Any] | None:
+def _score(e: dict[str, Any], q: dict[str, Any], o: dict[str, Any]) -> dict[str, Any] | None:
     tw = _words_at(e.get("t") or "")
     hs = _build_h(e)
     kw = [_words_at(x) for x in e.get("k") or []]
@@ -306,31 +414,35 @@ def _score(e: dict[str, Any], q: dict[str, Any]) -> dict[str, Any] | None:
             return None
     for tok in q["posTerms"]:
         ok = False
-        th = _p_hit(tw, tok)
+        th = _p_hit(tw, tok, o)
         if th:
             ok = True
-            pts = (200 + (20 if th.wi == 0 else 0)) if th.ex else (140 + (15 if th.wi == 0 else 0))
+            pts = (
+                (200 + (20 if th.wi == 0 else 0)) if th.ex else (140 + (15 if th.wi == 0 else 0))
+            ) * th.q
             sc += pts
             ts += pts
         bh0 = 0
         for j, h in enumerate(hs):
-            hh = _p_hit(h["words"], tok)
+            hh = _p_hit(h["words"], tok, o)
             if hh:
                 ok = True
-                pts = (90 + (10 if hh.wi == 0 else 0)) if hh.ex else (65 + (8 if hh.wi == 0 else 0))
+                pts = (
+                    (90 + (10 if hh.wi == 0 else 0)) if hh.ex else (65 + (8 if hh.wi == 0 else 0))
+                ) * hh.q
                 h_sc[j] = h_sc.get(j, 0) + pts
                 if pts > bh0:
                     bh0 = pts
         sc += bh0
         for g, ep, pp in ((kw, 50, 38), (aw, 48, 36), (ww, 42, 32)):
-            h2 = _g_hit(g, tok)
+            h2 = _g_hit(g, tok, o)
             if h2:
                 ok = True
-                sc += ep if h2.ex else pp
-        bh = _p_hit(bw, tok)
+                sc += (ep if h2.ex else pp) * h2.q
+        bh = _p_hit(bw, tok, o)
         if bh:
             ok = True
-            sc += 8 if bh.ex else 5
+            sc += (8 if bh.ex else 5) * bh.q
             if fb == -1 or bh.ci < fb:
                 fb = bh.ci
         if not ok:
@@ -375,23 +487,85 @@ def _score(e: dict[str, Any], q: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _all_words(e: dict[str, Any]) -> list[str]:
+    ws = [e.get("t") or "", e.get("b") or ""]
+    ws += [h[0] or "" for h in e.get("h") or []]
+    for key in ("k", "a", "w"):
+        ws += list(e.get(key) or [])
+    return [w.word for x in ws for w in _words_at(x)]
+
+
 def search_with_meta(
-    entries: list[dict[str, Any]], query: str, *, limit: int = 10
+    entries: list[dict[str, Any]],
+    query: str,
+    *,
+    limit: int = 10,
+    fuzzy: bool = True,
+    stemming: bool = True,
 ) -> dict[str, Any]:
     q = parse_query(query)
-    empty = {
-        "results": [],
-        "truncated": q["truncated"],
-        "suggestion": None,
-        "highlightTokens": q["highlightTokens"],
-    }
+
+    def mk(r: list[dict[str, Any]], sg: str | None = None) -> dict[str, Any]:
+        return {
+            "results": r,
+            "truncated": q["truncated"],
+            "suggestion": sg,
+            "highlightTokens": q["highlightTokens"],
+        }
+
     if not entries or not (
         q["posTerms"] or q["phrases"] or q["tagFilters"] or q["titleFilters"] or q["inFilters"]
     ):
-        return empty
-    res = [h for e in entries if (h := _score(e, q)) is not None]
+        return mk([])
+    o: dict[str, Any] = {"st": stemming, "fz": {}}
+    words = {w for e in entries for w in _all_words(e)}
+    vocab: set[str] = set()
+    for e in entries:
+        parts = [e.get("t") or ""] + [h[0] or "" for h in e.get("h") or []]
+        for key in ("k", "a", "w"):
+            parts += list(e.get(key) or [])
+        vocab.update(w.word for x in parts for w in _words_at(x) if _AZ.fullmatch(w.word))
+    vs = sorted(vocab)
+
+    def exists(t: str) -> bool:
+        return any(
+            w.startswith(t) or (stemming and _AZ.fullmatch(t) is not None and stem_match(w, t))
+            for w in words
+        )
+
+    pos = set(q["posTerms"])
+    req = [*q["posTerms"], *q["tagFilters"], *q["titleFilters"]]
+    for p in q["phrases"]:
+        req.extend(p)
+    for t in req:
+        if exists(t):
+            continue
+        if t in pos:
+            m = 2 if len(t) >= 8 else 1 if len(t) >= 4 else 0
+            v = _near(vs, t, m, 20) if fuzzy and m else []
+            if v:
+                o["fz"][t] = set(v)
+                continue
+        sg = None
+        if pos:
+            ch = False
+            out = []
+            for x in q["posTerms"]:
+                if exists(x):
+                    out.append(x)
+                    continue
+                n = _near(vs, x, 2, 1)
+                if n:
+                    ch = True
+                    out.append(n[0])
+                else:
+                    out.append(x)
+            if ch:
+                sg = " ".join(out)
+        return mk([], sg)
+    res = [h for e in entries if (h := _score(e, q, o)) is not None]
     res.sort(key=lambda r: (-r["score"], len(r["entry"]["u"]), r["entry"]["u"]))
-    return {**empty, "results": res[:limit]}
+    return mk(res[:limit])
 
 
 def search_entries(
