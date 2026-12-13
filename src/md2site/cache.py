@@ -260,6 +260,7 @@ def sanitize_meta_for_cache(meta: dict[str, Any]) -> dict[str, Any]:
         ks = str(k)
         if ks in (
             "_parse_diagnostics",
+            "_obsidian_deps",
             "_graph_targets",
             "_resolved_social_image",
             "_cached_anchors",

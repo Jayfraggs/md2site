@@ -1977,6 +1977,12 @@ def _resolve_heading_fragment(
             return decoded, True
 
     if is_wikilink:
+        if "#" in decoded:
+            from md2site.obsidian import resolve_heading_chain
+
+            matched, _ = resolve_heading_chain(target_page.headings, decoded)
+            if matched is not None and matched.id:
+                return matched.id, True
         by_text = index.heading_text_map.get(target_page.rel, {})
         if decoded.lower() in by_text:
             return by_text[decoded.lower()], True
@@ -2245,6 +2251,8 @@ def resolve_site_with_index(
     index: SiteIndex | None = None,
     pages: Sequence[Page] | None = None,
     collect_page_targets: bool | None = None,
+    engine: object | None = None,
+    include_cache: object | None = None,
 ) -> SiteIndex:
     """Resolve links on ``pages`` (all ``site.pages`` if omitted) reusing ``index``."""
     if index is None:
@@ -2260,6 +2268,26 @@ def resolve_site_with_index(
     target_pages = (
         sorted(site.pages, key=lambda p: p.rel.as_posix()) if pages is None else list(pages)
     )
+
+    obsidian_ctx = None
+    if config.obsidian:
+        from md2site.includes import IncludeCache
+        from md2site.markdown import make_engine
+        from md2site.obsidian import ObsidianEmbedContext
+
+        obs_engine = engine if engine is not None else make_engine(config)
+        obs_cache = include_cache if isinstance(include_cache, IncludeCache) else IncludeCache()
+        obsidian_ctx = ObsidianEmbedContext(
+            config=config,
+            engine=obs_engine,  # type: ignore[arg-type]
+            include_cache=obs_cache,
+            wikilinks=index.wikilinks,
+            embed_index=index.embed_index,
+            docs_non_md_files=index.docs_non_md_files,
+            docs_dir=index.docs_dir,
+            note_body_cache={},
+            parsed_slice_cache={},
+        )
 
     def _emit_md2s010_once(file_rel: str, line: int | None) -> None:
         nonlocal emitted_md2s010
@@ -2387,6 +2415,34 @@ def resolve_site_with_index(
                     collector.append(diag)
                     existing_diags.add(diag)
 
+        if obsidian_ctx is not None:
+            from md2site.obsidian import expand_obsidian_embeds_in_tokens
+
+            embed_edges: set[PurePosixPath] = set()
+            embed_deps: set[Path] = set()
+            page.tokens = expand_obsidian_embeds_in_tokens(
+                page.tokens,
+                host_page=page,
+                origin_page=page,
+                ctx=obsidian_ctx,
+                collector=collector,
+                asset_map=asset_map,
+                page_assets=page_assets,
+                embed_edges=embed_edges,
+                embed_deps=embed_deps,
+                active_stack=(page.rel,),
+                depth=0,
+            )
+            if embed_deps:
+                page.meta["_obsidian_deps"] = tuple(sorted(str(p) for p in embed_deps))
+            else:
+                page.meta.pop("_obsidian_deps", None)
+            if collect_graph and embed_edges:
+                page_targets.update(embed_edges)
+                page.meta["_embed_targets"] = tuple(sorted(p.as_posix() for p in embed_edges))
+            else:
+                page.meta.pop("_embed_targets", None)
+
         if config.toc_marker and len(page.tokens) >= 3:
             replaced_tokens: list[Token] | None = None
             t_idx = 0
@@ -2425,6 +2481,7 @@ def resolve_site_with_index(
                 page.tokens = replaced_tokens
 
         fallback_line = 1
+        frag_safe = "^" if config.obsidian else ""
 
         for token in page.tokens:
             if token.map is not None:
@@ -2432,6 +2489,7 @@ def resolve_site_with_index(
             if token.type != "inline" or not token.children:
                 continue
 
+            token_origin: Page = token.meta.get("_obsidian_origin") or page
             current_line = (token.map[0] + 1) if token.map is not None else fallback_line
 
             children = token.children
@@ -2452,6 +2510,8 @@ def resolve_site_with_index(
                 child = children[idx]
                 line = current_line
                 current_line += _token_line_advance(child)
+                origin_page: Page = child.meta.get("_obsidian_origin") or token_origin
+                is_local_link = origin_page is page
 
                 if child.type == "link_open":
                     link_depth += 1
@@ -2467,14 +2527,23 @@ def resolve_site_with_index(
                         raw_target = str(wl_meta["target"])
                         raw_frag = wl_meta["fragment"]
                         if not raw_target and raw_frag:
-                            # Same-page wikilink [[#Heading]]
+                            # Same-page wikilink [[#Heading]] or [[#^blockid]]
                             resolved_id, valid = _resolve_heading_fragment(
-                                page, raw_frag, index, is_wikilink=True
+                                origin_page, raw_frag, index, is_wikilink=True
+                            )
+                            base_url = (
+                                ""
+                                if origin_page is page
+                                else rel_url(page.out_rel, origin_page.out_rel)
                             )
                             if valid and resolved_id is not None:
-                                child.attrSet("href", f"#{quote(resolved_id, safe='')}")
+                                child.attrSet(
+                                    "href", f"{base_url}#{quote(resolved_id, safe=frag_safe)}"
+                                )
                             else:
-                                child.attrSet("href", f"#{quote(raw_frag, safe='')}")
+                                child.attrSet(
+                                    "href", f"{base_url}#{quote(raw_frag, safe=frag_safe)}"
+                                )
                                 _add_token_attr_word(child, "class", "broken-link")
                                 child.attrSet("data-broken", "true")
                                 collector.add(
@@ -2482,11 +2551,11 @@ def resolve_site_with_index(
                                     file=page_file,
                                     line=line,
                                     message=_format_anchor_missing_msg(
-                                        index, page.rel, raw_frag, same_page=True
+                                        index, origin_page.rel, raw_frag, same_page=True
                                     ),
                                     target=f"#{raw_frag}",
                                     suggestion=index.suggest_heading(
-                                        page.rel, _base_slug(raw_frag)
+                                        origin_page.rel, _base_slug(raw_frag)
                                     ),
                                 )
                             new_children.append(child)
@@ -2494,7 +2563,7 @@ def resolve_site_with_index(
                             continue
 
                         target_page, others, case_rel = resolve_wikilink_page(
-                            page, raw_target, index.wikilinks
+                            origin_page, raw_target, index.wikilinks
                         )
                         if target_page is None:
                             close_idx = _find_matching_link_close(children, idx)
@@ -2544,16 +2613,16 @@ def resolve_site_with_index(
                             )
 
                         url = rel_url(page.out_rel, target_page.out_rel)
-                        if collect_graph:
+                        if collect_graph and is_local_link:
                             page_targets.add(target_page.rel)
                         if raw_frag:
                             resolved_id, valid = _resolve_heading_fragment(
                                 target_page, raw_frag, index, is_wikilink=True
                             )
                             if valid and resolved_id is not None:
-                                url += f"#{quote(resolved_id, safe='')}"
+                                url += f"#{quote(resolved_id, safe=frag_safe)}"
                             else:
-                                url += f"#{quote(raw_frag, safe='')}"
+                                url += f"#{quote(raw_frag, safe=frag_safe)}"
                                 collector.add(
                                     code=MD2S005,
                                     file=page_file,
@@ -2574,7 +2643,7 @@ def resolve_site_with_index(
                     # Standard Markdown link_open
                     href = str(child.attrGet("href") or "")
                     if config.link_map:
-                        mapped_href = _match_link_map(href, page, config.link_map)
+                        mapped_href = _match_link_map(href, origin_page, config.link_map)
                         if mapped_href is not None:
                             child.attrSet("href", mapped_href)
                             if mapped_href.lower().startswith(("http://", "https://")):
@@ -2602,10 +2671,17 @@ def resolve_site_with_index(
                             child.attrSet("href", "#")
                         else:
                             resolved_id, valid = _resolve_heading_fragment(
-                                page, raw_frag, index, is_wikilink=False
+                                origin_page, raw_frag, index, is_wikilink=False
+                            )
+                            base_url = (
+                                ""
+                                if origin_page is page
+                                else rel_url(page.out_rel, origin_page.out_rel)
                             )
                             if valid and resolved_id is not None:
-                                child.attrSet("href", f"#{quote(resolved_id, safe='')}")
+                                child.attrSet(
+                                    "href", f"{base_url}#{quote(resolved_id, safe=frag_safe)}"
+                                )
                             else:
                                 _add_token_attr_word(child, "class", "broken-link")
                                 child.attrSet("data-broken", "true")
@@ -2614,16 +2690,18 @@ def resolve_site_with_index(
                                     file=page_file,
                                     line=line,
                                     message=_format_anchor_missing_msg(
-                                        index, page.rel, raw_frag, same_page=True
+                                        index, origin_page.rel, raw_frag, same_page=True
                                     ),
                                     target=f"#{raw_frag}",
-                                    suggestion=index.suggest_heading(page.rel, unquote(raw_frag)),
+                                    suggestion=index.suggest_heading(
+                                        origin_page.rel, unquote(raw_frag)
+                                    ),
                                 )
-                    elif ignore_globs and _match_link_ignore(href, page, ignore_globs):
+                    elif ignore_globs and _match_link_ignore(href, origin_page, ignore_globs):
                         pass
                     else:
                         res = resolve_relative(
-                            page,
+                            origin_page,
                             href,
                             docs_dir=index.docs_dir,
                             repo_root=index.repo_root,
@@ -2667,7 +2745,7 @@ def resolve_site_with_index(
                                 )
                         if res.kind == "page" and res.page is not None:
                             url = rel_url(page.out_rel, res.page.out_rel)
-                            if collect_graph:
+                            if collect_graph and is_local_link:
                                 page_targets.add(res.page.rel)
                             if res.query:
                                 url += f"?{res.query}"
@@ -2676,9 +2754,9 @@ def resolve_site_with_index(
                                     res.page, res.fragment, index, is_wikilink=False
                                 )
                                 if valid and resolved_id is not None:
-                                    url += f"#{quote(resolved_id, safe='')}"
+                                    url += f"#{quote(resolved_id, safe=frag_safe)}"
                                 else:
-                                    url += f"#{quote(unquote(res.fragment), safe='')}"
+                                    url += f"#{quote(unquote(res.fragment), safe=frag_safe)}"
                                     collector.add(
                                         code=MD2S005,
                                         file=page_file,
@@ -2712,7 +2790,7 @@ def resolve_site_with_index(
                         elif res.kind == "repo_file" and res.target is not None:
                             _apply_repo_file_href(
                                 child,
-                                page,
+                                origin_page,
                                 res.target,
                                 res.line_spec,
                                 res.fragment,
@@ -2733,10 +2811,10 @@ def resolve_site_with_index(
                                 sug = None
                             elif code == MD2S001:
                                 msg = res.broken_message or f"Link target not found: {href}"
-                                sug = index.suggest_page(page, sug_query)
+                                sug = index.suggest_page(origin_page, sug_query)
                             else:
                                 msg = f"File or asset not found: {href}"
-                                sug = index.suggest_asset(page, res.target, sug_query)
+                                sug = index.suggest_asset(origin_page, res.target, sug_query)
                             if code != MD2S007:
                                 _add_token_attr_word(child, "class", "broken-link")
                                 child.attrSet("data-broken", "true")
@@ -2854,7 +2932,7 @@ def resolve_site_with_index(
                         pass
                     else:
                         res = resolve_relative(
-                            page,
+                            origin_page,
                             src_val,
                             docs_dir=index.docs_dir,
                             repo_root=index.repo_root,
@@ -2922,7 +3000,7 @@ def resolve_site_with_index(
                                 sug = None
                             else:
                                 msg = f"Image or asset not found: {src_val}"
-                                sug = index.suggest_asset(page, res.target, raw_sug_target)
+                                sug = index.suggest_asset(origin_page, res.target, raw_sug_target)
                                 _add_token_attr_word(child, "class", "broken-link")
                                 child.attrSet("data-broken", "true")
                             collector.add(
@@ -2941,13 +3019,13 @@ def resolve_site_with_index(
                     continue
 
                 if child.type == "code_inline" and config.autolink_code_paths and link_depth == 0:
-                    res = _autolink_code_span(child.content, page, index)
+                    res = _autolink_code_span(child.content, origin_page, index)
                     if res is not None:
                         open_tok = Token("link_open", "a", 1)
                         open_tok.meta["_resolved"] = True
                         if res.kind == "page" and res.page is not None:
                             open_tok.attrSet("href", rel_url(page.out_rel, res.page.out_rel))
-                            if collect_graph:
+                            if collect_graph and is_local_link:
                                 page_targets.add(res.page.rel)
                         elif res.kind == "doc_asset" and res.target is not None:
                             dest_rel = _rel_posix(res.target, index.docs_dir)

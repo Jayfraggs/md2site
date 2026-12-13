@@ -40,6 +40,7 @@ order: 3
   "editor_scheme": "vscode",
   "autolink_code_paths": false,
   "wikilinks": true,
+  "obsidian": false,
   "allow_html": true,
   "mermaid": true,
   "linkify": true,
@@ -107,6 +108,7 @@ order: 3
 - `jobs`: Positive integer worker count or `"auto"` controlling optional spawn-safe multiprocessing (`1` default). Builds with at least `200` parse/render misses parallelize Stage A/B across worker processes while preserving byte-identical output and deterministic diagnostics; single-process builds (`jobs: 1`) remain the default because process-pool startup adds overhead on smaller sites.
 - `source_link_mode`: One of `relative`, `editor`, `remote`, or `auto`. See [Link Resolution](./link-resolution.md#source-file-link-modes).
 - `autolink_code_paths`: When `true`, inline code spans like `` `src/server.py:42` `` automatically link if the file exists under `repo_root`.
+- `obsidian`: When `true` (`false` default), enables Obsidian vault dialect features: note/section/block transclusion (`![[Note]]`, `![[Note#Section]]`, `![[Note#^blockid]]`), media/attachment embeds with optional sizes (`![[img.png|300x200]]`), trailing block IDs (`^blk1`), inline nested `#tag` links, `%%comments%%`, foldable callouts (`> [!note]-` / `> [!tip]+`), and `.canvas`/`dataview`/`tasks` info notices.
 - `linkify`: Autolink bare `http://`, `https://`, `www.` (to `https://`), and email addresses outside code/links (`true` default).
 - `inline_extras`: Enable `==mark==`, `~sub~`, and `^sup^` (`true` default).
 - `emoji`: Replace built-in `:shortcode:` markers outside code with Unicode emoji (`true` default).

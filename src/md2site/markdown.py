@@ -742,17 +742,19 @@ def _make_fence_renderer(
 
         extra_cls = token.attrGet("class")
         extra_cls_str = str(extra_cls).strip() if extra_cls else ""
+        extra_id = token.attrGet("id")
+        id_attr = f' id="{html.escape(str(extra_id), quote=True)}"' if extra_id else ""
 
         if mermaid_enabled and lang_lower == "mermaid":
             escaped = html.escape(token.content, quote=True)
             m_cls = (
                 f"mermaid {html.escape(extra_cls_str, quote=True)}" if extra_cls_str else "mermaid"
             )
-            return f'<pre class="{m_cls}" data-src="{escaped}">{escaped}</pre>\n'
+            return f'<pre class="{m_cls}"{id_attr} data-src="{escaped}">{escaped}</pre>\n'
 
         if math_enabled and lang_lower == "math" and not (token.meta or {}).get("math_over_limit"):
             escaped_tex = html.escape(token.content.rstrip("\n"), quote=False)
-            return f'<div class="math math-display">{escaped_tex}</div>\n'
+            return f'<div class="math math-display"{id_attr}>{escaped_tex}</div>\n'
 
         escaped_lang = html.escape(lang, quote=True)
         within_highlight_budget = (
@@ -773,14 +775,20 @@ def _make_fence_renderer(
         if not meta.title and not meta.hl_intervals and not meta.line_numbers:
             if lexer is not None:
                 highlighted = highlight(token.content, lexer, formatter)
-                return f'<div class="{cb_cls}" data-lang="{escaped_lang}">{highlighted}</div>\n'
+                return (
+                    f'<div class="{cb_cls}"{id_attr} data-lang="{escaped_lang}">'
+                    f"{highlighted}</div>\n"
+                )
             escaped_code = html.escape(token.content, quote=False)
             return (
-                f'<div class="{cb_cls}" data-lang="{escaped_lang}">'
+                f'<div class="{cb_cls}"{id_attr} data-lang="{escaped_lang}">'
                 f"<pre><code>{escaped_code}</code></pre></div>\n"
             )
 
-        attrs = [f'class="{cb_cls}"', f'data-lang="{escaped_lang}"']
+        attrs = [f'class="{cb_cls}"']
+        if extra_id:
+            attrs.append(f'id="{html.escape(str(extra_id), quote=True)}"')
+        attrs.append(f'data-lang="{escaped_lang}"')
         if meta.line_numbers:
             attrs.append('data-line-numbers="true"')
         if meta.line_start is not None:
@@ -842,7 +850,7 @@ def make_engine(config: Config) -> MarkdownIt:
         md.use(math_plugin, max_length=config.math.max_length)
     md.core.ruler.after("inline", "github-tasklists", _fast_tasklists_core_rule)
     _wrap_fast_helpers(md)
-    if config.wikilinks:
+    if config.wikilinks or config.obsidian:
         md.use(wikilinks_plugin)
     if config.inline_extras:
         md.use(mark_plugin)
@@ -859,7 +867,13 @@ def make_engine(config: Config) -> MarkdownIt:
     md.core.ruler.push("md2site_alerts", _alerts_core_rule)
     if config.attr_lists:
         md.core.ruler.push("md2site_attr_lists", _attr_lists_core_rule)
+    if config.obsidian:
+        from md2site.obsidian import obsidian_block_ids_rule, obsidian_heading_block_ids_rule
+
+        md.core.ruler.push("md2site_obsidian_heading_block_ids", obsidian_heading_block_ids_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
+    if config.obsidian:
+        md.core.ruler.push("md2site_obsidian_block_ids", obsidian_block_ids_rule)
 
     orig_heading_open = md.renderer.rules.get("heading_open")
     orig_heading_close = md.renderer.rules.get("heading_close")
@@ -908,19 +922,21 @@ def make_engine(config: Config) -> MarkdownIt:
 
         kind_esc = html.escape(kind, quote=True)
         orig_esc = html.escape(orig_type, quote=True)
+        extra_id = tokens[idx].attrGet("id")
+        id_attr = f' id="{html.escape(str(extra_id), quote=True)}"' if extra_id else ""
         if is_details:
             open_attr = " open" if is_open else ""
             summary_html = (
                 f'<summary class="callout-title">{html.escape(title)}</summary>\n' if title else ""
             )
             return (
-                f'<details class="callout callout-{kind_esc}" '
+                f'<details class="callout callout-{kind_esc}"{id_attr} '
                 f'data-callout="{orig_esc}"{open_attr}>\n{summary_html}'
             )
 
         title_html = f'<p class="callout-title">{html.escape(title)}</p>\n' if title else ""
         return (
-            f'<div class="callout callout-{kind_esc}" role="note" '
+            f'<div class="callout callout-{kind_esc}"{id_attr} role="note" '
             f'data-callout="{orig_esc}">{title_html}'
         )
 
@@ -1066,6 +1082,7 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["s_open"] = lambda _t, _i, _o, _e: "<del>"
     md.renderer.rules["s_close"] = lambda _t, _i, _o, _e: "</del>"
     md.options["md2site_mdx"] = bool(config.mdx)
+    md.options["md2site_obsidian"] = bool(config.obsidian)
 
     return md
 
@@ -1183,7 +1200,7 @@ def extract_page_anchors(
                 anchors.append((f"fn{fn_idx + 1}", "footnote"))
         elif ttype == "html_block":
             _consume_html(tok.content)
-        elif ttype not in ("heading_open", "fence", "code_block") and tok.attrs:
+        elif ttype != "heading_open" and tok.attrs:
             explicit_id = tok.attrs.get("id")
             if isinstance(explicit_id, str) and explicit_id:
                 anchors.append((explicit_id, "attr_id"))

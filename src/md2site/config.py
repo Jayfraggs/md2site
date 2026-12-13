@@ -240,6 +240,7 @@ class Config:
     editor_scheme: str = "vscode"
     autolink_code_paths: bool = False
     wikilinks: bool = True
+    obsidian: bool = False
     allow_html: bool = True
     mermaid: bool = True
     linkify: bool = True
@@ -329,6 +330,7 @@ def default_config_dict() -> dict[str, Any]:
         "editor_scheme": "vscode",
         "autolink_code_paths": False,
         "wikilinks": True,
+        "obsidian": False,
         "allow_html": True,
         "mermaid": True,
         "linkify": True,
@@ -1025,6 +1027,7 @@ def load_config(
         editor_scheme=editor_scheme,
         autolink_code_paths=autolink_code_paths,
         wikilinks=wikilinks,
+        obsidian=_require_bool(merged, "obsidian"),
         allow_html=allow_html,
         mermaid=mermaid,
         linkify=linkify,

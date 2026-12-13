@@ -476,7 +476,7 @@ def scan(
         order = _coerce_order(meta, rel_str, page_scan_diags)
         aliases = _coerce_str_tuple(meta, "aliases", rel_str, page_scan_diags)
         tags = _coerce_str_tuple(meta, "tags", rel_str, page_scan_diags)
-        title = page_title(meta, body, rel.name)
+        title = page_title(meta, body, rel.name, obsidian=config.obsidian)
         diagnostics.extend(page_scan_diags)
 
         if collect_cache_info or warm_cache is not None:
@@ -658,7 +658,7 @@ def try_incremental_scan(
         order = _coerce_order(meta, rel_str, page_scan_diags)
         aliases = _coerce_str_tuple(meta, "aliases", rel_str, page_scan_diags)
         tags = _coerce_str_tuple(meta, "tags", rel_str, page_scan_diags)
-        title = page_title(meta, body, old_p.rel.name)
+        title = page_title(meta, body, old_p.rel.name, obsidian=config.obsidian)
         for ak in ("permalink", "url", "slug", "redirect_from"):
             if meta.get(ak) != old_p.meta.get(ak):
                 return None

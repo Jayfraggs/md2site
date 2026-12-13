@@ -555,7 +555,7 @@ def run_pipeline(
     if not collect_info:
         saved_pre_diags = list(site.diagnostics)
         site.diagnostics.clear()
-        site_index = resolve_site_with_index(site)
+        site_index = resolve_site_with_index(site, engine=engine, include_cache=include_cache)
         if line_maps:
             for idx, d in enumerate(site.diagnostics):
                 if d.line is not None:
@@ -773,6 +773,8 @@ def run_pipeline(
                 index=sidx,
                 pages=resolve_miss_pages,
                 collect_page_targets=True,
+                engine=engine,
+                include_cache=include_cache,
             )
             if line_maps:
                 for idx, d in enumerate(site.diagnostics):
@@ -792,6 +794,23 @@ def run_pipeline(
             miss_edges_changed = False
             for p in resolve_miss_pages:
                 rel_str = rel_str_by_rel[p.rel]
+                obs_deps = p.meta.get("_obsidian_deps")
+                if obs_deps:
+                    cur_deps = list(inc_deps_by_rel.get(rel_str, ()))
+                    seen_p = {d[0] for d in cur_deps}
+                    for dep_s in obs_deps:
+                        if dep_s not in seen_p:
+                            dep_p = Path(dep_s)
+                            dep_st = stat_file_tuple(dep_p)
+                            dep_sha = ""
+                            if dep_st is not None:
+                                try:
+                                    dep_sha = sha256_bytes(dep_p.read_bytes())
+                                except OSError:
+                                    dep_sha = ""
+                            cur_deps.append((dep_s, dep_st, dep_sha))
+                            seen_p.add(dep_s)
+                    inc_deps_by_rel[rel_str] = cur_deps
                 gt = list(p.meta.get("_graph_targets", ()))
                 cached_entry = p.meta.get("_warm_cached_parse")
                 scan_d_set = (
@@ -1332,6 +1351,8 @@ def run_pipeline(
                     index=_get_site_index() if collect_info else None,
                     pages=[page],
                     collect_page_targets=False,
+                    engine=engine,
+                    include_cache=include_cache,
                 )
             body_html = render(page, engine)
             full_html = render_page(site, page, body_html, session=_get_session())
