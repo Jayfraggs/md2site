@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gc
 import os
-import resource
 import signal
 import subprocess
 import sys
@@ -15,6 +14,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+try:
+    import resource
+except ImportError:  # Windows
+    resource = None  # type: ignore[assignment]
 
 from md2site.build import run_pipeline
 from md2site.config import Config
@@ -30,6 +34,8 @@ def _current_rss_mb() -> float:
 
         return psutil.Process().memory_info().rss / (1024.0 * 1024.0)
     except Exception:
+        if resource is None:
+            return 0.0
         return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
 
 
