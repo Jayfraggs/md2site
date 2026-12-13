@@ -469,4 +469,34 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
             )[0],
             timeout=8.0,
         ),
+        AdversarialCase(
+            "vault_embed_ring_1000",
+            "size",
+            lambda d: (
+                (d / "md2site.config.json").write_text('{"obsidian": true}\n', encoding="utf-8"),
+                _write_index(d, "# Ring\n\n![[n0]]\n"),
+                [
+                    (d / f"n{i}.md").write_text(
+                        f"# N{i}\n\n![[n{(i + 1) % 1000}]]\n", encoding="utf-8"
+                    )
+                    for i in range(1000)
+                ],
+            )[1],
+            timeout=15.0,
+            params="pages=1001,obsidian=true",
+        ),
+        AdversarialCase(
+            "vault_embed_fanout_5000",
+            "size",
+            lambda d: (
+                (d / "md2site.config.json").write_text('{"obsidian": true}\n', encoding="utf-8"),
+                (d / "leaf.md").write_text("# Leaf\n\nShared snippet ^blk\n", encoding="utf-8"),
+                _write_index(
+                    d,
+                    "# Fanout\n\n" + "\n\n".join("![[leaf#^blk]]" for _ in range(5000)) + "\n",
+                ),
+            )[2],
+            timeout=15.0,
+            params="embeds=5000,obsidian=true",
+        ),
     ]

@@ -83,3 +83,20 @@ md2site build docs --strict --baseline
 ```
 
 Adding a new broken link fails immediately (`1 new, M baselined` with exit code `1`), whereas editing prose lines above an existing warning keeps its baseline match intact. Stale baseline entries that disappear over time surface as `MD2S022` `info` hints so you can shrink the baseline cleanly with `--update-baseline`.
+
+## 4. Obsidian Vault Recipe
+
+To publish an Obsidian vault offline without changing existing Markdown files, add a minimal `md2site.config.json`:
+
+```json
+{
+  "obsidian": true,
+  "nav_from": "none",
+  "exclude": [".obsidian/**", ".trash/**", "Templates/**"],
+  "ignore": [
+    { "code": "MD2S016", "reason": "expected .canvas and dataview notices" }
+  ]
+}
+```
+
+See [Obsidian Vault Publishing](./obsidian.md) for the full syntax matrix (`![[transclusions]]`, `^blockid`, `#nested/tags`, `%%comments%%`, foldable callouts) and behavioral notes.

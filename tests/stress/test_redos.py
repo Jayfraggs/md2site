@@ -449,3 +449,26 @@ def test_v04_search_tokenizer_and_query_parser_bounded() -> None:
     entries = [{"t": "X", "u": "x.html", "h": [], "b": "</script>" * 10_000}]
     js = render_search_index_js(entries)
     assert "</script>" not in js
+
+
+def test_v04_obsidian_scanners_and_parser_bounded() -> None:
+    from md2site.obsidian import strip_obsidian_comments
+
+    obs_engine = make_engine(Config(obsidian=True))
+
+    def _parse_obs(text: str) -> list[object]:
+        return obs_engine.parse(text, {"page_rel": "pump.md", "body_line_offset": 0})
+
+    assert_linearish(lambda s: strip_obsidian_comments(s, "pump.md"), lambda n: "%%" * n)
+    assert_linearish(_parse_obs, lambda n: "![[" * n)
+    assert_linearish(_parse_obs, lambda n: "#" + ("a" * n))
+    assert_linearish(_parse_obs, lambda n: ("x ^" * max(1, n // 3)) + "z")
+    assert_linearish(_parse_obs, lambda n: "> [!x]- " * max(1, n // 8))
+
+    t0 = time.perf_counter()
+    assert strip_obsidian_comments("%%" * 250_000, "pump.md")[0] == ""
+    _parse_obs("![[" * 100_000)
+    _parse_obs("#" + ("a" * 1_000_000))
+    _parse_obs("x ^" * 100_000)
+    _parse_obs("> [!x]- " * 100_000)
+    assert time.perf_counter() - t0 < 15.0

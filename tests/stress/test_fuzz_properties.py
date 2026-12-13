@@ -533,3 +533,54 @@ def test_prop_14_search_index_and_dom_escaping(payload: str) -> None:
         Path(__file__).resolve().parents[2] / "src" / "md2site" / "static" / "js" / "search.js"
     ).read_text(encoding="utf-8")
     assert "innerHTML" not in search_js
+
+
+@given(
+    body=markdown_text(),
+    name_frag=st.text(
+        alphabet="abcdefghijklmnopqrstuvwxyz0123456789_- \"<>'&",
+        min_size=1,
+        max_size=24,
+    ),
+)
+def test_prop_15_obsidian_escaping_and_parse_invariants(
+    body: str,
+    name_frag: str,
+) -> None:
+    import html
+    import tempfile
+    from pathlib import PurePosixPath
+
+    from md2site.config import Config
+    from md2site.links import resolve_site_with_index
+    from md2site.markdown import make_engine, parse, render
+    from md2site.model import Page, Site
+
+    with tempfile.TemporaryDirectory() as td:
+        docs = Path(td) / "docs"
+        docs.mkdir()
+        cfg = Config(docs_dir=docs, output_dir=Path(td) / "out", obsidian=True, allow_html=False)
+        eng = make_engine(cfg)
+        safe_tag = "t_" + "".join(c for c in name_frag if c.isalnum() or c in "_-")
+        alias_val = f'alias_{name_frag}_<script>"x'
+        page = Page(
+            src=docs / "note.md",
+            rel=PurePosixPath("note.md"),
+            out_rel=PurePosixPath("note.html"),
+            title=f"Title {name_frag}",
+            order=None,
+            hidden=False,
+            draft=False,
+            aliases=(alias_val,),
+            tags=(safe_tag,) if len(safe_tag) > 2 else ("tag",),
+            meta={},
+        )
+        text = f"[[{alias_val}]] ![[{name_frag}#^blk]] #{safe_tag}\n\n{body}"
+        parse(page, text, eng, body_line_offset=0)
+        site = Site(
+            config=cfg, pages=[page], nav=[], by_rel={page.rel: page}, assets=[], diagnostics=[]
+        )
+        resolve_site_with_index(site)
+        rendered = render(page, eng)
+        assert "<script>" not in rendered.lower()
+        assert html.escape(alias_val, quote=True) in rendered or "note.html" in rendered

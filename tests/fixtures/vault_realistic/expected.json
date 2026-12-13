@@ -1,0 +1,215 @@
+{
+  "docs": "docs",
+  "groups": [
+    {
+      "id": "obsidian",
+      "config": {
+        "site_title": "Realistic Vault",
+        "obsidian": true,
+        "wikilinks": true,
+        "tags": true,
+        "backlinks": true
+      },
+      "cases": [
+        {
+          "id": "vault-diagnostics-exact",
+          "feature": "obsidian",
+          "type": "diagnostics",
+          "exact": true,
+          "expect": [
+            { "code": "MD2S016", "file": "", "line": null },
+            { "code": "MD2S017", "file": "cycle/loop1.md", "line": 3 },
+            { "code": "MD2S017", "file": "cycle/loop2.md", "line": 3 },
+            { "code": "MD2S017", "file": "cycle/loop3.md", "line": 3 },
+            { "code": "MD2S016", "file": "daily/2026-12-05.md", "line": 5 },
+            { "code": "MD2S016", "file": "projects/alpha/tasks.md", "line": 3 },
+            { "code": "MD2S003", "file": "projects/archive/legacy.md", "line": 5 },
+            { "code": "MD2S016", "file": "projects/beta/ops.md", "line": 3 }
+          ]
+        },
+        {
+          "id": "home-alias-and-unicode-links",
+          "feature": "obsidian",
+          "type": "link",
+          "page": "index.md",
+          "text": "Café Architecture",
+          "target": "topics/Café Architecture.html"
+        },
+        {
+          "id": "home-alias-project-a",
+          "feature": "obsidian",
+          "type": "link",
+          "page": "index.md",
+          "text": "Project A",
+          "target": "projects/alpha/overview.html"
+        },
+        {
+          "id": "home-nested-heading-link",
+          "feature": "obsidian",
+          "type": "link",
+          "page": "index.md",
+          "text": "Design Notes#Overview#Deep Section",
+          "target": "topics/Design Notes.html",
+          "fragment": "deep-section"
+        },
+        {
+          "id": "home-heading-embed-and-tags",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "index.md",
+          "contains": [
+            "Deliver deterministic offline builds",
+            "width=\"480\"",
+            "class=\"transclusion\"",
+            "class=\"tag\""
+          ]
+        },
+        {
+          "id": "block-ref-embed-and-comment-strip",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "daily/2026-12-02.md",
+          "contains": [
+            "<p>Strict relative URL requirement applies offline</p>"
+          ],
+          "not_contains": [
+            "internal draft comment for reviewers",
+            " ^key-req"
+          ]
+        },
+        {
+          "id": "punctuation-heading-link",
+          "feature": "obsidian",
+          "type": "link",
+          "page": "projects/beta/design.md",
+          "text": "spec#API v2.0 (Beta) — Design & Notes!",
+          "target": "projects/alpha/spec.html",
+          "fragment": "api-v20-beta--design--notes"
+        },
+        {
+          "id": "nested-heading-transclusion",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "projects/beta/design.md",
+          "contains": [
+            "Deep section details shared across notes."
+          ],
+          "not_contains": [
+            "Top overview paragraph."
+          ]
+        },
+        {
+          "id": "block-ref-chain-resolution",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "meetings/2026-12-03 Triage.md",
+          "contains": [
+            "First block in chain",
+            "Middle block in chain",
+            "Leaf item in chain"
+          ],
+          "not_contains": [
+            "secret in leaf",
+            " ^c1",
+            " ^c2",
+            " ^c3"
+          ]
+        },
+        {
+          "id": "spaces-block-embed",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "meetings/2026-12-02 Architecture.md",
+          "contains": [
+            "Assign docs audit to platform team"
+          ]
+        },
+        {
+          "id": "multiline-comment-stripped",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "meetings/2026-12-04 Review.md",
+          "contains": [
+            "Visible before.",
+            "Visible after."
+          ],
+          "not_contains": [
+            "Private multiline",
+            "review commentary"
+          ]
+        },
+        {
+          "id": "foldable-and-custom-callouts",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "projects/alpha/decisions.md",
+          "contains": [
+            "<details class=\"callout callout-note\" data-callout=\"note\">",
+            "<details class=\"callout callout-tip\" data-callout=\"tip\" open>",
+            "data-callout=\"decision\"",
+            "<mark>zero runtime fetch</mark>"
+          ]
+        },
+        {
+          "id": "media-and-attachment-embeds",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "topics/Onboarding.md",
+          "contains": [
+            "<audio controls src=\"../attachments/clip.mp3\"",
+            "<video controls src=\"../attachments/demo.mp4\"",
+            "<a href=\"../attachments/manual.pdf\"",
+            "href=\"./Security%20Model.html#^secblk\"",
+            "href=\"./Performance.html#^perfrow\""
+          ]
+        },
+        {
+          "id": "embed-cycle-fallback",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "cycle/loop1.md",
+          "contains": [
+            "class=\"transclusion\"",
+            "href=\"./loop1.html\""
+          ]
+        },
+        {
+          "id": "disambiguated-duplicate-names",
+          "feature": "obsidian",
+          "type": "link",
+          "page": "projects/beta/roadmap.md",
+          "text": "projects/beta/notes",
+          "target": "projects/beta/notes.html"
+        },
+        {
+          "id": "unsupported-fences-plain-code",
+          "feature": "obsidian",
+          "type": "html",
+          "page": "projects/alpha/tasks.md",
+          "contains": [
+            "TABLE status FROM #project/alpha"
+          ]
+        },
+        {
+          "id": "nested-tag-pages-exist",
+          "feature": "obsidian",
+          "type": "files",
+          "exists": [
+            "tags/index.html",
+            "tags/project.html",
+            "tags/project-alpha.html",
+            "tags/project-alpha-spec.html",
+            "tags/2026.html",
+            "tags/2026-notes.html",
+            "attachments/diagram.svg",
+            "attachments/architecture.png",
+            "attachments/clip.mp3"
+          ],
+          "absent": [
+            "attachments/Architecture.canvas"
+          ]
+        }
+      ]
+    }
+  ]
+}

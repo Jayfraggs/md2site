@@ -209,6 +209,17 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         ]
     )
 
+    obsidian_blk = st.sampled_from(
+        [
+            "![[MissingNote#^blk1]]\n",
+            "![[Alpha#Goals|320]]\n",
+            "Paragraph with inline #vault/tag and block id ^blk1\n",
+            "Inline %%hidden comment%% visible.\n",
+            "> [!tip]+ Open Callout\n> Body line.\n",
+            "```dataview\nTABLE file.name\n```\n",
+        ]
+    )
+
     return st.one_of(
         heading,
         std_link,
@@ -226,6 +237,7 @@ def _fragment_strategy() -> st.SearchStrategy[str]:
         mdx_blk,
         include_blk,
         foreign_blk,
+        obsidian_blk,
         footnote,
         task,
         deflist,

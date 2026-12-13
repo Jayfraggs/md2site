@@ -257,3 +257,11 @@ max_rss_mb = 500.0
 
 [ext_500]
 max_secs = 6.0
+
+[vault_embed_ring_1000]
+max_secs = 6.0
+max_rss_mb = 200.0
+
+[vault_embed_fanout_5000]
+max_secs = 2.5
+max_rss_mb = 180.0
