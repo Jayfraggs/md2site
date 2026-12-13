@@ -33,7 +33,7 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S018`](#md2s018) | External link problem | `warning` | yes | 0.4.0 |
 | [`MD2S019`](#md2s019) | Alias or redirect collision | `warning` | no | 0.4.0 |
 | [`MD2S020`](#md2s020) | Navigation-import entry not found | `warning` | no | 0.4.0 |
-| [`MD2S021`](#md2s021) | Dropped disallowed attribute | `info` | no | 0.4.0 |
+| [`MD2S021`](#md2s021) | Dropped disallowed attribute or raw HTML | `info` | no | 0.4.0 |
 | [`MD2S022`](#md2s022) | Stale or invalid suppression / baseline | `info` | no | 0.4.0 |
 
 ## Details
@@ -200,11 +200,11 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 
 ### MD2S021 {#md2s021}
 
-**Dropped disallowed attribute** (`info`, since `0.4.0`, auto-fixable: `false`)
+**Dropped disallowed attribute or raw HTML** (`info`, since `0.4.0`, auto-fixable: `false`)
 
-- **Cause:** An attribute list contained an attribute that is either always blocked for safety (such as `style`, `on*`, `href`, `src`, or `srcdoc`) or not listed in `attr_allowlist`.
-- **Example:** `[Link](page.md){ onclick="alert(1)" }`
-- **Fix:** Remove unsafe attributes or add safe attribute names to `attr_allowlist` in `md2site.config.json`.
+- **Cause:** An attribute list contained an attribute blocked by `attr_allowlist`, or raw HTML authored in Markdown contained disallowed elements, event handlers, inline `style`, or unsafe URLs under `html_policy: "sanitize"`.
+- **Example:** `[Link](page.md){ onclick="alert(1)" } or <script>…</script>`
+- **Fix:** Remove unsafe attributes/elements, add safe attribute names to `attr_allowlist`, or switch `html_policy` if raw HTML is intentionally trusted.
 
 ### MD2S022 {#md2s022}
 

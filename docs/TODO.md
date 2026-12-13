@@ -50,3 +50,5 @@ Items parked from prompts or deferred for later prompts.
 - [x] Navigation import from `SUMMARY.md` (mdBook), `mkdocs.yml` (`nav:` subset), and `_sidebar.md` (Docsify), `nav_from` / `nav_unlisted` modes, synthetic section pages, and `MD2S020` diagnostics (Prompt 36).
 - [x] Opt-in external link checker (`md2site check --external [--refresh] [--allow-private]`, `extcheck.py`, `MD2S018`, `external_check` config, deterministic hash-trailed cache with stale-if-error, safe 301/308 patches via `fix --external`) (Prompt 39).
 - [ ] Optional search synonyms files and non-English per-language stemmers (parked from Prompt 40 out-of-scope).
+- [x] `html_policy: "sanitize"` strict allowlist HTML sanitizer + XSS suite, site extension points (`head_html`, `body_end_html`, `extra_css`, `extra_js`, `templates_dir`), and opt-in `csp: true` strict SHA-256 Content-Security-Policy `<meta>` (Prompt 43).
+- [ ] Single-file `md2site bundle` archive, front-matter `collections`, and Atom/RSS `feed` emission (cut from v0.4 per `PRD_v0.4_delta.md` §6; revisit in future minor release).

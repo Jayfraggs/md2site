@@ -45,7 +45,7 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 | `MD2S018` | External link problem | Update the URL (check `suggestion` for permanent redirects; safe ones are applied by `md2site fix --external --write`), remove the link, or add it to `external_check.ignore`. |
 | `MD2S019` | Alias or redirect collision | Assign unique alias/permalink values or remove colliding `redirect_from` entries. |
 | `MD2S020` | Navigation-import entry not found | Update the target path in your navigation file (check `suggestion`), create the missing Markdown page, or remove the stale nav entry. |
-| `MD2S021` | Dropped disallowed attribute | Remove unsafe attributes or add safe attribute names to `attr_allowlist` in `md2site.config.json`. |
+| `MD2S021` | Dropped disallowed attribute or raw HTML | Remove unsafe attributes/elements, add safe attribute names to `attr_allowlist`, or switch `html_policy` if raw HTML is intentionally trusted. |
 | `MD2S022` | Stale or invalid suppression / baseline | Remove stale `ignore` entries, add a non-empty `reason`, pair `-start`/`-end` comments, or run `md2site check --update-baseline` to refresh the baseline. |
 
 ## Commands

@@ -28,3 +28,4 @@ order: 0
 - [AI Agent Integration](./agents.md) — `SKILL.md`, `AGENTS.md` snippet, and `md2site hook`.
 - [Architecture](./architecture.md) — two-pass pipeline diagram and module map (see [`build.py`](../src/md2site/build.py)).
 - [v0.3.0 Final Audit](./AUDIT-0.3.md) — traceability matrix, stress/Hypothesis/corpus benchmarks, wheel checks, and release verdict.
+- [v0.4.0 Final Audit](./AUDIT-0.4.md) — v0.4 traceability, multi-engine browser/a11y/security verification, full stress/Hypothesis/realworld results, and release sign-off.

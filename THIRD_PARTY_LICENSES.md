@@ -68,3 +68,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Test-Only Vendored Assets (Not Included in Wheel)
+
+The repository test suite includes the following asset under `tests/vendor/` strictly for automated offline accessibility auditing (`pytest -m browser`). It is not shipped inside built `md2site-cli` wheels or generated documentation sites.
+
+### axe-core
+
+- **Package:** `axe-core`
+- **Version:** `4.14.1`
+- **Test file:** `tests/vendor/axe.min.js` (`653,780` bytes)
+- **License:** Mozilla Public License 2.0 (MPL-2.0) — Copyright (c) 2015–2026 Deque Systems, Inc. (`https://mozilla.org/MPL/2.0/`)
+
+
