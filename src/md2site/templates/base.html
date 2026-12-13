@@ -33,6 +33,9 @@
   <meta property="og:image" content="{{ og_image }}">
   {% endif %}
   <meta name="twitter:card" content="{{ 'summary_large_image' if og_image else 'summary' }}">
+  {% if csp_content | default('') %}
+  <meta http-equiv="Content-Security-Policy" content="{{ csp_content }}">
+  {% endif %}
   <script>window.__MD2SITE_DEFAULT_THEME__={{ theme.default_mode | tojson }};{{ theme_init_js }}</script>
   <style>{{ theme_css }}</style>
   <link rel="stylesheet" href="{{ root }}assets/pygments.css">

@@ -38,3 +38,14 @@ Instead, customize sites through three bounded mechanisms:
 1. **Template overrides (`templates_dir`):** Override built-in Jinja templates (`partials/header.html`, `partials/footer.html`, `page.html`, `landing.html`, `404.html`, `base.html`) validated with `StrictUndefined` and required-block checks.
 2. **Extra assets & HTML slots (`extra_css`, `extra_js`, `head_html`, `body_end_html`):** Attach local stylesheets (`assets/extra/`), classic deferred scripts, or `@file.html` fragments without touching `md2site` internals.
 3. **CI post-build step:** Transform emitted static HTML or JSON artifacts (`_site/`) directly in your CI pipeline after `md2site build` finishes.
+
+## Content-Security-Policy (`csp: true`)
+
+Setting `"csp": true` (`false` by default) emits a strict per-page `<meta http-equiv="Content-Security-Policy" content="...">` directive in `<head>` before any scripts or stylesheets:
+
+- `default-src 'none'; img-src 'self' data:; media-src 'self'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'`
+- `script-src 'self'` plus exact UTF-8 SHA-256 hashes of `md2site`'s generated inline theme initializer and KaTeX macro initializer scripts (plus any explicit origins configured via `extra_js` with `extension_allow_remote: true`).
+- `style-src 'self'` plus the exact UTF-8 SHA-256 hash of `md2site`'s generated inline theme CSS on standard pages. On pages containing Mermaid diagrams (`has_mermaid`), Mermaid injects dynamic `<style>` and `style="..."` SVG attributes at runtime across Chromium, Firefox, and WebKit, so `style-src` widens automatically to `'self' 'unsafe-inline'` only on those pages.
+
+Browser testing across Chromium, Firefox, and WebKit on `file://` confirmed `'self'` loads local `./assets/*` scripts, stylesheets, and images on all three engines, SHA-256 hashes allow built-in inline scripts while blocking injected `<script>` and `on*=` payloads even under `"html_policy": "allow"`, and pages with `head_html`/`body_end_html` should link external files via `extra_js`/`extra_css` rather than inline scripts when `csp: true` is active.
+

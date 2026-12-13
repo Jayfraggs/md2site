@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="generator" content="md2site {{ generator_version }}">
   <meta name="robots" content="noindex">
+  {% if csp_content | default('') %}
+  <meta http-equiv="Content-Security-Policy" content="{{ csp_content }}">
+  {% endif %}
   <title>Page not found — {{ site_title }}</title>
   <style>
     :root { color-scheme: light dark; }

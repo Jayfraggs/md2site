@@ -284,6 +284,7 @@ class Config:
     extra_css: tuple[str, ...] = ()
     extra_js: tuple[str, ...] = ()
     extension_allow_remote: bool = False
+    csp: bool = False
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -375,6 +376,7 @@ def default_config_dict() -> dict[str, Any]:
         "extra_css": [],
         "extra_js": [],
         "extension_allow_remote": False,
+        "csp": False,
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -1021,6 +1023,7 @@ def load_config(
     body_end_html = _require_str(merged, "body_end_html")
     templates_dir = _require_str(merged, "templates_dir")
     extension_allow_remote = _require_bool(merged, "extension_allow_remote")
+    csp = _require_bool(merged, "csp")
 
     def _require_str_list(key_name: str) -> tuple[str, ...]:
         raw_list = merged[key_name]
@@ -1115,6 +1118,7 @@ def load_config(
         extra_css=extra_css,
         extra_js=extra_js,
         extension_allow_remote=extension_allow_remote,
+        csp=csp,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )

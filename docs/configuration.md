@@ -74,6 +74,7 @@ order: 3
   "extra_css": [],
   "extra_js": [],
   "extension_allow_remote": false,
+  "csp": false,
   "external_check": { "timeout": 10, "concurrency": 8, "retries": 1, "ttl_hours": 168, "ignore": [], "per_host": 2 },
   "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000, "fuzzy": true, "stemming": true },
   "theme": {
@@ -143,5 +144,6 @@ order: 3
 - `head_html` / `body_end_html`: Opt-in HTML injected before `</head>` / `</body>` (inline string or `@path/to/file.html` resolved relative to the config file). Intended for trusted site owners; bypasses `html_policy`.
 - `extra_css` / `extra_js` / `extension_allow_remote`: Lists of local CSS/JS files (copied to `assets/extra/` and linked after `custom.css` / as classic `defer` scripts before `</body>`). `http(s)://` URLs are rejected unless `"extension_allow_remote": true` is explicitly set (emits a warning that the zero-network offline principle no longer holds).
 - `templates_dir`: Optional directory of Jinja2 template overrides matching built-in relative paths (`base.html`, `page.html`, `landing.html`, `404.html`, `partials/header.html`, `partials/footer.html`, `partials/breadcrumbs.html`, `partials/nav.html`, `partials/prevnext.html`, `partials/toc.html`). Validated with `StrictUndefined` and required-block checks during `md2site check`.
+- `csp`: Emit a strict per-page `<meta http-equiv="Content-Security-Policy">` tag (`false` default) hashing `md2site`'s inline theme and KaTeX macro blocks (`style-src` widens to `'self' 'unsafe-inline'` only on pages containing Mermaid diagrams). See [Security & Sanitization](./security.md#content-security-policy-csp-true).
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

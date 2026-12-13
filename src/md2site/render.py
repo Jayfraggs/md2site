@@ -10,9 +10,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, Undefined
+from jinja2.utils import htmlsafe_json_dumps
 from markupsafe import Markup
 
 from md2site import __version__
@@ -33,6 +34,7 @@ from md2site.nav import (
     flatten,
 )
 from md2site.paths import quote_posix_path, rel_url, root_prefix
+from md2site.sanitize import build_csp_content, csp_sha256_token
 from md2site.site_files import (
     FaviconSpec,
     extract_meta_description,
@@ -98,6 +100,51 @@ def get_jinja_env(*, strict: bool = False) -> Environment:
 def _load_theme_init_js() -> str:
     raw = (_STATIC_DIR / "js" / "theme-init.js").read_text(encoding="utf-8").strip()
     return _UNSAFE_SCRIPT_RE.sub("<\\/script", raw)
+
+
+def _theme_init_script_hash(default_mode: str, theme_init_js: Markup | str) -> str:
+    script_body = (
+        f"window.__MD2SITE_DEFAULT_THEME__={htmlsafe_json_dumps(default_mode)};{theme_init_js}"
+    )
+    return csp_sha256_token(script_body)
+
+
+def _math_macros_script_hash(macros: dict[str, str]) -> str:
+    script_body = f"window.__MD2SITE_MATH_MACROS__={htmlsafe_json_dumps(macros)};"
+    return csp_sha256_token(script_body)
+
+
+def _remote_asset_origins(entries: tuple[ExtraAssetEntry, ...]) -> tuple[str, ...]:
+    origins: set[str] = set()
+    for entry in entries:
+        if entry.remote_url:
+            parts = urlsplit(entry.remote_url)
+            if parts.scheme and parts.netloc:
+                origins.add(f"{parts.scheme.lower()}://{parts.netloc}")
+    return tuple(sorted(origins))
+
+
+def _page_csp_content(
+    *,
+    theme_script_hash: str,
+    theme_style_hash: str,
+    math_macros_hash: str,
+    has_mermaid: bool,
+    has_math: bool,
+    has_macros: bool,
+    extra_css_origins: tuple[str, ...],
+    extra_js_origins: tuple[str, ...],
+) -> str:
+    script_hashes = [theme_script_hash]
+    if has_math and has_macros and math_macros_hash:
+        script_hashes.append(math_macros_hash)
+    return build_csp_content(
+        script_hashes=tuple(script_hashes),
+        style_hashes=(theme_style_hash,),
+        style_unsafe_inline=has_mermaid,
+        extra_script_origins=extra_js_origins,
+        extra_style_origins=extra_css_origins,
+    )
 
 
 def _sanitize_css_value(value: str) -> str:
@@ -193,6 +240,11 @@ class RenderSession:
     )
     extensions: ResolvedExtensions | None = None
     jinja_env: Environment | None = None
+    theme_script_hash: str = ""
+    theme_style_hash: str = ""
+    math_macros_script_hash: str = ""
+    extra_css_origins: tuple[str, ...] = ()
+    extra_js_origins: tuple[str, ...] = ()
 
     @classmethod
     def create(
@@ -228,6 +280,15 @@ class RenderSession:
         default_lang, default_dir = page_lang_and_dir(None, site.config.lang)
         theme_css = build_theme_style_css(site.config.theme)
         theme_init_js = Markup(_load_theme_init_js())
+        theme_script_hash = _theme_init_script_hash(site.config.theme.default_mode, theme_init_js)
+        theme_style_hash = csp_sha256_token(str(theme_css))
+        math_macros_script_hash = (
+            _math_macros_script_hash(dict(site.config.math.macros))
+            if site.config.math.macros
+            else ""
+        )
+        extra_css_origins = _remote_asset_origins(resolved_ext.extra_css)
+        extra_js_origins = _remote_asset_origins(resolved_ext.extra_js)
         has_custom_css = _has_custom_css(site)
         raw_edit = site.config.edit_url.strip()
         has_edit_config = bool(
@@ -243,6 +304,7 @@ class RenderSession:
             "has_custom_css": has_custom_css,
             "head_html": resolved_ext.head_html,
             "body_end_html": resolved_ext.body_end_html,
+            "csp_content": None,
             "search_enabled": site.config.search.enabled,
             "search_sharded": search_sharded,
             "search_fuzzy": site.config.search.fuzzy,
@@ -279,6 +341,11 @@ class RenderSession:
             nav_labels=nav_labels,
             extensions=resolved_ext,
             jinja_env=env,
+            theme_script_hash=theme_script_hash,
+            theme_style_hash=theme_style_hash,
+            math_macros_script_hash=math_macros_script_hash,
+            extra_css_origins=extra_css_origins,
+            extra_js_origins=extra_js_origins,
         )
         if windowed or site.nav_source_kind in ("config", "mkdocs", "summary", "sidebar"):
             session._init_section_and_windowed_tables(windowed=windowed)
@@ -845,7 +912,40 @@ def _base_context(
         )
         ctx["extra_css_hrefs"] = extra_css_hrefs
         ctx["extra_js_srcs"] = extra_js_srcs
+        if site.config.csp:
+            ctx["csp_content"] = _page_csp_content(
+                theme_script_hash=session.theme_script_hash,
+                theme_style_hash=session.theme_style_hash,
+                math_macros_hash=session.math_macros_script_hash,
+                has_mermaid=has_mermaid,
+                has_math=has_math,
+                has_macros=bool(site.config.math.macros),
+                extra_css_origins=session.extra_css_origins,
+                extra_js_origins=session.extra_js_origins,
+            )
         return ctx
+
+    theme_css = build_theme_style_css(site.config.theme)
+    theme_init_js = Markup(_load_theme_init_js())
+    math_macros_dict = (
+        dict(site.config.math.macros) if (has_math and site.config.math.macros) else None
+    )
+    csp_content: str | None = None
+    if site.config.csp:
+        csp_content = _page_csp_content(
+            theme_script_hash=_theme_init_script_hash(
+                site.config.theme.default_mode, theme_init_js
+            ),
+            theme_style_hash=csp_sha256_token(str(theme_css)),
+            math_macros_hash=(
+                _math_macros_script_hash(math_macros_dict) if math_macros_dict else ""
+            ),
+            has_mermaid=has_mermaid,
+            has_math=has_math,
+            has_macros=bool(math_macros_dict),
+            extra_css_origins=_remote_asset_origins(resolved_ext.extra_css),
+            extra_js_origins=_remote_asset_origins(resolved_ext.extra_js),
+        )
 
     return {
         "site_title": site.config.site_title,
@@ -867,17 +967,16 @@ def _base_context(
         "nav_windowed": windowed,
         "has_mermaid": has_mermaid,
         "has_math": has_math,
-        "math_macros": dict(site.config.math.macros)
-        if (has_math and site.config.math.macros)
-        else None,
+        "math_macros": math_macros_dict,
         "theme": site.config.theme,
-        "theme_css": build_theme_style_css(site.config.theme),
-        "theme_init_js": Markup(_load_theme_init_js()),
+        "theme_css": theme_css,
+        "theme_init_js": theme_init_js,
         "has_custom_css": _has_custom_css(site),
         "extra_css_hrefs": extra_css_hrefs,
         "extra_js_srcs": extra_js_srcs,
         "head_html": resolved_ext.head_html,
         "body_end_html": resolved_ext.body_end_html,
+        "csp_content": csp_content,
         "search_enabled": site.config.search.enabled,
         "search_sharded": False,
         "search_fuzzy": site.config.search.fuzzy,
@@ -1237,6 +1336,28 @@ def render_404(
     if not site_url:
         template = env.get_template("404_offline.html")
         page_lang, page_dir = page_lang_and_dir(None, site.config.lang)
+        rendered_offline = str(
+            template.render(
+                site_title=site.config.site_title,
+                page_lang=page_lang,
+                page_dir=page_dir,
+                generator_version=__version__,
+                theme=site.config.theme,
+                search_enabled=site.config.search.enabled,
+                csp_content=None,
+            )
+        )
+        if not site.config.csp:
+            return rendered_offline
+        style_match = re.search(r"<style>(.*?)</style>", rendered_offline, re.S)
+        style_hashes = (csp_sha256_token(style_match.group(1)),) if style_match else ()
+        offline_csp = build_csp_content(
+            script_hashes=(),
+            style_hashes=style_hashes,
+            allow_self_scripts=False,
+            allow_self_styles=False,
+            allow_media_self=False,
+        )
         return str(
             template.render(
                 site_title=site.config.site_title,
@@ -1245,6 +1366,7 @@ def render_404(
                 generator_version=__version__,
                 theme=site.config.theme,
                 search_enabled=site.config.search.enabled,
+                csp_content=offline_csp,
             )
         )
 

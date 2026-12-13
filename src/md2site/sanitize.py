@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import html
 from collections import Counter
 from dataclasses import dataclass
@@ -628,3 +630,59 @@ def sanitize_page_tokens(
             target="html_policy",
         )
     ]
+
+
+def csp_sha256_token(body: str) -> str:
+    """Return a CSP ``'sha256-...'`` source expression for an inline block body."""
+    digest = hashlib.sha256(body.encode("utf-8")).digest()
+    encoded = base64.b64encode(digest).decode("ascii")
+    return f"'sha256-{encoded}'"
+
+
+def build_csp_content(
+    *,
+    script_hashes: tuple[str, ...] = (),
+    style_hashes: tuple[str, ...] = (),
+    style_unsafe_inline: bool = False,
+    extra_script_origins: tuple[str, ...] = (),
+    extra_style_origins: tuple[str, ...] = (),
+    allow_self_scripts: bool = True,
+    allow_self_styles: bool = True,
+    allow_media_self: bool = True,
+) -> str:
+    """Build a deterministic strict Content-Security-Policy directive string."""
+    script_tokens: list[str] = []
+    if allow_self_scripts:
+        script_tokens.append("'self'")
+    script_tokens.extend(script_hashes)
+    script_tokens.extend(sorted(set(extra_script_origins)))
+    script_src = " ".join(script_tokens) if script_tokens else "'none'"
+
+    style_tokens: list[str] = []
+    if allow_self_styles:
+        style_tokens.append("'self'")
+    if style_unsafe_inline:
+        style_tokens.append("'unsafe-inline'")
+    else:
+        style_tokens.extend(style_hashes)
+    style_tokens.extend(sorted(set(extra_style_origins)))
+    style_src = " ".join(style_tokens) if style_tokens else "'none'"
+
+    directives = [
+        "default-src 'none'",
+        f"script-src {script_src}",
+        f"style-src {style_src}",
+        "img-src 'self' data:",
+    ]
+    if allow_media_self:
+        directives.append("media-src 'self'")
+    directives.extend(
+        [
+            "font-src 'none'",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'none'",
+            "connect-src 'none'",
+        ]
+    )
+    return "; ".join(directives)
