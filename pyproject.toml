@@ -69,6 +69,11 @@ path = "src/md2site/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/md2site"]
 
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "docs/assets/*.mp4",
+]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

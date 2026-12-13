@@ -40,12 +40,12 @@ Read the sketch left to right:
 
 ## Features
 
-- **Navigation & scale:** Recursive sorted scan, front matter `order`/`hidden`/`draft` support, explicit `nav` overrides, auto-windowed sidebar navigation (`nav_mode`) above 150 pages (`assets/nav-tree.js` + `nav-data.js`), breadcrumbs, Prev/Next links, `tags/index.html`, and backlinks panels.
-- **Links & graph:** Clean extensionless/`.html`/dotted/trailing-slash links (`link_style: "auto"`), `[[Wikilinks]]` and `![[embeds]]`, `#anchor` validation, case-mismatch detection (`MD2S006`), repo source-file modes (`relative`, `editor`, `remote`, `auto`), internal link graph (`md2site graph`), and `sitemap.xml` / `git_dates`.
-- **Markdown & diagrams:** Build-time Pygments highlighting (`title`, `{lines}`, line numbers, Copy button), GitHub alerts, MkDocs `!!!`/`???` admonitions, VitePress `:::` containers, `=== "Tab"` content tabs, `==mark==`, `~sub~`, `^sup^`, `:emoji:`, definition lists, `{#custom-id}`, `[TOC]`, vendored `mermaid@12.3.0`, and vendored `katex@0.19.1` MathML (`$...$` / `$$...$$` / ```` ```math ````).
-- **Reading & search UX:** Flicker-free light/dark toggle, WCAG AA–audited CSS tokens, offline `assets/search-index.js` (auto-sharded above 400 KB) opened via `Ctrl/Cmd+K` or `/`, heading `#` URL copy, native `<dialog>` image lightbox, responsive mobile drawer, and print stylesheet.
-- **SEO & publishing:** `site_url` canonical/Open Graph/Twitter metadata, per-page `<html lang>` + automatic RTL `dir="rtl"`, emoji/file favicons, `404.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`, and root passthroughs (`CNAME`, `.well-known/**`).
-- **Agent integration:** Single-source `MD2S001`–`MD2S015` catalog (`md2site explain`), `check --json --suggest-patch`, atomic `md2site fix --write`, `llms.txt` / `llms-full.txt` / stripped `<page>.md` emissions, bundled `SKILL.md`, `md2site hook`, and `md2site watch` live reload.
+- **Navigation & scale:** Recursive sorted scan, front matter `order`/`hidden`/`draft`/`permalink`/`aliases`/`redirect_from`, explicit `nav` overrides, auto-imported `SUMMARY.md` / `mkdocs.yml` / `_sidebar.md` navigation (`nav_from`), auto-windowed sidebar navigation (`nav_mode`) above 150 pages (`assets/nav-tree.js` + `nav-data.js`), breadcrumbs, Prev/Next links, `tags/index.html`, and backlinks panels.
+- **Links, includes & graph:** Clean extensionless/`.html`/dotted/trailing-slash links (`link_style: "auto"`), `url_prefix` & `link_map` & `link_ignore`, `[[Wikilinks]]` and Obsidian vault parity (`"obsidian": true`: transclusions `![[Note#Heading]]`, `^blockid`, nested `#tags`, `%%comments%%`, foldable callouts), build-time `{{#include}}`/`--8<--` expansion (`includes`), `#anchor` validation, case-mismatch detection (`MD2S006`), repo source-file modes (`relative`, `editor`, `remote`, `auto`), opt-in `check --external`, internal link graph (`md2site graph`), and `sitemap.xml` / `git_dates`.
+- **Markdown & diagrams:** Full YAML-subset + TOML front matter (plus optional `md2site-cli[yaml]`), bounded MDX-lite (`.mdx`, Docusaurus `<Tabs>`), build-time Pygments highlighting (`title`, `{lines}`, line numbers, Copy button), GitHub alerts, MkDocs `!!!`/`???` admonitions, VitePress `:::` containers, `=== "Tab"` content tabs, `==mark==`, `~sub~`, `^sup^`, `:emoji:`, definition lists, `{#custom-id}` & safe attribute lists (`attr_lists`), `[TOC]`, vendored `mermaid@12.3.0`, and vendored `katex@0.19.1` MathML (`$...$` / `$$...$$` / ```` ```math ````).
+- **Reading, search & security UX:** Flicker-free light/dark toggle, WCAG AA–audited CSS tokens, offline `assets/search-index.js` (auto-sharded above 400 KB) with stemming/fuzzy typo tolerance/CJK bigrams/query operators via `Ctrl/Cmd+K` or `/`, heading `#` URL copy, `<dialog>` lightbox, mobile drawer, print stylesheet, strict allowlist raw-HTML sanitizer (`html_policy: "sanitize"`), extension slots (`head_html`, `body_end_html`, `extra_css`, `extra_js`, `templates_dir`), and opt-in SHA-256 `csp: true`.
+- **SEO & publishing:** `site_url` canonical/Open Graph/Twitter tags, per-page `<html lang>` + automatic RTL `dir="rtl"`, emoji/file favicons, `404.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`, HTML/Netlify redirects, and root passthroughs (`CNAME`, `.well-known/**`).
+- **Agent integration & caching:** Single-source `MD2S001`–`MD2S022` catalog (`md2site explain`), `md2site doctor`, `check --json --suggest-patch` + `ignore` globs + count-aware `--baseline`, atomic `md2site fix --write`, warm incremental build cache (`md2site clean`, `--no-cache`, `--jobs`), `llms.txt` / `llms-full.txt` / stripped `<page>.md` emissions, bundled `SKILL.md`, `md2site hook`, and `md2site watch` live reload.
 
 ## Install
 
@@ -53,6 +53,12 @@ Note: the PyPI distribution name is `md2site-cli` (the `md2site` name on PyPI be
 
 ```bash
 pipx install md2site-cli
+```
+
+With optional full PyYAML support (`frontmatter.parser: "auto"`):
+
+```bash
+pipx install "md2site-cli[yaml]"
 ```
 
 Or run without installing:
@@ -81,6 +87,7 @@ $ md2site check docs --json
     "pages": 2,
     "errors": 0,
     "warnings": 0,
+    "infos": 0,
     "duration_ms": 5
   },
   "diagnostics": []
@@ -98,9 +105,11 @@ md2site watch docs --open
 | Command | Arguments & flags | Description |
 |---|---|---|
 | `init` | `[PATH] [--force] [--with-skill]` | Create `md2site.config.json`, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` |
-| `build` | `[PATH] [--config FILE] [--mode relative\|editor\|remote\|auto] [--out DIR] [--strict] [--json] [--quiet] [--drafts]` | Build the static HTML documentation site |
-| `check` | `[PATH] [--config FILE] [--strict] [--json] [--suggest-patch]` | Resolve and validate links without writing files (with optional unified diffs) |
-| `fix` | `[PATH] [--config FILE] [--write] [--force] [--json]` | Dry-run or apply high-confidence link fixes inside `docs_dir` |
+| `build` | `[PATH] [--config FILE] [--mode relative\|editor\|remote\|auto] [--out DIR] [--strict] [--baseline FILE] [--no-cache] [--jobs N\|auto] [--json] [--quiet] [--drafts]` | Build the static HTML documentation site |
+| `check` | `[PATH] [--config FILE] [--strict] [--baseline FILE] [--update-baseline] [--external [--refresh] [--allow-private]] [--json] [--suggest-patch]` | Resolve and validate local (and optional external) links without writing HTML |
+| `fix` | `[PATH] [--config FILE] [--write] [--force] [--external] [--json]` | Dry-run or apply high-confidence link & permanent-redirect fixes inside `docs_dir` |
+| `doctor` | `[PATH] [--config FILE] [--json]` | Inspect an existing Markdown tree and recommend `md2site.config.json` settings |
+| `clean` | `[PATH] [--config FILE] [--out DIR] [--json]` | Remove manifest-tracked build outputs and warm incremental cache |
 | `explain` | `[CODE] [--list] [--json]` | Print cause, example, and fix for any `MD2Sxxx` diagnostic code |
 | `graph` | `[PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]` | Inspect page link graph counts, orphans, dead ends, JSON, or Graphviz DOT |
 | `watch` | `[PATH] [--config FILE] [--host 127.0.0.1] [--port 8000] [--open]` | Serve `_site/` locally with SSE live reload and incremental rebuilds |
@@ -119,20 +128,19 @@ Run `md2site --version` or `md2site <command> --help` for full details.
 | `docs_dir` | `"."` | Source Markdown root relative to the config file |
 | `output_dir` | `"_site"` | Generated HTML output directory |
 | `repo_root` | `"auto"` | Ancestor `.git` root (or config dir) used to resolve source links |
-| `exclude` | `[]` | POSIX glob patterns excluded from scanning |
-| `link_style` | `"auto"` | `"auto"` resolves clean extensionless/`.html`/dotted links; `"strict"` uses v0.2 explicit `.md` rules |
-| `nav_mode` | `"auto"` | `"auto"` switches to bounded windowed nav above `nav_window_threshold` (`150` pages) |
-| `source_link_mode` | `"relative"` | One of `relative`, `editor`, `remote`, or `auto` |
-| `wikilinks` | `true` | Enable `[[Wikilinks]]` and `![[embeds]]` |
-| `math` | `{"enabled": true, ...}` | Render TeX math via vendored KaTeX MathML (only on pages containing math) |
-| `llms` | `{"enabled": true, ...}` | Emit `llms.txt`, optional `llms-full.txt`, and stripped `<page>.md` copies |
-| `backlinks` / `tags` / `lightbox` | `true` | Inbound backlinks panel, `tags/<slug>.html` pages, and `<dialog>` image zoom |
-| `edit_url` / `git_dates` | `""` / `false` | "Edit this page" link template and single-pass `git log` updated timestamps |
-| `max_highlight_bytes` | `262144` | Max fence bytes for Pygments highlighting (`0` = unlimited) |
-| `nav` | `null` | Optional explicit sidebar ordering override (`null` = auto tree) |
-| `search` | `{"enabled": true, ...}` | Offline search modal (`Ctrl/Cmd+K` or `/`) with automatic sharding above `400000` bytes |
+| `exclude` | `[]` | Linear POSIX glob patterns excluded from scanning |
+| `link_style` / `url_prefix` / `link_map` / `link_ignore` | `"auto"` / `""` / `{}` / `[]` | Clean link resolution, prefix stripping, prefix rewrites, and intentional-unbuilt globs |
+| `nav_from` / `nav_mode` | `"auto"` / `"auto"` | Auto-import `mkdocs.yml`/`SUMMARY.md`/`_sidebar.md`; switch to windowed nav above `150` pages |
+| `mdx` / `includes` | `true` / `{"enabled": true, ...}` | Bounded MDX-lite (`.mdx`, `<Tabs>`) and build-time `{{#include}}` / `--8<--` expansion |
+| `obsidian` / `wikilinks` | `false` / `true` | Opt-in Obsidian vault dialect (transclusions, `^blockid`, nested `#tags`, comments, callouts) |
+| `html_policy` / `csp` | `"allow"` / `false` | Raw HTML policy (`allow` / `escape` / `sanitize`) and opt-in SHA-256 Content-Security-Policy `<meta>` |
+| `head_html` / `body_end_html` / `extra_css` / `extra_js` / `templates_dir` | `""` / `[]` / `""` | Safe site extension slots, custom assets, and `StrictUndefined` Jinja template overrides |
+| `ignore` / `baseline` / `external_check` | `[]` / `""` / `{...}` | Diagnostic suppressions, count-aware adoption baseline, and `check --external` config |
+| `cache` / `jobs` | `{"enabled": true, ...}` / `1` | Warm incremental cache (`output_dir/.md2site-cache/`) and optional worker pool |
+| `math` / `llms` | `{"enabled": true, ...}` | Conditional vendored KaTeX MathML and `llms.txt` / `llms-full.txt` / `<page>.md` emissions |
+| `search` | `{"enabled": true, ...}` | Offline search modal (`Ctrl/Cmd+K` or `/`) with stemming, fuzzy matching, CJK bigrams, and auto-sharding |
 
-See [docs/configuration.md](docs/configuration.md) for the complete default JSON schema and every option.
+See [docs/configuration.md](docs/configuration.md), [docs/adopting.md](docs/adopting.md), [docs/security.md](docs/security.md), and [docs/obsidian.md](docs/obsidian.md) for the complete default JSON schema and guides.
 
 ## How links are resolved
 
@@ -179,7 +187,7 @@ See [docs/configuration.md](docs/configuration.md) for the complete default JSON
 | `MD2S018` | external http(s) link is broken, redirected, or could not be verified | yes | 0.4.0 |
 | `MD2S019` | two pages claim the same URL path or an alias shadows a real page | no | 0.4.0 |
 | `MD2S020` | imported navigation entry target was not found | no | 0.4.0 |
-| `MD2S021` | unsafe or non-allowlisted attribute dropped from attribute list | no | 0.4.0 |
+| `MD2S021` | unsafe or disallowed attribute or HTML construct dropped by allowlist/sanitizer | no | 0.4.0 |
 | `MD2S022` | suppression rule, inline tag, or baseline entry is unused, unmatched, or invalid | no | 0.4.0 |
 
 ## Works offline, from `file://`
@@ -199,14 +207,14 @@ Browsers enforce strict restrictions when opening HTML files straight from disk:
 
 ## Performance & Stress Testing
 
-- Scaling is linear (`O(n log n)` / sub-linear per-page HTML via windowed nav): 1,000 pages build in **~2.3 s** and 4,000 pages build in **~8.5 s** with ~19 KB avg HTML per page (down from 67 s / 465 KB in `0.2.0`).
+- Scaling is linear (`O(n log n)` / sub-linear per-page HTML via windowed nav): 1,000 pages cold-build in **~3.0 s**, 4,000 pages in **~10.5 s**, and 8,000 pages in **~21.5 s** with ~19 KB avg HTML per page (while warm no-op rebuilds complete in **~0.15 s** on 1,000 pages and **~1.6 s** on 8,000 pages).
 - Incremental `watch` re-renders only the edited page cleanly in < 150 ms; unchanged outputs are skipped by content comparison.
-- Install stress & fuzz tooling with `pip install -e ".[dev,stress]"` and run `pytest -m "stress and not browser" --stress-profile quick` or `pytest -m realworld -v` — see [docs/stress-testing.md](docs/stress-testing.md).
+- Install stress & fuzz tooling with `pip install -e ".[dev,stress]"` and run `pytest -m "stress and not browser" --stress-profile quick` or `pytest -m realworld -v` — see [docs/stress-testing.md](docs/stress-testing.md) and [docs/AUDIT-0.4.md](docs/AUDIT-0.4.md).
 - Run real-browser `file://` Playwright + offline `axe-core` accessibility verification across Chromium, Firefox, and WebKit with `pip install -e ".[dev,stress,browser]"` and `pytest -m browser --browsers chromium` (see [docs/stress-testing.md](docs/stress-testing.md)).
 
 ## Non-goals
 
-Plugin API, versioned docs, i18n, hosting/deployment tooling, WYSIWYG editing, server-side search, Node build toolchain, MDX, theme marketplace, and built-in PDF export (use browser print).
+Runtime Python plugin API (uses static template/HTML/asset extension points instead), versioned docs, i18n, hosting/deployment tooling, WYSIWYG editing, server-side search, Node build toolchain, interactive JSX/React hydration (static MDX-lite `<Tabs>` and placeholders only), theme marketplace, and built-in PDF export (use browser print).
 
 ## Development
 
