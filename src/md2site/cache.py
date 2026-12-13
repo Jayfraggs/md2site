@@ -187,6 +187,8 @@ def compute_config_hash(config: Config, *, include_drafts: bool) -> str:
 
 def compute_header_payload(config: Config, *, drafts: bool) -> dict[str, Any]:
     """Return cache header metadata governing cache compatibility."""
+    from md2site.extensions import compute_extensions_fingerprint
+
     custom_css = config.docs_dir / "custom.css"
     custom_css_hash = ""
     if custom_css.is_file():
@@ -199,6 +201,7 @@ def compute_header_payload(config: Config, *, drafts: bool) -> dict[str, Any]:
         "config_hash": compute_config_hash(config, include_drafts=drafts),
         "template_static_hash": compute_template_static_hash(),
         "custom_css_hash": custom_css_hash,
+        "extensions_hash": compute_extensions_fingerprint(config),
         "drafts": bool(drafts),
     }
 

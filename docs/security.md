@@ -26,3 +26,15 @@ title: Security & HTML Sanitization
 ## Trust Boundary
 
 `html_policy: "sanitize"` applies strictly to **Markdown-authored raw HTML**. Trusted markup synthesized by `md2site` itself — callouts, content tabs (`===`), MDX-lite `<Tabs>` / `mdx-component` placeholders, TeX math wrappers, task-list checkboxes, Mermaid blocks, Obsidian transclusion headers/media embeds, and `attr_lists` — is not re-sanitized, because all user-supplied values inside those constructs (labels, titles, class names, `data-prop-*`) remain HTML-escaped or validated at their own boundary.
+
+Site-owner extension points (`head_html`, `body_end_html`, `extra_css`, `extra_js`, `templates_dir`) are opt-in and injected verbatim under the assumption that repository configuration is owner-controlled. Enabling `extension_allow_remote: true` for external URLs opts out of `md2site`'s zero-network offline guarantee and triggers a build warning.
+
+## Why No Plugin System?
+
+`md2site` intentionally **never executes third-party Python code or arbitrary build hooks** during `build` or `check`. A Python plugin API widens the supply-chain and untrusted-repo threat surface, breaks deterministic build caching, and prevents auditing every HTML emission path statically.
+
+Instead, customize sites through three bounded mechanisms:
+
+1. **Template overrides (`templates_dir`):** Override built-in Jinja templates (`partials/header.html`, `partials/footer.html`, `page.html`, `landing.html`, `404.html`, `base.html`) validated with `StrictUndefined` and required-block checks.
+2. **Extra assets & HTML slots (`extra_css`, `extra_js`, `head_html`, `body_end_html`):** Attach local stylesheets (`assets/extra/`), classic deferred scripts, or `@file.html` fragments without touching `md2site` internals.
+3. **CI post-build step:** Transform emitted static HTML or JSON artifacts (`_site/`) directly in your CI pipeline after `md2site build` finishes.

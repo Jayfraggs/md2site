@@ -17,6 +17,12 @@ from markupsafe import Markup
 
 from md2site import __version__
 from md2site.config import ThemeConfig
+from md2site.extensions import (
+    ExtraAssetEntry,
+    ResolvedExtensions,
+    build_template_env,
+    resolve_extensions,
+)
 from md2site.links import scan_uri_scheme
 from md2site.model import NavNode, Page, Site
 from md2site.nav import breadcrumbs as compute_breadcrumbs
@@ -185,6 +191,8 @@ class RenderSession:
     out_trails_map: dict[PurePosixPath, list[tuple[str, PurePosixPath | None]]] = field(
         default_factory=dict
     )
+    extensions: ResolvedExtensions | None = None
+    jinja_env: Environment | None = None
 
     @classmethod
     def create(
@@ -194,6 +202,7 @@ class RenderSession:
         strict: bool = False,
         search_sharded: bool = False,
         tag_index: TagIndex | None = None,
+        extensions: ResolvedExtensions | None = None,
     ) -> RenderSession:
         flat_nav = flatten(site.nav)
         flat_index = {p.rel: i for i, p in enumerate(flat_nav)}
@@ -208,7 +217,8 @@ class RenderSession:
             else build_tag_index(site.pages, site.config, site.diagnostics)
         )
         windowed = is_windowed_nav(site)
-        env = get_jinja_env(strict=strict)
+        resolved_ext = extensions if extensions is not None else resolve_extensions(site.config)
+        env = build_template_env(site.config, strict=strict)
         fav_spec, _ = resolve_favicon(site.config)
         site_social = (
             resolve_page_social_asset(site.config.social_image, None, site.config.docs_dir)
@@ -231,6 +241,8 @@ class RenderSession:
             "theme_css": theme_css,
             "theme_init_js": theme_init_js,
             "has_custom_css": has_custom_css,
+            "head_html": resolved_ext.head_html,
+            "body_end_html": resolved_ext.body_end_html,
             "search_enabled": site.config.search.enabled,
             "search_sharded": search_sharded,
             "search_fuzzy": site.config.search.fuzzy,
@@ -265,6 +277,8 @@ class RenderSession:
             has_edit_config=has_edit_config,
             base_ctx_template=base_ctx_template,
             nav_labels=nav_labels,
+            extensions=resolved_ext,
+            jinja_env=env,
         )
         if windowed or site.nav_source_kind in ("config", "mkdocs", "summary", "sidebar"):
             session._init_section_and_windowed_tables(windowed=windowed)
@@ -790,6 +804,24 @@ def _base_context(
         else (bool(page_meta.get("noindex", False)) if page_meta is not None else False)
     )
 
+    resolved_ext = (
+        session.extensions
+        if (session is not None and session.extensions is not None)
+        else resolve_extensions(site.config)
+    )
+
+    def _ext_urls(entries: tuple[ExtraAssetEntry, ...]) -> tuple[str, ...]:
+        urls: list[str] = []
+        for entry in entries:
+            if entry.remote_url is not None:
+                urls.append(entry.remote_url)
+            elif entry.dest_rel is not None:
+                urls.append(f"{root_str}{quote_posix_path(entry.dest_rel)}")
+        return tuple(urls)
+
+    extra_css_hrefs = _ext_urls(resolved_ext.extra_css)
+    extra_js_srcs = _ext_urls(resolved_ext.extra_js)
+
     if session is not None:
         ctx = dict(session.base_ctx_template)
         ctx["root"] = root_str
@@ -811,6 +843,8 @@ def _base_context(
         ctx["math_macros"] = (
             dict(site.config.math.macros) if (has_math and site.config.math.macros) else None
         )
+        ctx["extra_css_hrefs"] = extra_css_hrefs
+        ctx["extra_js_srcs"] = extra_js_srcs
         return ctx
 
     return {
@@ -840,6 +874,10 @@ def _base_context(
         "theme_css": build_theme_style_css(site.config.theme),
         "theme_init_js": Markup(_load_theme_init_js()),
         "has_custom_css": _has_custom_css(site),
+        "extra_css_hrefs": extra_css_hrefs,
+        "extra_js_srcs": extra_js_srcs,
+        "head_html": resolved_ext.head_html,
+        "body_end_html": resolved_ext.body_end_html,
         "search_enabled": site.config.search.enabled,
         "search_sharded": False,
         "search_fuzzy": site.config.search.fuzzy,
@@ -958,7 +996,11 @@ def render_page(
     if session is not None and session.page_template is not None and not strict:
         template = session.page_template
     else:
-        template = get_jinja_env(strict=strict).get_template("page.html")
+        template = (
+            session.jinja_env
+            if (session is not None and session.jinja_env is not None and not strict)
+            else build_template_env(site.config, strict=strict)
+        ).get_template("page.html")
 
     flat = session.flat_nav if session is not None else flatten(site.nav)
     prev_ctx: dict[str, str] | None = None
@@ -1082,7 +1124,11 @@ def render_synthetic_dir_index(
     template = (
         session.page_template
         if session.page_template is not None and not strict
-        else get_jinja_env(strict=strict).get_template("page.html")
+        else (
+            session.jinja_env
+            if (session is not None and session.jinja_env is not None and not strict)
+            else build_template_env(site.config, strict=strict)
+        ).get_template("page.html")
     )
     root_str = root_prefix(out_rel)
     raw_trail = session.dir_trails.get(out_rel, [(dir_node.label, None)])
@@ -1123,7 +1169,11 @@ def render_landing(
     session: RenderSession | None = None,
 ) -> str:
     """Render the generated landing page when no root index page exists."""
-    env = get_jinja_env(strict=strict)
+    env = (
+        session.jinja_env
+        if (session is not None and session.jinja_env is not None and not strict)
+        else build_template_env(site.config, strict=strict)
+    )
     template = env.get_template("landing.html")
     root_out = PurePosixPath("index.html")
     root_str = root_prefix(root_out)
@@ -1178,7 +1228,11 @@ def render_404(
     session: RenderSession | None = None,
 ) -> str:
     """Render ``404.html``: full-chrome with ``site_url`` asset prefix, or standalone offline."""
-    env = get_jinja_env(strict=strict)
+    env = (
+        session.jinja_env
+        if (session is not None and session.jinja_env is not None and not strict)
+        else build_template_env(site.config, strict=strict)
+    )
     site_url = site.config.site_url
     if not site_url:
         template = env.get_template("404_offline.html")
@@ -1236,7 +1290,11 @@ def render_tags_index_page(
     template = (
         session.page_template
         if session is not None and session.page_template is not None and not strict
-        else get_jinja_env(strict=strict).get_template("page.html")
+        else (
+            session.jinja_env
+            if (session is not None and session.jinja_env is not None and not strict)
+            else build_template_env(site.config, strict=strict)
+        ).get_template("page.html")
     )
     body_html = render_tags_index_body(tag_index, out_rel)
     crumb_items = [
@@ -1282,7 +1340,11 @@ def render_tag_detail_page(
     template = (
         session.page_template
         if session is not None and session.page_template is not None and not strict
-        else get_jinja_env(strict=strict).get_template("page.html")
+        else (
+            session.jinja_env
+            if (session is not None and session.jinja_env is not None and not strict)
+            else build_template_env(site.config, strict=strict)
+        ).get_template("page.html")
     )
     body_html = render_tag_detail_body(tag_info, out_rel, tag_index.index_out_rel)
     crumb_items: list[tuple[str, str | None]] = [

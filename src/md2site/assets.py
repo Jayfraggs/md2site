@@ -91,6 +91,7 @@ def plan_static_rel_paths(
     search_shard_count: int = 0,
     search_sharded: bool = False,
     nav_windowed: bool = False,
+    extra_dests: Sequence[PurePosixPath] = (),
 ) -> list[PurePosixPath]:
     """Return sorted relative POSIX paths of static files emitted for ``config``."""
     paths: list[PurePosixPath] = [
@@ -118,6 +119,7 @@ def plan_static_rel_paths(
         paths.append(PurePosixPath("assets/vendor/katex.min.js"))
     if (config.docs_dir / "custom.css").is_file():
         paths.append(PurePosixPath("custom.css"))
+    paths.extend(extra_dests)
     return sorted(paths, key=lambda p: p.as_posix())
 
 
@@ -133,6 +135,7 @@ def emit_static(
     nav_data_js: str | None = None,
     skip_search_write: bool = False,
     skip_nav_data_write: bool = False,
+    extra_files: Sequence[tuple[Path, PurePosixPath]] = (),
 ) -> list[Path]:
     """Emit built-in CSS/JS, vendored Mermaid/KaTeX (if needed), Pygments CSS, and custom.css.
 
@@ -193,6 +196,11 @@ def emit_static(
         dest_custom = out_dir / "custom.css"
         if copy_if_changed(custom_css, dest_custom):
             written.append(dest_custom)
+
+    for src_file, dest_rel in sorted(extra_files, key=lambda item: item[1].as_posix()):
+        dest_extra = out_dir / dest_rel
+        if copy_if_changed(src_file, dest_extra):
+            written.append(dest_extra)
 
     return written
 

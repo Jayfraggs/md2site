@@ -40,51 +40,17 @@
   {% if has_custom_css %}
   <link rel="stylesheet" href="{{ root }}custom.css">
   {% endif %}
+  {% for css_href in extra_css_hrefs | default([]) %}
+  <link rel="stylesheet" href="{{ css_href }}">
+  {% endfor %}
+  {% if head_html | default('') %}
+  {{ head_html }}
+  {% endif %}
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to content</a>
 
-  <header class="site-header">
-    <div class="header-left">
-      <button
-        id="nav-toggle"
-        type="button"
-        class="nav-toggle"
-        aria-label="Menu — toggle navigation"
-        aria-controls="site-sidebar"
-        aria-expanded="false"
-      >Menu</button>
-      <a class="site-brand" href="{{ root }}index.html">{{ site_title }}</a>
-    </div>
-    <div class="header-actions">
-      <button
-        id="search-open"
-        type="button"
-        class="search-trigger"
-        aria-keyshortcuts="Control+k Meta+k /"
-        data-search-enabled="{{ 'true' if search_enabled else 'false' }}"
-        {%- if search_sharded %}
-        data-search-sharded="true"
-        {%- endif %}
-        {%- if search_fuzzy is defined and not search_fuzzy %}
-        data-search-fuzzy="false"
-        {%- endif %}
-        {%- if search_stemming is defined and not search_stemming %}
-        data-search-stemming="false"
-        {%- endif %}
-        disabled
-        hidden
-      >Search<span class="sr-only"> documentation</span> <kbd aria-hidden="true">Ctrl+K</kbd></button>
-      <button
-        id="theme-toggle"
-        type="button"
-        class="theme-toggle"
-        aria-label="Theme toggle"
-        aria-pressed="false"
-      >Theme</button>
-    </div>
-  </header>
-
+{% include "partials/header.html" %}
   <div class="layout-shell">
     <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
     <aside id="site-sidebar" class="sidebar">
@@ -103,10 +69,7 @@
     {% block toc_aside %}{% endblock %}
   </div>
 
-  <footer class="site-footer">
-    <p>Built with md2site</p>
-  </footer>
-
+{% include "partials/footer.html" %}
   <script defer src="{{ root }}assets/app.js"></script>
   {% if nav_windowed %}
   <script defer src="{{ root }}assets/nav-tree.js"></script>
@@ -125,6 +88,12 @@
   {% endif %}
   <script defer src="{{ root }}assets/vendor/katex.min.js"></script>
   <script defer src="{{ root }}assets/math-init.js"></script>
+  {% endif %}
+  {% for js_src in extra_js_srcs | default([]) %}
+  <script defer src="{{ js_src }}"></script>
+  {% endfor %}
+  {% if body_end_html | default('') %}
+  {{ body_end_html }}
   {% endif %}
 </body>
 </html>

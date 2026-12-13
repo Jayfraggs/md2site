@@ -68,6 +68,12 @@ order: 3
   "nav_from": "auto",
   "nav_unlisted": "append",
   "nav": null,
+  "head_html": "",
+  "body_end_html": "",
+  "templates_dir": "",
+  "extra_css": [],
+  "extra_js": [],
+  "extension_allow_remote": false,
   "external_check": { "timeout": 10, "concurrency": 8, "retries": 1, "ttl_hours": 168, "ignore": [], "per_host": 2 },
   "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000, "fuzzy": true, "stemming": true },
   "theme": {
@@ -134,5 +140,8 @@ order: 3
 - `search.shard_threshold_bytes`: Search payload threshold (`400000` bytes default; `0` disables sharding). Above this size, builds emit lightweight `assets/search-index-meta.js` (titles, URLs, headings, tags, aliases, keywords, in-degree) plus ~200 KB `assets/search-body-N.js` shards loaded lazily via `<script>` tags cleanly from `file://`.
 - `search.fuzzy` / `search.stemming`: Enable bounded Damerau–Levenshtein typo tolerance against title/heading/tag/alias vocabulary (`true` default) and conservative English suffix stemming (`true` default; never applied to CJK or tokens containing digits). See [Search & Mermaid](./search-and-mermaid.md).
 - `nav`: Optional sidebar ordering override (`null` by default for automatic directory order). Entries can be page paths (`"index.md"`), trailing-slash folder names (`"guide/"`) for automatic subfolder expansion, or section objects (`{"label": "Reference", "page": "cli.md", "children": [...]}`). Pages omitted from explicit `nav` are still built and searchable. Missing nav targets emit an `MD2S001` warning.
+- `head_html` / `body_end_html`: Opt-in HTML injected before `</head>` / `</body>` (inline string or `@path/to/file.html` resolved relative to the config file). Intended for trusted site owners; bypasses `html_policy`.
+- `extra_css` / `extra_js` / `extension_allow_remote`: Lists of local CSS/JS files (copied to `assets/extra/` and linked after `custom.css` / as classic `defer` scripts before `</body>`). `http(s)://` URLs are rejected unless `"extension_allow_remote": true` is explicitly set (emits a warning that the zero-network offline principle no longer holds).
+- `templates_dir`: Optional directory of Jinja2 template overrides matching built-in relative paths (`base.html`, `page.html`, `landing.html`, `404.html`, `partials/header.html`, `partials/footer.html`, `partials/breadcrumbs.html`, `partials/nav.html`, `partials/prevnext.html`, `partials/toc.html`). Validated with `StrictUndefined` and required-block checks during `md2site check`.
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

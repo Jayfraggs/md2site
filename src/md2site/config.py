@@ -278,6 +278,12 @@ class Config:
     search: SearchConfig = field(default_factory=SearchConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     nav: tuple[NavConfigEntry, ...] | None = None
+    head_html: str = ""
+    body_end_html: str = ""
+    templates_dir: str = ""
+    extra_css: tuple[str, ...] = ()
+    extra_js: tuple[str, ...] = ()
+    extension_allow_remote: bool = False
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -363,6 +369,12 @@ def default_config_dict() -> dict[str, Any]:
         "attr_lists": True,
         "attr_allowlist": list(DEFAULT_ATTR_ALLOWLIST),
         "nav": None,
+        "head_html": "",
+        "body_end_html": "",
+        "templates_dir": "",
+        "extra_css": [],
+        "extra_js": [],
+        "extension_allow_remote": False,
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -1005,6 +1017,31 @@ def load_config(
     jobs_val = parse_jobs_value(merged["jobs"], field_name="jobs")
 
     docs_dir = (base_dir / docs_dir_raw).resolve()
+    head_html = _require_str(merged, "head_html")
+    body_end_html = _require_str(merged, "body_end_html")
+    templates_dir = _require_str(merged, "templates_dir")
+    extension_allow_remote = _require_bool(merged, "extension_allow_remote")
+
+    def _require_str_list(key_name: str) -> tuple[str, ...]:
+        raw_list = merged[key_name]
+        if not isinstance(raw_list, list) or not all(isinstance(item, str) for item in raw_list):
+            raise ConfigError(f"Invalid type for '{key_name}': expected list of strings")
+        out_items: list[str] = []
+        for item in raw_list:
+            cleaned = item.strip()
+            if not cleaned or "\x00" in cleaned:
+                raise ConfigError(f"Invalid empty or malformed entry in '{key_name}': {item!r}")
+            if cleaned.lower().startswith(("http://", "https://")) and not extension_allow_remote:
+                raise ConfigError(
+                    f"Remote URL {cleaned!r} in '{key_name}' rejected; set "
+                    "'extension_allow_remote': true to allow external URLs"
+                )
+            out_items.append(cleaned)
+        return tuple(out_items)
+
+    extra_css = _require_str_list("extra_css")
+    extra_js = _require_str_list("extra_js")
+
     output_dir = (base_dir / output_dir_raw).resolve()
     if repo_root_raw == "auto":
         repo_root = _find_git_root(base_dir) or base_dir
@@ -1072,6 +1109,12 @@ def load_config(
         search=search_cfg,
         theme=theme_cfg,
         nav=nav_cfg,
+        head_html=head_html,
+        body_end_html=body_end_html,
+        templates_dir=templates_dir,
+        extra_css=extra_css,
+        extra_js=extra_js,
+        extension_allow_remote=extension_allow_remote,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )

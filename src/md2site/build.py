@@ -45,8 +45,9 @@ from md2site.cache import (
     stat_file_tuple,
     verify_cached_output_file,
 )
-from md2site.config import Config
+from md2site.config import Config, ConfigError
 from md2site.diagnostics import MD2S002, MD2S010, MD2S011, MD2S016, MD2S019, sort_key
+from md2site.extensions import resolve_extensions
 from md2site.foreign import _has_fast_trigger, detect_foreign_syntax_diagnostics
 from md2site.frontmatter import split_front_matter
 from md2site.gitdates import apply_git_dates
@@ -521,18 +522,29 @@ def run_pipeline(
                 nav_source_kind = imp.nav_source_kind
 
     include_dependents = {dep: tuple(sorted(rels)) for dep, rels in sorted(inc_dep_sets.items())}
+    resolved_ext = resolve_extensions(config)
     site = Site(
         config=config,
         pages=pages,
         nav=nav,
         by_rel={},
         assets=list(nav_extra_assets),
-        diagnostics=[*cache_diags, *scan_diags, *include_diags, *nav_diags],
+        diagnostics=[
+            *cache_diags,
+            *scan_diags,
+            *include_diags,
+            *nav_diags,
+            *resolved_ext.diagnostics,
+        ],
         include_dependents=include_dependents,
         nav_source=nav_source,
         nav_source_kind=nav_source_kind,
         nav_unlisted_count=nav_unlisted_count,
     )
+    if write:
+        ext_errors = [d for d in resolved_ext.diagnostics if d.level == "error"]
+        if ext_errors:
+            raise ConfigError(ext_errors[0].message)
 
     def _ensure_page_tokens(p: Page) -> None:
         r_str = p.rel.as_posix()
@@ -1101,7 +1113,10 @@ def run_pipeline(
                 if collect_info and config.backlinks:
                     _ensure_site_graph()
                 session = RenderSession.create(
-                    site, search_sharded=search_sharded, tag_index=tag_index
+                    site,
+                    search_sharded=search_sharded,
+                    tag_index=tag_index,
+                    extensions=resolved_ext,
                 )
         return session
 
@@ -1135,6 +1150,13 @@ def run_pipeline(
     written: list[Path] = []
     skipped = 0
 
+    extra_local_files = [
+        (entry.src, entry.dest_rel)
+        for entry in (*resolved_ext.extra_css, *resolved_ext.extra_js)
+        if entry.src is not None and entry.dest_rel is not None
+    ]
+    extra_local_dests = [dest for _, dest in extra_local_files]
+
     static_written = emit_static(
         config,
         out_dir,
@@ -1150,6 +1172,7 @@ def run_pipeline(
         nav_data_js=None if nav_data_reused else nav_data_js,
         skip_search_write=search_reused,
         skip_nav_data_write=nav_data_reused,
+        extra_files=extra_local_files,
     )
     written.extend(static_written)
     static_expected = plan_static_rel_paths(
@@ -1160,6 +1183,7 @@ def run_pipeline(
         search_shard_count=search_shard_count,
         search_sharded=search_sharded,
         nav_windowed=nav_windowed,
+        extra_dests=extra_local_dests,
     )
     skipped += max(0, len(static_expected) - len(static_written))
 
