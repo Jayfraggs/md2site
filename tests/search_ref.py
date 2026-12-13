@@ -143,7 +143,7 @@ def stem(w: str) -> str:
 
 def stem_match(w: str, t: str) -> bool:
     sw, st = stem(w), stem(t)
-    return sw in (st, t) or w == st or sw + "e" == t or st + "e" == w
+    return sw in (st, t) or w == st or sw + "e" in (t, st) or st + "e" in (w, sw)
 
 
 def dl(a: str, b: str, m: int) -> int:

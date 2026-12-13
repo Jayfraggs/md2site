@@ -2284,16 +2284,30 @@ def run_pipeline(
             or new_syn_fps != warm_cache.syn_dir_fps
         )
         if cache_dirty:
-            saved_cache = save_warm_cache(
-                out_dir / config.cache.dir,
-                header_payload,
-                pages=updated_entries,
-                site_fps=new_site_fps,
-                syn_dir_fps=new_syn_fps,
-                tag_page_fps=new_tag_fps,
-                file_stats=new_file_stats,
-                compress_level=0 if (used_inc_scan and _watch_mem is not None) else 1,
-            )
+            try:
+                saved_cache = save_warm_cache(
+                    out_dir / config.cache.dir,
+                    header_payload,
+                    pages=updated_entries,
+                    site_fps=new_site_fps,
+                    syn_dir_fps=new_syn_fps,
+                    tag_page_fps=new_tag_fps,
+                    file_stats=new_file_stats,
+                    compress_level=0 if (used_inc_scan and _watch_mem is not None) else 1,
+                )
+            except OSError as exc:
+                from md2site.diagnostics_catalog import MD2S016
+
+                site.diagnostics.append(
+                    Diagnostic(
+                        level="info",
+                        code=MD2S016,
+                        file=config.cache.dir,
+                        line=None,
+                        message=f"Could not write warm cache ({exc}); continuing without caching",
+                        target=config.cache.dir,
+                    )
+                )
         if _watch_mem is not None and not used_inc_scan:
             gc.collect()
     else:

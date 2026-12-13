@@ -1349,8 +1349,13 @@ def render_404(
         )
         if not site.config.csp:
             return rendered_offline
-        style_match = re.search(r"<style>(.*?)</style>", rendered_offline, re.S)
-        style_hashes = (csp_sha256_token(style_match.group(1)),) if style_match else ()
+        st_open = rendered_offline.find("<style>")
+        st_close = rendered_offline.find("</style>", st_open + 7) if st_open >= 0 else -1
+        style_hashes = (
+            (csp_sha256_token(rendered_offline[st_open + 7 : st_close]),)
+            if (st_open >= 0 and st_close > st_open)
+            else ()
+        )
         offline_csp = build_csp_content(
             script_hashes=(),
             style_hashes=style_hashes,

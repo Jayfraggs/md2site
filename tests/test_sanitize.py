@@ -127,6 +127,24 @@ XSS_VECTORS: tuple[str, ...] = (
     '<a href="ok.html" xlink:href="javascript:window.__xss=83" xmlns:x="http://x">ns</a>',
     '<img src=x title="unclosed" onerror="window.__xss=84"',
     '<div title="' + ("A" * 50_000) + '" onclick="window.__xss=85">huge</div>',
+    # 89-102: Additional v0.4.0 audit vectors (protocol-relative, mixed entities, polyglots)
+    '<a href="//evil.example/payload">proto-rel</a>',
+    '<img src="//evil.example/px.png" onerror="window.__xss=86">',
+    '<a href="JaVa&#x09;ScRiPt:window.__xss=87">mixed-case</a>',
+    '<a href="&#01;javascript:window.__xss=88">ctrl-prefix</a>',
+    '<a href="&#x0B;javascript:window.__xss=89">vtab</a>',
+    '<a href="data:application/xhtml+xml,<html xmlns=http://www.w3.org/1999/xhtml><script>window.__xss=90</script></html>">xhtml</a>',
+    '<img src="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9IndpbmRvdy5fX3hzcz05MSI+">b64svg</a>',
+    '<isindex action="javascript:window.__xss=92" type=submit>',
+    '<marquee onstart="window.__xss=93">m</marquee>',
+    '<details open onbeforetoggle="window.__xss=94"><summary>t</summary></details>',
+    '<a href="ok.html" ping="https://evil.example/log" onclick="window.__xss=95">ping</a>',
+    (
+        '<svg><use href="data:image/svg+xml;base64,'
+        'PHN2ZyBpZD0ieCI+PHNjcmlwdD53aW5kb3cuX194c3M9OTY8L3NjcmlwdD48L3N2Zz4=#x"></use></svg>'
+    ),
+    '<div style="color:red" onanimationend="window.__xss=97"><style>@keyframes x{}</style></div>',
+    "<!--<img src='--><img src=x/onerror=window.__xss=98>",
 )
 
 

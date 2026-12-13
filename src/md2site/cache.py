@@ -451,6 +451,13 @@ def load_warm_cache(
     header_path = cache_dir / "header.json"
     index_path = cache_dir / "index.bin"
 
+    if cache_dir.is_symlink() or (cache_dir.exists() and not cache_dir.is_dir()):
+        return None, [
+            _corruption_diag(
+                config,
+                f"Unsafe or non-directory cache path '{config.cache.dir}'; ignoring warm cache",
+            )
+        ]
     if not cache_dir.exists():
         return None, []
     if not header_path.is_file() or not index_path.is_file():
@@ -570,6 +577,8 @@ def save_warm_cache(
     framed.extend(compressed)
     framed.extend(hashlib.sha256(framed).digest())
 
+    if cache_dir.is_symlink() or (cache_dir.exists() and not cache_dir.is_dir()):
+        raise OSError(f"Refusing to write cache to unsafe or non-directory path: {cache_dir}")
     header_path = cache_dir / "header.json"
     _atomic_write_bytes(header_path, header_bytes)
     _atomic_write_bytes(cache_dir / "index.bin", bytes(framed))

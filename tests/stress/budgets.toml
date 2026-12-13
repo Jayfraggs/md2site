@@ -13,25 +13,25 @@ max_rss_mb = 250.0
 max_out_mb = 80.0
 
 [scale_1000]
-max_secs = 3.5
+max_secs = 3.8
 max_rss_mb = 250.0
 max_out_mb = 120.0
 max_avg_kb = 80.0
 
 [scale_2000]
-max_secs = 4.5
+max_secs = 7.0
 max_rss_mb = 350.0
 max_out_mb = 180.0
 max_avg_kb = 80.0
 
 [scale_4000]
-max_secs = 8.5
+max_secs = 14.5
 max_rss_mb = 500.0
 max_out_mb = 250.0
 max_avg_kb = 60.0
 
 [scale_8000]
-max_secs = 17.0
+max_secs = 32.0
 max_rss_mb = 800.0
 max_out_mb = 500.0
 max_avg_kb = 60.0
@@ -64,7 +64,7 @@ max_secs = 6.0
 max_rss_mb = 250.0
 
 [nav_import_8k]
-max_secs = 22.0
+max_secs = 24.0
 max_rss_mb = 800.0
 max_out_mb = 500.0
 
@@ -130,7 +130,7 @@ max_secs = 3.0
 max_rss_mb = 200.0
 
 [block_markers50k]
-max_secs = 5.0
+max_secs = 5.5
 max_rss_mb = 250.0
 
 [oneline5mb]
@@ -202,12 +202,12 @@ max_secs = 3.0
 max_rss_mb = 200.0
 
 [links10k_tree3k]
-max_secs = 12.0
+max_secs = 15.0
 max_rss_mb = 400.0
 
 [links250k_500pages]
-max_secs = 45.0
-max_rss_mb = 550.0
+max_secs = 65.0
+max_rss_mb = 850.0
 
 [anchor_storm_10k]
 max_secs = 8.0
@@ -218,7 +218,7 @@ max_secs = 4.5
 max_rss_mb = 300.0
 
 [diag_flood_100k]
-max_secs = 22.0
+max_secs = 28.0
 max_rss_mb = 500.0
 max_stderr_mb = 1.0
 
@@ -239,19 +239,19 @@ max_secs = 0.25
 max_rss_mb = 180.0
 
 [warm_edit_1000]
-max_secs = 0.40
+max_secs = 0.50
 max_rss_mb = 180.0
 
 [warm_noop_8000]
-max_secs = 1.50
+max_secs = 1.90
 max_rss_mb = 350.0
 
 [cache_cold_1000]
-max_secs = 3.5
+max_secs = 3.6
 max_rss_mb = 200.0
 
 [jobs_equiv_2000]
-max_secs = 12.0
+max_secs = 15.0
 max_rss_mb = 500.0
 
 

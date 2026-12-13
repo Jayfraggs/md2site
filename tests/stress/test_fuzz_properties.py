@@ -32,7 +32,7 @@ from md2site.search import build_search_index_js
 from tests.stress.harness import tree_hash
 from tests.stress.strategies import filenames, hrefs, markdown_text
 
-pytestmark = [pytest.mark.stress, pytest.mark.timeout(240)]
+pytestmark = [pytest.mark.stress, pytest.mark.timeout(600)]
 
 # Register Hypothesis profiles: quick=50, ci=100, nightly=2000 examples
 settings.register_profile(

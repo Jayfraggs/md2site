@@ -41,7 +41,7 @@ function stem(w){
   else if(r.endsWith("er")&&r.length>=6&&!ERX.has(r))r=r.slice(0,-2);
   SC.set(w,r);return r;
 }
-function sm(w,t){const sw=stem(w),st=stem(t);return sw===st||sw===t||w===st||sw+"e"===t||st+"e"===w;}
+function sm(w,t){const sw=stem(w),st=stem(t);return sw===st||sw===t||w===st||sw+"e"===t||st+"e"===w||sw+"e"===st||st+"e"===sw;}
 function dl(a,b,m){
   const n=a.length,k=b.length;if(Math.abs(n-k)>m)return m+1;
   let p2=null,p1=[];for(let j=0;j<=k;j++)p1.push(j);
@@ -158,7 +158,7 @@ function candIds(st,tok,o){
   const ks=st.sk,out=new Set(),ad=a=>{if(a)for(const id of a)out.add(id);};let lo=0,hi=ks.length;
   while(lo<hi){const mid=(lo+hi)>>>1;if(ks[mid]<tok)lo=mid+1;else hi=mid;}
   while(lo<ks.length&&ks[lo].startsWith(tok)){ad(st.p.get(ks[lo]));lo++;}
-  if(o&&o.st&&AZ.test(tok)){const k=stem(tok);ad(st.s.get(k));ad(st.s.get(tok));ad(st.p.get(k));ad(st.p.get(k+"e"));if(tok.endsWith("e"))ad(st.s.get(tok.slice(0,-1)));}
+  if(o&&o.st&&AZ.test(tok)){const k=stem(tok);ad(st.s.get(k));ad(st.s.get(tok));ad(st.p.get(k));ad(st.p.get(k+"e"));ad(st.s.get(k+"e"));if(k.endsWith("e"))ad(st.s.get(k.slice(0,-1)));if(tok.endsWith("e"))ad(st.s.get(tok.slice(0,-1)));}
   if(o&&o.fz&&o.fz.get(tok))for(const v of o.fz.get(tok))ad(st.p.get(v));
   return out;
 }
