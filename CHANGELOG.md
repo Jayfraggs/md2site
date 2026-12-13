@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Search quality: richer index (`aliases`, `keywords`, quantised in-degree, heading levels), query language (`"phrase"`, `-negation`, `tag:`, `title:`, `in:`), heading hierarchy and grouped section hits, inverted-index scoring with time-sliced preparation, conservative English stemming, Damerau–Levenshtein fuzzy matching with *Did you mean* suggestions, CJK bigram tokenization, `/` shortcut, `search.fuzzy` / `search.stemming` config, `search-core.js` split (search JS budget raised to 28 KB), curated relevance suite with ratchet, and a Python reference scorer verified against Chromium.
+
 - Incremental warm build cache (`<output_dir>/.md2site-cache/` with dependency fingerprints, stat shortcuts, hash-trailed atomic writes, Hypothesis stateful equivalence proof, and `md2site watch` reuse), `md2site clean`, `--no-cache`, and optional `--jobs N|auto` parallel parsing/rendering (`jobs: 1` default).
 
 - `md2site check --external [--refresh] [--allow-private]` (and `fix --external`): opt-in, cached (`external.json`), polite, SSRF-safe `http(s)` link checking via stdlib `extcheck.py`; new `MD2S018`, `external_check` config, and optional `external` block in `--json` output. See [Checking External Links](docs/checking-links.md).

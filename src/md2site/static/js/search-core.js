@@ -1,24 +1,29 @@
 (function(R){
 "use strict";
 const KH=/([\u3040-\u30FF\u31F0-\u31FF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]+)/gu;
-const SP=/[\p{L}\p{N}\p{M}]+/gu,SPL=/[\p{L}\p{N}]+/gu;
+const SP=/[\p{L}\p{N}\p{M}]+/gu,SPL=/[\p{L}\p{N}]+/gu,ASC=/^[\x00-\x7f]*$/,ARE=/[a-z0-9]+/g;
 const CJK=/([\u3040-\u30FF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\u{20000}-\u{2CEAF}]+)/gu;
 const W=typeof WeakMap!="undefined"?new WeakMap():null;
 function normalizeText(s){
   if(!s)return "";
-  const p=String(s).normalize("NFKC").split(KH);
+  const x=String(s);if(ASC.test(x))return x.toLowerCase();
+  const p=x.normalize("NFKC").split(KH);
   for(let i=0;i<p.length;i+=2)p[i]=p[i].normalize("NFKD").replace(/\p{M}+/gu,"");
   return p.join("").toLowerCase();
 }
 function tokenize(s){
-  const n=normalizeText(s),m=n?n.match(SPL):null;
+  if(!s)return [];
+  const x=String(s);if(ASC.test(x))return x.toLowerCase().match(ARE)||[];
+  const n=normalizeText(x),m=n?n.match(SPL):null;
   if(!m)return [];
   const o=[];
   for(const c of m){const p=c.split(CJK);for(let i=0;i<p.length;i++){const g=p[i];if(!g)continue;if(i%2===0){o.push(g);continue;}const a=Array.from(g);if(a.length<2)o.push(g);else for(let j=0;j<a.length-1;j++)o.push(a[j]+a[j+1]);}}
   return o;
 }
 function wordsAt(s){
-  const o=[];if(!s)return o;const t=String(s);SP.lastIndex=0;let m;
+  const o=[];if(!s)return o;const t=String(s);
+  if(ASC.test(t)){const l=t.toLowerCase();ARE.lastIndex=0;let m;while((m=ARE.exec(l))!==null)o.push({word:m[0],index:m.index});return o;}
+  SP.lastIndex=0;let m;
   while((m=SP.exec(t))!==null)for(const w of tokenize(m[0]))o.push({word:w,index:m.index});
   return o;
 }
@@ -141,9 +146,10 @@ function getSt(es,sync){
 }
 function stepPrepare(es,ms){
   const st=getSt(es,false),t0=Date.now(),n=es.length;
-  while(st.md<n){prepM(st,st.md++);if((st.md&31)===0&&Date.now()-t0>=ms)return false;}
-  while(st.bd<n){prepB(st,st.bd++);if((st.bd&15)===0&&Date.now()-t0>=ms)return false;}
-  while(st.dq.length){prepB(st,st.dq.pop());if((st.dq.length&15)===0&&Date.now()-t0>=ms)return false;}
+  while(st.md<n){prepM(st,st.md++);if((st.md&15)===0&&Date.now()-t0>=ms)return false;}
+  while(st.bd<n){prepB(st,st.bd++);if((st.bd&7)===0&&Date.now()-t0>=ms)return false;}
+  while(st.dq.length){prepB(st,st.dq.pop());if((st.dq.length&7)===0&&Date.now()-t0>=ms)return false;}
+  if(st.kd||!st.sk){st.sk=Array.from(st.p.keys()).sort();st.kd=false;}
   return true;
 }
 function invalidateEntryBody(es,i){const st=W?W.get(es):null;if(!st||i>=st.n)return;st.b[i]=null;st.bl[i]=-1;st.dq.push(i);}

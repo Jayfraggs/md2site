@@ -496,3 +496,40 @@ def test_prop_12_nav_parsers_never_raise(raw: str) -> None:
     m_items, m_diags = parse_mkdocs_nav(raw, nav_display_file="mkdocs.yml")
     assert isinstance(s_items, list) and isinstance(s_diags, list)
     assert isinstance(m_items, list) and isinstance(m_diags, list)
+
+
+@given(raw=st.text(min_size=0, max_size=250))
+def test_prop_13_search_tokenizer_and_query_invariants(raw: str) -> None:
+    from tests.search_ref import parse_query, tokenize
+
+    tokens = tokenize(raw)
+    assert isinstance(tokens, list)
+    for tok in tokens:
+        assert tok
+        # Idempotent on every non-CJK token (and single-char/bigram CJK tokens emit self cleanly)
+        assert tokenize(tok) == [tok]
+    pq = parse_query(raw)
+    total_terms = (
+        len(pq["posTerms"])
+        + len(pq["negTerms"])
+        + len(pq["tagFilters"])
+        + len(pq["titleFilters"])
+        + len(pq["inFilters"])
+        + sum(len(p) for p in pq["phrases"])
+        + sum(len(p) for p in pq["negPhrases"])
+    )
+    assert total_terms <= 8
+
+
+@given(payload=st.text(min_size=0, max_size=200))
+def test_prop_14_search_index_and_dom_escaping(payload: str) -> None:
+    from md2site.search import render_search_index_js
+
+    candidate = f"</script><img src=x onerror=alert(1)>{payload}\u2028\u2029"
+    js_str = render_search_index_js([{"t": candidate, "u": "p.html", "h": [], "b": candidate}])
+    assert "</script" not in js_str.lower()
+    assert "\u2028" not in js_str and "\u2029" not in js_str
+    search_js = (
+        Path(__file__).resolve().parents[2] / "src" / "md2site" / "static" / "js" / "search.js"
+    ).read_text(encoding="utf-8")
+    assert "innerHTML" not in search_js

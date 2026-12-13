@@ -49,3 +49,4 @@ Items parked from prompts or deferred for later prompts.
 - [x] Bounded MDX-lite (`.mdx`, `<Tabs>`), build-time includes (`{{#include}}`, `{{#rustdoc_include}}`, `--8<--`, `MD2S017`), and shared foreign-syntax detectors (`MD2S016`) (Prompt 35).
 - [x] Navigation import from `SUMMARY.md` (mdBook), `mkdocs.yml` (`nav:` subset), and `_sidebar.md` (Docsify), `nav_from` / `nav_unlisted` modes, synthetic section pages, and `MD2S020` diagnostics (Prompt 36).
 - [x] Opt-in external link checker (`md2site check --external [--refresh] [--allow-private]`, `extcheck.py`, `MD2S018`, `external_check` config, deterministic hash-trailed cache with stale-if-error, safe 301/308 patches via `fix --external`) (Prompt 39).
+- [ ] Optional search synonyms files and non-English per-language stemmers (parked from Prompt 40 out-of-scope).

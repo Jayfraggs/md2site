@@ -269,12 +269,60 @@ def test_refuses_unsafe_output_dir(tmp_path: Path) -> None:
 
 def test_new_js_has_no_fetch_or_modules_or_cdns() -> None:
     js_dir = Path(__file__).resolve().parent.parent / "src" / "md2site" / "static" / "js"
-    for name in ("search.js", "mermaid-init.js"):
+    for name in ("search-core.js", "search.js", "mermaid-init.js"):
         content = (js_dir / name).read_text(encoding="utf-8")
         assert "fetch(" not in content
         assert "http://" not in content
         assert "https://" not in content
         assert not re.search(r"^\s*(?:import|export)\s", content, re.MULTILINE)
+
+
+def test_search_index_payload_growth_within_10_pct_and_deterministic(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    docs_dir = repo_root / "docs"
+    cfg_docs = Config(
+        docs_dir=docs_dir,
+        output_dir=tmp_path / "_site_docs",
+        repo_root=repo_root,
+        search=SearchConfig(enabled=True),
+    )
+    pages, diags = scan(cfg_docs)
+    eng = make_engine(cfg_docs)
+    for p in pages:
+        parse(p, p.src.read_text(encoding="utf-8"), eng)
+    site_docs = Site(cfg_docs, pages, build_nav(pages), {}, [], diags)
+    resolve_site(site_docs)
+    js_docs_1 = build_search_index_js(site_docs)
+    js_docs_2 = build_search_index_js(site_docs)
+    assert js_docs_1 == js_docs_2
+    # v0.3 baseline on the 89-page docs tree was 316,256 bytes -> <= 10% budget = 347,881 bytes
+    assert len(js_docs_1.encode("utf-8")) <= 347_881
+
+    # scale_1000 baseline was 111,277 bytes -> <= 10% budget = 122,404 bytes
+    s_docs = tmp_path / "scale1k"
+    s_docs.mkdir()
+    for i in range(1000):
+        d = s_docs / f"dir_{i % 10}"
+        d.mkdir(exist_ok=True)
+        nxt = f"../dir_{(i + 1) % 10}/page_{i + 1:04d}.md" if i < 999 else "../dir_0/page_0000.md"
+        (d / f"page_{i:04d}.md").write_text(
+            f"# Page {i:04d}\n\nLink to [next]({nxt}).\n", encoding="utf-8"
+        )
+    (s_docs / "index.md").write_text("# Scale 1000\n", encoding="utf-8")
+    cfg_1k = Config(
+        docs_dir=s_docs,
+        output_dir=tmp_path / "_site_1k",
+        repo_root=tmp_path,
+        search=SearchConfig(enabled=True),
+    )
+    p1k, d1k = scan(cfg_1k)
+    e1k = make_engine(cfg_1k)
+    for p in p1k:
+        parse(p, p.src.read_text(encoding="utf-8"), e1k)
+    site_1k = Site(cfg_1k, p1k, build_nav(p1k), {}, [], d1k)
+    resolve_site(site_1k)
+    js_1k = build_search_index_js(site_1k)
+    assert len(js_1k.encode("utf-8")) <= 122_404
 
 
 def test_write_if_changed_is_atomic_on_interrupt(

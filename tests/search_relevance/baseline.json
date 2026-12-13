@@ -1,0 +1,7 @@
+{
+ "top1": 0.96,
+ "top3": 1.0,
+ "mrr": 0.976,
+ "queries": 101,
+ "note": "Ratchet: update only upward."
+}

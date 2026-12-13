@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 
 _KH = re.compile("([\u3040-\u30ff\u31f0-\u31ff\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]+)")
@@ -80,9 +81,12 @@ def _words_at(text: str | None) -> list[_W]:
     if not text:
         return out
     t = str(text)
+    astral = 0
+    prev = 0
     for idx, run in _runs(t, _is_lnm):
-        u16 = idx + sum(1 for c in t[:idx] if ord(c) > 0xFFFF)
-        out.extend(_W(w, u16) for w in tokenize(run))
+        astral += sum(1 for c in t[prev:idx] if ord(c) > 0xFFFF)
+        prev = idx
+        out.extend(_W(w, idx + astral) for w in tokenize(run))
     return out
 
 
@@ -119,6 +123,7 @@ _ERX = set(
 _ES = re.compile(r"(ss|sh|ch|x|z)es$")
 
 
+@cache
 def stem(w: str) -> str:
     if len(w) < 4 or len(w) > 40 or not _AZ.fullmatch(w) or w in _SKIP:
         return w
@@ -518,7 +523,7 @@ def search_with_meta(
     ):
         return mk([])
     o: dict[str, Any] = {"st": stemming, "fz": {}}
-    words = {w for e in entries for w in _all_words(e)}
+    words = sorted({w for e in entries for w in _all_words(e)})
     vocab: set[str] = set()
     for e in entries:
         parts = [e.get("t") or ""] + [h[0] or "" for h in e.get("h") or []]

@@ -1,0 +1,817 @@
+[
+ {
+  "corpus": "docs",
+  "query": "configuration",
+  "expect_top3": [
+   "configuration.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "quickstart",
+  "expect_top3": [
+   "quickstart.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "CLI reference",
+  "expect_top3": [
+   "cli.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "diagnostics reference",
+  "expect_top3": [
+   "diagnostics.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "front matter",
+  "expect_top3": [
+   "frontmatter.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "theming",
+  "expect_top3": [
+   "theming.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "publishing",
+  "expect_top3": [
+   "publishing.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "architecture",
+  "expect_top3": [
+   "architecture.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "adopting",
+  "expect_top3": [
+   "adopting.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "navigation importing",
+  "expect_top3": [
+   "navigation.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "stress testing",
+  "expect_top3": [
+   "stress-testing.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "checking external links",
+  "expect_top3": [
+   "checking-links.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "link resolution",
+  "expect_top3": [
+   "link-resolution.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "markdown extensions",
+  "expect_top3": [
+   "markdown-extensions.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "reading features",
+  "expect_top3": [
+   "reading-features.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "search and mermaid",
+  "expect_top3": [
+   "search-and-mermaid.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "AI agent integration",
+  "expect_top3": [
+   "agents.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "docs",
+  "query": "config",
+  "expect_top3": [
+   "configuration.html"
+  ],
+  "category": "prefix"
+ },
+ {
+  "corpus": "docs",
+  "query": "quick",
+  "expect_top3": [
+   "quickstart.html"
+  ],
+  "category": "prefix"
+ },
+ {
+  "corpus": "docs",
+  "query": "diagnost",
+  "expect_top3": [
+   "diagnostics.html"
+  ],
+  "category": "prefix"
+ },
+ {
+  "corpus": "docs",
+  "query": "publish",
+  "expect_top3": [
+   "publishing.html"
+  ],
+  "category": "prefix"
+ },
+ {
+  "corpus": "docs",
+  "query": "adopt",
+  "expect_top3": [
+   "adopting.html"
+  ],
+  "category": "prefix"
+ },
+ {
+  "corpus": "docs",
+  "query": "architec",
+  "expect_top3": [
+   "architecture.html"
+  ],
+  "category": "prefix"
+ },
+ {
+  "corpus": "docs",
+  "query": "configuraton",
+  "expect_top3": [
+   "configuration.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "quickstrat",
+  "expect_top3": [
+   "quickstart.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "diagnostcs",
+  "expect_top3": [
+   "diagnostics.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "publihsing",
+  "expect_top3": [
+   "publishing.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "architeture",
+  "expect_top3": [
+   "architecture.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "themeing",
+  "expect_top3": [
+   "theming.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "navigtion",
+  "expect_top3": [
+   "navigation.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "mermiad",
+  "expect_top3": [
+   "search-and-mermaid.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "markdwon extensions",
+  "expect_top3": [
+   "markdown-extensions.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "diagnostic",
+  "expect_top3": [
+   "diagnostics.html"
+  ],
+  "category": "stem"
+ },
+ {
+  "corpus": "docs",
+  "query": "extension",
+  "expect_top3": [
+   "markdown-extensions.html"
+  ],
+  "category": "stem"
+ },
+ {
+  "corpus": "docs",
+  "query": "publishes",
+  "expect_top3": [
+   "publishing.html"
+  ],
+  "category": "stem"
+ },
+ {
+  "corpus": "docs",
+  "query": "features",
+  "expect_top3": [
+   "reading-features.html"
+  ],
+  "category": "stem"
+ },
+ {
+  "corpus": "docs",
+  "query": "links",
+  "expect_top3": [
+   "checking-links.html"
+  ],
+  "category": "stem"
+ },
+ {
+  "corpus": "docs",
+  "query": "\"front matter\"",
+  "expect_top3": [
+   "frontmatter.html"
+  ],
+  "category": "phrase"
+ },
+ {
+  "corpus": "docs",
+  "query": "\"link resolution\"",
+  "expect_top3": [
+   "link-resolution.html"
+  ],
+  "category": "phrase"
+ },
+ {
+  "corpus": "docs",
+  "query": "\"stress testing\"",
+  "expect_top3": [
+   "stress-testing.html"
+  ],
+  "category": "phrase"
+ },
+ {
+  "corpus": "docs",
+  "query": "\"reading features\"",
+  "expect_top3": [
+   "reading-features.html"
+  ],
+  "category": "phrase"
+ },
+ {
+  "corpus": "docs",
+  "query": "title:quickstart",
+  "expect_top3": [
+   "quickstart.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "title:diagnostics",
+  "expect_top3": [
+   "diagnostics.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "title:theming",
+  "expect_top3": [
+   "theming.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "in:prompts mermaid",
+  "expect_top3": [
+   "prompts/06_search_mermaid_assets.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "in:prompts scaffold",
+  "expect_top3": [
+   "prompts/01_scaffold_and_cli_skeleton.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "in:prompts markdown engine",
+  "expect_top3": [
+   "prompts/03_markdown_engine.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "in:prompts link rewriter",
+  "expect_top3": [
+   "prompts/04_link_rewriter_and_diagnostics.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "in:prompts final audit",
+  "expect_top3": [
+   "prompts/12_final_audit.html"
+  ],
+  "category": "field"
+ },
+ {
+  "corpus": "docs",
+  "query": "diagnostics -stress",
+  "expect_top3": [
+   "diagnostics.html"
+  ],
+  "category": "negation",
+  "must_not_include": [
+   "stress-testing.html"
+  ]
+ },
+ {
+  "corpus": "docs",
+  "query": "\"markdown extensions\"",
+  "expect_top3": [
+   "markdown-extensions.html"
+  ],
+  "category": "phrase"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "definition",
+  "expect_top3": [
+   "deflist.html"
+  ],
+  "category": "prefix"
+ },
+ {
+  "corpus": "cjk",
+  "query": "常见问题 密码",
+  "expect_top3": [
+   "faq.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "admonitions",
+  "expect_top3": [
+   "admonitions.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "tabs",
+  "expect_top3": [
+   "tabs.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "definition lists",
+  "expect_top3": [
+   "deflist.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "math",
+  "expect_top3": [
+   "math.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "containers",
+  "expect_top3": [
+   "containers.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "custom ids",
+  "expect_top3": [
+   "custom_ids.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "code group",
+  "expect_top3": [
+   "code_group.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "metadata",
+  "expect_top3": [
+   "metadata.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "toc marker",
+  "expect_top3": [
+   "toc_marker.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "admonition",
+  "expect_top3": [
+   "admonitions.html"
+  ],
+  "category": "stem"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "admonitoins",
+  "expect_top3": [
+   "admonitions.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "inline",
+  "expect_top3": [
+   "inline.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "unterminated",
+  "expect_top3": [
+   "unterminated.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "mkdocs_syntax",
+  "query": "code meta",
+  "expect_top3": [
+   "code_meta.html"
+  ],
+  "category": "title"
+ },
+ {
+  "corpus": "cjk",
+  "query": "数据库",
+  "expect_top3": [
+   "database.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "数据库连接",
+  "expect_top3": [
+   "database.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "连接池",
+  "expect_top3": [
+   "database.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "搜索",
+  "expect_top3": [
+   "search.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "中文全文搜索",
+  "expect_top3": [
+   "search.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "主题",
+  "expect_top3": [
+   "theme.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "深色模式",
+  "expect_top3": [
+   "theme.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "安装指南",
+  "expect_top3": [
+   "install.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "环境要求",
+  "expect_top3": [
+   "install.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "常见问题",
+  "expect_top3": [
+   "faq.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "密码",
+  "expect_top3": [
+   "faq.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "インストール",
+  "expect_top3": [
+   "nihongo.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "検索機能",
+  "expect_top3": [
+   "nihongo.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "サーバー",
+  "expect_top3": [
+   "katakana.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "カタカナ",
+  "expect_top3": [
+   "katakana.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "ひらがな",
+  "expect_top3": [
+   "hiragana.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "がっこう",
+  "expect_top3": [
+   "hiragana.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "설치",
+  "expect_top3": [
+   "hangul.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "검색 기능",
+  "expect_top3": [
+   "hangul.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "데이터베이스",
+  "expect_top3": [
+   "hangul2.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "연결 설정",
+  "expect_top3": [
+   "hangul2.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "API 接口",
+  "expect_top3": [
+   "mixed.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "config 文件",
+  "expect_top3": [
+   "mixed.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "cjk",
+  "query": "文档首页",
+  "expect_top3": [
+   "index.html"
+  ],
+  "category": "cjk"
+ },
+ {
+  "corpus": "docs",
+  "query": "conifguration",
+  "expect_top3": [
+   "configuration.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "archtectre",
+  "expect_top3": [
+   "architecture.html"
+  ],
+  "category": "typo"
+ },
+ {
+  "corpus": "docs",
+  "query": "auditing",
+  "expect_top3": [
+   "AUDIT-0.3.html",
+   "AUDIT.html"
+  ],
+  "category": "stem"
+ },
+ {
+  "corpus": "docs",
+  "query": "query language",
+  "expect_top3": [
+   "search-and-mermaid.html"
+  ],
+  "category": "heading"
+ },
+ {
+  "corpus": "docs",
+  "query": "café",
+  "expect_top3": [
+   "search-and-mermaid.html"
+  ],
+  "category": "diacritics"
+ },
+ {
+  "corpus": "docs",
+  "query": "offline full text search",
+  "expect_top3": [
+   "search-and-mermaid.html"
+  ],
+  "category": "multiword"
+ },
+ {
+  "corpus": "docs",
+  "query": "external link checking",
+  "expect_top3": [
+   "checking-links.html"
+  ],
+  "category": "multiword"
+ },
+ {
+  "corpus": "docs",
+  "query": "diagnostics -rewriter",
+  "expect_top3": [
+   "diagnostics.html"
+  ],
+  "must_not_include": [
+   "prompts/04_link_rewriter_and_diagnostics.html"
+  ],
+  "category": "negation"
+ },
+ {
+  "corpus": "cjk",
+  "query": "tag:database",
+  "expect_top3": [
+   "database.html"
+  ],
+  "category": "tag_alias"
+ },
+ {
+  "corpus": "cjk",
+  "query": "db-setup",
+  "expect_top3": [
+   "database.html"
+  ],
+  "category": "tag_alias"
+ }
+]

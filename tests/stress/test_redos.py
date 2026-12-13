@@ -425,3 +425,27 @@ def test_v04_mdx_and_include_pumps_bounded(tmp_path: Path) -> None:
     )
     assert time.perf_counter() - t1 < 1.0
     assert res.diagnostics == ()
+
+
+def test_v04_search_tokenizer_and_query_parser_bounded() -> None:
+    from md2site.search import render_search_index_js
+    from tests import search_ref
+
+    assert_linearish(search_ref.tokenize, lambda n: "a" * n)
+    assert_linearish(search_ref.tokenize, lambda n: "数据" * max(1, n // 2))
+    assert_linearish(search_ref.tokenize, lambda n: "e\u0301" * max(1, n // 2))
+    assert_linearish(search_ref.parse_query, lambda n: '"' * n)
+
+    # 10 MB ASCII pump body + 5 MB CJK + 1M quotes + combining mark flood complete fast
+    t0 = time.perf_counter()
+    assert search_ref.tokenize("a" * 10_000_000)
+    assert search_ref.tokenize("数据" * 2_500_000)
+    assert search_ref.tokenize("e\u0301" * 500_000)
+    pq = search_ref.parse_query('"' * 1_000_000)
+    assert pq["truncated"] is True
+    assert time.perf_counter() - t0 < 15.0
+
+    # Render index payload with 1M pump stays bounded and escapes </script>
+    entries = [{"t": "X", "u": "x.html", "h": [], "b": "</script>" * 10_000}]
+    js = render_search_index_js(entries)
+    assert "</script>" not in js
