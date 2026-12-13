@@ -114,13 +114,13 @@ def test_csp_allows_interactive_features_across_engines(
     assert beta_btn.get_attribute("aria-selected") == "true"
 
     # 3. KaTeX MathML and Mermaid SVG render.
-    page.wait_for_function("document.querySelectorAll('.mermaid-rendered svg').length >= 1")
+    page.locator(".mermaid-rendered svg").first.wait_for(state="attached")
     assert page.locator("math").count() >= 2
 
     # 4. Offline search works.
     page.locator("#search-open").click()
     page.locator("#search-input").fill("obsidian-lighthouse")
-    page.wait_for_function("document.querySelectorAll('#search-results a').length >= 1")
+    page.locator("#search-results a").first.wait_for(state="attached")
 
 
 def test_csp_blocks_untrusted_xss_even_with_html_policy_allow(
