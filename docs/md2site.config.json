@@ -1,5 +1,7 @@
 {
   "site_title": "md2site",
+  "site_url": "https://jayfraggs.github.io/md2site/",
+  "description": "Compile a folder of Markdown into a static, offline-capable HTML docs site — with build-time link checking for humans and AI coding agents.",
   "docs_dir": ".",
   "output_dir": "_site",
   "repo_root": "..",
@@ -12,5 +14,33 @@
   "wikilinks": true,
   "allow_html": true,
   "mermaid": true,
-  "search": { "enabled": true, "body_chars": 6000 }
+  "search": { "enabled": true, "body_chars": 6000 },
+  "nav": [
+    "index.md",
+    "quickstart.md",
+    "adopting.md",
+    "cli.md",
+    "configuration.md",
+    "frontmatter.md",
+    "markdown-extensions.md",
+    "link-resolution.md",
+    "navigation.md",
+    "obsidian.md",
+    "checking-links.md",
+    "theming.md",
+    "search-and-mermaid.md",
+    "reading-features.md",
+    "publishing.md",
+    "security.md",
+    "agents.md",
+    "architecture.md",
+    "diagnostics.md",
+    "stress-testing.md",
+    "PRD.md",
+    "decisions.md",
+    "TODO.md",
+    "AUDIT-0.4.md",
+    "AUDIT-0.3.md",
+    "AUDIT.md"
+  ]
 }

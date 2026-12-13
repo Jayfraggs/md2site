@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 from md2site.build import run_pipeline
 from md2site.config import Config
@@ -157,34 +155,38 @@ def test_query_and_fragment_links_resolve_correctly(
     assert res.fragment == expected_frag
 
 
-@given(
-    prefix=st.sampled_from(["?", "#"]),
-    body=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789_=&%-", min_size=0, max_size=24),
-    source_rel=st.sampled_from(["index.md", "page.md", "guide/setup.md"]),
-    link_style=st.sampled_from(["auto", "strict"]),
-)
-@settings(max_examples=80, deadline=None)
-def test_hypothesis_query_or_hash_href_resolves_to_source_page(
-    prefix: str, body: str, source_rel: str, link_style: str
-) -> None:
-    pages = {
-        PurePosixPath("index.md"): _make_page("index.md"),
-        PurePosixPath("page.md"): _make_page("page.md"),
-        PurePosixPath("guide/setup.md"): _make_page("guide/setup.md"),
-    }
-    src_page = pages[PurePosixPath(source_rel)]
-    href = f"{prefix}{body}"
-    res = resolve_relative(
-        src_page,
-        href,
-        docs_dir=Path("/docs"),
-        repo_root=Path("/repo"),
-        pages_by_rel=pages,
-        exists=lambda _p: False,
-        link_style=link_style,
+def test_hypothesis_query_or_hash_href_resolves_to_source_page() -> None:
+    hypothesis = pytest.importorskip("hypothesis")
+    st = pytest.importorskip("hypothesis.strategies")
+
+    @hypothesis.given(
+        prefix=st.sampled_from(["?", "#"]),
+        body=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789_=&%-", min_size=0, max_size=24),
+        source_rel=st.sampled_from(["index.md", "page.md", "guide/setup.md"]),
+        link_style=st.sampled_from(["auto", "strict"]),
     )
-    assert res.kind == "page"
-    assert res.page is src_page
+    @hypothesis.settings(max_examples=80, deadline=None)
+    def _run(prefix: str, body: str, source_rel: str, link_style: str) -> None:
+        pages = {
+            PurePosixPath("index.md"): _make_page("index.md"),
+            PurePosixPath("page.md"): _make_page("page.md"),
+            PurePosixPath("guide/setup.md"): _make_page("guide/setup.md"),
+        }
+        src_page = pages[PurePosixPath(source_rel)]
+        href = f"{prefix}{body}"
+        res = resolve_relative(
+            src_page,
+            href,
+            docs_dir=Path("/docs"),
+            repo_root=Path("/repo"),
+            pages_by_rel=pages,
+            exists=lambda _p: False,
+            link_style=link_style,
+        )
+        assert res.kind == "page"
+        assert res.page is src_page
+
+    _run()
 
 
 def test_external_schemes_preserve_href_and_neutralize_dangerous(tmp_path: Path) -> None:

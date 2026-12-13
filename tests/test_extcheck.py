@@ -20,8 +20,6 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 import md2site.extcheck as extcheck
 from md2site.build import BuildResult, run_pipeline
@@ -1145,40 +1143,50 @@ def test_cli_json_has_additive_external_block(
 # ----------------------------------------------------------------------------- properties
 
 
-_host = st.from_regex(r"[a-z][a-z0-9]{0,8}(\.[a-z]{2,5}){1,2}", fullmatch=True)
-_seg = st.text(alphabet=st.characters(blacklist_categories=("Cs",)), max_size=8)
+def test_normalize_url_properties() -> None:
+    hypothesis = pytest.importorskip("hypothesis")
+    st = pytest.importorskip("hypothesis.strategies")
+    _host = st.from_regex(r"[a-z][a-z0-9]{0,8}(\.[a-z]{2,5}){1,2}", fullmatch=True)
+    _seg = st.text(alphabet=st.characters(blacklist_categories=("Cs",)), max_size=8)
+
+    @hypothesis.settings(max_examples=150, deadline=None)
+    @hypothesis.given(
+        host=_host,
+        path=st.lists(_seg, max_size=3),
+        query=_seg,
+        frag_a=_seg,
+        frag_b=_seg,
+        user=st.text(alphabet="abcxyz0123", min_size=1, max_size=8),
+        https=st.booleans(),
+    )
+    def _run(
+        host: str, path: list[str], query: str, frag_a: str, frag_b: str, user: str, https: bool
+    ) -> None:
+        scheme = "https" if https else "http"
+        base = f"{scheme}://{user}:pw{user}@{host}/" + "/".join(p.replace("#", "") for p in path)
+        base += "?" + query.replace("#", "")
+        a = normalize_url(base + "#" + frag_a.replace("#", ""))
+        b = normalize_url(base + "#" + frag_b.replace("#", ""))
+        assert a is not None and a == b  # fragments never matter
+        assert normalize_url(a) == a  # idempotent
+        assert "@" not in urlsplit(a).netloc  # credentials stripped
+        assert "#" not in a and a.isascii()
+        assert not any(ch in a for ch in ' \t\r\n"<>\\')  # safe to embed in messages
+
+    _run()
 
 
-@settings(max_examples=150, deadline=None)
-@given(
-    host=_host,
-    path=st.lists(_seg, max_size=3),
-    query=_seg,
-    frag_a=_seg,
-    frag_b=_seg,
-    user=st.text(alphabet="abcxyz0123", min_size=1, max_size=8),
-    https=st.booleans(),
-)
-def test_normalize_url_properties(
-    host: str, path: list[str], query: str, frag_a: str, frag_b: str, user: str, https: bool
-) -> None:
-    scheme = "https" if https else "http"
-    base = f"{scheme}://{user}:pw{user}@{host}/" + "/".join(p.replace("#", "") for p in path)
-    base += "?" + query.replace("#", "")
-    a = normalize_url(base + "#" + frag_a.replace("#", ""))
-    b = normalize_url(base + "#" + frag_b.replace("#", ""))
-    assert a is not None and a == b  # fragments never matter
-    assert normalize_url(a) == a  # idempotent
-    assert "@" not in urlsplit(a).netloc  # credentials stripped
-    assert "#" not in a and a.isascii()
-    assert not any(ch in a for ch in ' \t\r\n"<>\\')  # safe to embed in messages
+def test_normalize_url_never_raises_and_only_returns_http() -> None:
+    hypothesis = pytest.importorskip("hypothesis")
+    st = pytest.importorskip("hypothesis.strategies")
 
+    @hypothesis.settings(max_examples=50, deadline=None)
+    @hypothesis.given(st.text(max_size=40))
+    def _run(raw: str) -> None:
+        out = normalize_url(raw)
+        assert out is None or out.startswith(("http://", "https://"))
 
-@settings(max_examples=50, deadline=None)
-@given(st.text(max_size=40))
-def test_normalize_url_never_raises_and_only_returns_http(raw: str) -> None:
-    out = normalize_url(raw)
-    assert out is None or out.startswith(("http://", "https://"))
+    _run()
 
 
 # ---------------------------------------------- permanent redirect patches
