@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import threading
+import time
 import zlib
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -127,7 +128,14 @@ def _atomic_write_bytes(dest: Path, data: bytes) -> None:
     try:
         with open(tmp, "wb") as fh:
             fh.write(data)
-        os.replace(tmp, dest)
+        for attempt in range(10):
+            try:
+                os.replace(tmp, dest)
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.01 * (attempt + 1))
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink()

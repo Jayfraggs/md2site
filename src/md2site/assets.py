@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import threading
+import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path, PurePosixPath
 
@@ -46,7 +47,20 @@ def write_if_changed(
     try:
         with open(tmp_path, "wb") as handle:
             handle.write(data)
-        os.replace(tmp_path, dest_str)
+        for attempt in range(10):
+            try:
+                os.replace(tmp_path, dest_str)
+                break
+            except PermissionError:
+                if os.path.exists(dest_str):
+                    with contextlib.suppress(OSError), open(dest_str, "rb") as existing:
+                        if existing.read() == data:
+                            with contextlib.suppress(OSError):
+                                os.unlink(tmp_path)
+                            return False
+                if attempt == 9:
+                    raise
+                time.sleep(0.01 * (attempt + 1))
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)

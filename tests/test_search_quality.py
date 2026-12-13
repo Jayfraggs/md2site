@@ -32,6 +32,7 @@ def _node(script: str, payload: Any) -> Any:
         input=json.dumps(payload),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
         check=True,
     )

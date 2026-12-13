@@ -44,6 +44,7 @@ def _js_results(
         input=json.dumps({"qs": qs, "c": corpora}),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=True,
         timeout=120,
     )
