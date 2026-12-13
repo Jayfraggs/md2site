@@ -352,18 +352,18 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
     ),
     DiagnosticSpec(
         code=MD2S021,
-        title="Dropped disallowed attribute",
+        title="Dropped disallowed attribute or raw HTML",
         level="info",
-        summary="unsafe or non-allowlisted attribute dropped from attribute list",
+        summary="unsafe or disallowed attribute or HTML construct dropped by allowlist/sanitizer",
         cause=(
-            "An attribute list contained an attribute that is either always blocked for "
-            "safety (such as `style`, `on*`, `href`, `src`, or `srcdoc`) or not listed in "
-            "`attr_allowlist`."
+            "An attribute list contained an attribute blocked by `attr_allowlist`, or raw HTML "
+            "authored in Markdown contained disallowed elements, event handlers, inline `style`, "
+            'or unsafe URLs under `html_policy: "sanitize"`.'
         ),
-        example='[Link](page.md){ onclick="alert(1)" }',
+        example='[Link](page.md){ onclick="alert(1)" } or <script>…</script>',
         fix=(
-            "Remove unsafe attributes or add safe attribute names to `attr_allowlist` in "
-            "`md2site.config.json`."
+            "Remove unsafe attributes/elements, add safe attribute names to `attr_allowlist`, "
+            "or switch `html_policy` if raw HTML is intentionally trusted."
         ),
         fixable=False,
         since="0.4.0",

@@ -472,3 +472,25 @@ def test_v04_obsidian_scanners_and_parser_bounded() -> None:
     _parse_obs("x ^" * 100_000)
     _parse_obs("> [!x]- " * 100_000)
     assert time.perf_counter() - t0 < 15.0
+
+
+def test_v04_html_sanitizer_linearity() -> None:
+    from md2site.sanitize import sanitize_html_fragment
+
+    assert_linearish(sanitize_html_fragment, lambda n: "<a " * max(1, n // 3))
+    assert_linearish(sanitize_html_fragment, lambda n: "<" * n)
+    assert_linearish(sanitize_html_fragment, lambda n: "&amp;" * max(1, n // 5))
+    assert_linearish(
+        lambda s: sanitize_html_fragment(s, max_bytes=200_000, max_depth=256),
+        lambda n: "<div>" * max(1, n // 11) + "x" + "</div>" * max(1, n // 11),
+    )
+
+    t0 = time.perf_counter()
+    sanitize_html_fragment("<a " * 200_000, max_bytes=2_000_000)
+    sanitize_html_fragment("<" * 1_000_000, max_bytes=2_000_000)
+    _, st_5m = sanitize_html_fragment('<div title="' + ("a" * 5_000_000) + '">x</div>')
+    assert st_5m.capped is True
+    _, st_deep = sanitize_html_fragment("<div>" * 10_000 + "x" + "</div>" * 10_000)
+    assert st_deep.capped is True
+    sanitize_html_fragment("&amp;" * 250_000, max_bytes=2_000_000)
+    assert time.perf_counter() - t0 < 15.0

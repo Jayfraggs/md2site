@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from md2site.diagnostics_catalog import MD2S016
 from md2site.model import Diagnostic
@@ -25,6 +25,7 @@ class MdxPreprocessResult:
     had_esm: bool
     first_line: int | None
     diagnostics: tuple[Diagnostic, ...]
+    trusted_tags: tuple[str, ...] = ()
 
 
 def _fence_opener(line: str) -> tuple[str, int] | None:
@@ -520,6 +521,7 @@ class _MdxState:
     seen_comp: set[str]
     first_line: int | None
     tab_group_seq: int = 0
+    trusted_tags: list[str] = field(default_factory=list)
 
     def record(self, name: str, line_no: int) -> None:
         if name and name not in self.seen_comp:
@@ -586,6 +588,8 @@ def _render_tabs_block(
 
     buttons: list[str] = []
     panels: list[str] = []
+    state.trusted_tags.append('<div class="tabs" data-tabs>')
+    state.trusted_tags.append('<div class="tabs-list" role="tablist">')
     for idx, (label, raw_body, body_line) in enumerate(items):
         tab_id = f"mdx-tabs-{group_idx}-tab-{idx}"
         panel_id = f"mdx-tabs-{group_idx}-panel-{idx}"
@@ -593,19 +597,21 @@ def _render_tabs_block(
         tabindex = "0" if idx == 0 else "-1"
         esc_label_attr = html.escape(label, quote=True)
         esc_label_html = html.escape(label, quote=False)
-        buttons.append(
+        btn_html = (
             f'<button class="tab" type="button" role="tab" id="{tab_id}" '
             f'aria-controls="{panel_id}" aria-selected="{selected}" '
             f'tabindex="{tabindex}">{esc_label_html}</button>'
         )
+        buttons.append(btn_html)
+        state.trusted_tags.append(btn_html)
         dedented = textwrap.dedent(raw_body).strip("\n")
         processed_body = _transform_mdx_body(dedented, state, base_line=body_line, depth=depth + 1)
-        panels.append(
+        panel_open = (
             f'<div class="tab-panel" role="tabpanel" id="{panel_id}" '
-            f'aria-labelledby="{tab_id}" data-label="{esc_label_attr}">\n\n'
-            f"{processed_body}\n\n"
-            f"</div>"
+            f'aria-labelledby="{tab_id}" data-label="{esc_label_attr}">'
         )
+        state.trusted_tags.append(panel_open)
+        panels.append(f"{panel_open}\n\n{processed_body}\n\n</div>")
 
     return (
         '\n<div class="tabs" data-tabs>\n'
@@ -745,10 +751,12 @@ def _transform_mdx_body(
                     comp_attr = html.escape(_sanitize_component_name(parsed.name), quote=True)
                     props_str = _props_to_data_attrs(parsed.props)
                     tag = "div" if _line_is_standalone(src, pos, parsed.end_pos) else "span"
-                    out.append(
+                    tag_html = (
                         f'<{tag} class="mdx-component" '
                         f'data-component="{comp_attr}"{props_str}></{tag}>'
                     )
+                    state.trusted_tags.append(tag_html)
+                    out.append(tag_html)
                     cur_line += src[pos : parsed.end_pos].count("\n")
                     pos = parsed.end_pos
                     continue
@@ -765,8 +773,10 @@ def _transform_mdx_body(
                             depth=depth + 1,
                         )
                         if _line_is_standalone(src, pos, c_end) or "\n" in raw_inner:
+                            state.trusted_tags.append('<div class="mdx-fragment">')
                             out.append(f'\n<div class="mdx-fragment">\n\n{inner_proc}\n\n</div>\n')
                         else:
+                            state.trusted_tags.append('<span class="mdx-fragment">')
                             out.append(f'<span class="mdx-fragment">{inner_proc}</span>')
                     elif parsed.name == "Tabs":
                         state.record("Tabs", cur_line)
@@ -784,17 +794,19 @@ def _transform_mdx_body(
                             depth=depth + 1,
                         )
                         if is_block:
-                            out.append(
-                                f'\n<div class="mdx-component" '
-                                f'data-component="{comp_attr}"{props_str}>\n\n'
-                                f"{inner_proc}\n\n</div>\n"
+                            open_tag = (
+                                f'<div class="mdx-component" '
+                                f'data-component="{comp_attr}"{props_str}>'
                             )
+                            state.trusted_tags.append(open_tag)
+                            out.append(f"\n{open_tag}\n\n{inner_proc}\n\n</div>\n")
                         else:
-                            out.append(
+                            open_tag = (
                                 f'<span class="mdx-component" '
                                 f'data-component="{comp_attr}"{props_str}>'
-                                f"{inner_proc}</span>"
                             )
+                            state.trusted_tags.append(open_tag)
+                            out.append(f"{open_tag}{inner_proc}</span>")
                     cur_line += src[pos:c_end].count("\n")
                     pos = c_end
                     continue
@@ -853,4 +865,5 @@ def preprocess_mdx(
         had_esm=had_esm,
         first_line=(state.first_line + body_line_offset) if state.first_line else None,
         diagnostics=tuple(diags),
+        trusted_tags=tuple(state.trusted_tags),
     )

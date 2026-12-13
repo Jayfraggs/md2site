@@ -82,6 +82,7 @@ def _fast_tasklists_core_rule(state: StateCore) -> None:
                 if children is None:
                     continue
                 checkbox = Token("html_inline", "", 0)
+                checkbox.meta["md2s_trusted_html"] = True
                 if tok.content.startswith("[ ] "):
                     checkbox.content = (
                         '<input class="task-list-item-checkbox" '
@@ -895,10 +896,14 @@ def _make_fence_renderer(
 
 def make_engine(config: Config) -> MarkdownIt:
     """Construct and configure a reusable ``MarkdownIt`` engine instance."""
+    from md2site.sanitize import effective_html_policy
+
+    html_policy = effective_html_policy(config)
     md = MarkdownIt(
         "commonmark",
         {
-            "html": config.allow_html,
+            "html": html_policy != "escape",
+            "md2site_html_policy": html_policy,
             "md2site_mermaid": config.mermaid,
             "md2site_math": config.math.enabled,
             "md2site_max_front_matter_bytes": config.max_front_matter_bytes,
@@ -1315,12 +1320,17 @@ def parse(
 
     page_rel_str = page.rel.as_posix()
     mdx_diags: list[Diagnostic] = []
+    mdx_trusted_tags = None
     if page.rel.suffix.lower() == ".mdx" and bool(engine.options.get("md2site_mdx", True)):
+        from collections import Counter
+
         from md2site.mdx import preprocess_mdx
 
         mdx_res = preprocess_mdx(body, page_rel_str, body_line_offset=offset)
         body = mdx_res.text
         mdx_diags.extend(mdx_res.diagnostics)
+        if mdx_res.trusted_tags:
+            mdx_trusted_tags = Counter(mdx_res.trusted_tags)
 
     is_obsidian = bool(engine.options.get("md2site_obsidian", False))
     obs_comment_diags: list[Diagnostic] = []
@@ -1342,6 +1352,28 @@ def parse(
         engine.options.get("md2site_mermaid", True)
     )
 
+    if "md2site-ignore" in body:
+        from md2site.suppress import extract_inline_suppressions
+
+        inline_sup = extract_inline_suppressions(tokens, page_rel_str)
+        if inline_sup is not None:
+            page.meta["_inline_suppressions"] = inline_sup
+        else:
+            page.meta.pop("_inline_suppressions", None)
+    else:
+        page.meta.pop("_inline_suppressions", None)
+
+    sanitize_diags: list[Diagnostic] = []
+    if engine.options.get("md2site_html_policy", "allow") == "sanitize":
+        from md2site.sanitize import sanitize_page_tokens
+
+        sanitize_diags = sanitize_page_tokens(
+            tokens,
+            page_rel_str,
+            offset=offset,
+            trusted_mdx_tags=mdx_trusted_tags,
+        )
+
     page.tokens = tokens
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
@@ -1353,7 +1385,7 @@ def parse(
 
             page.tags = expand_tag_hierarchy((*page.tags, *inline_tags))
 
-    parse_diags: list[Diagnostic] = [*mdx_diags, *obs_comment_diags]
+    parse_diags: list[Diagnostic] = [*mdx_diags, *obs_comment_diags, *sanitize_diags]
     if is_obsidian:
         from md2site.obsidian import UNSUPPORTED_QUERY_LANGS
 
@@ -1402,16 +1434,6 @@ def parse(
         page.meta["_parse_diagnostics"] = parse_diags
     else:
         page.meta.pop("_parse_diagnostics", None)
-    if "md2site-ignore" in body:
-        from md2site.suppress import extract_inline_suppressions
-
-        inline_sup = extract_inline_suppressions(tokens, page_rel_str)
-        if inline_sup is not None:
-            page.meta["_inline_suppressions"] = inline_sup
-        else:
-            page.meta.pop("_inline_suppressions", None)
-    else:
-        page.meta.pop("_inline_suppressions", None)
     if has_mermaid:
         page.meta["_has_mermaid"] = True
     else:

@@ -499,4 +499,21 @@ def get_adversarial_catalog() -> list[AdversarialCase]:
             timeout=15.0,
             params="embeds=5000,obsidian=true",
         ),
+        AdversarialCase(
+            "sanitize_5mb",
+            "size",
+            lambda d: (
+                (d / "md2site.config.json").write_text(
+                    '{"html_policy": "sanitize"}\n', encoding="utf-8"
+                ),
+                _write_index(
+                    d,
+                    '# Sanitize 5MB\n\n<div title="'
+                    + ("a" * 5_000_000)
+                    + '">body</div>\n\n<script>alert(1)</script>\n',
+                ),
+            )[1],
+            timeout=10.0,
+            params="html_policy=sanitize,bytes=5MB",
+        ),
     ]

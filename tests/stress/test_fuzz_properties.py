@@ -584,3 +584,80 @@ def test_prop_15_obsidian_escaping_and_parse_invariants(
         rendered = render(page, eng)
         assert "<script>" not in rendered.lower()
         assert html.escape(alias_val, quote=True) in rendered or "note.html" in rendered
+
+
+@given(
+    frags=st.lists(
+        st.tuples(
+            st.sampled_from(
+                [
+                    "a",
+                    "img",
+                    "div",
+                    "span",
+                    "script",
+                    "style",
+                    "svg",
+                    "math",
+                    "iframe",
+                    "noscript",
+                    "details",
+                    "p",
+                    "form",
+                    "template",
+                ]
+            ),
+            st.sampled_from(
+                [
+                    "href",
+                    "src",
+                    "onclick",
+                    "onerror",
+                    "style",
+                    "srcdoc",
+                    "formaction",
+                    "xlink:href",
+                    "title",
+                    "id",
+                    "target",
+                    "open",
+                ]
+            ),
+            st.sampled_from(
+                [
+                    "javascript:alert(1)",
+                    "jav&#x09;ascript:alert(1)",
+                    "data:text/html,<script>1</script>",
+                    "data:image/svg+xml,<svg>",
+                    "data:image/png;base64,AAA=",
+                    "https://example.com/a",
+                    "_blank",
+                    "</noscript><img src=x onerror=alert(1)>",
+                    "expression(alert(1))",
+                    "hello",
+                ]
+            ),
+            st.sampled_from(['"', "'", ""]),
+            st.booleans(),
+        ),
+        min_size=1,
+        max_size=12,
+    )
+)
+def test_prop_16_sanitizer_tagsoup_allowlist(
+    frags: list[tuple[str, str, str, str, bool]],
+) -> None:
+    from md2site.sanitize import sanitize_html_fragment
+    from tests.test_sanitize import _assert_sanitized_invariants
+
+    parts: list[str] = []
+    for tag, attr, val, q, close_tag in frags:
+        attr_seg = f"{attr}={q}{val}{q}" if q else f"{attr}={val.split()[0]}"
+        parts.append(f"<{tag} {attr_seg}>inner")
+        if close_tag:
+            parts.append(f"</{tag}>")
+    soup = "".join(parts)
+    cleaned, _stats = sanitize_html_fragment(soup)
+    _assert_sanitized_invariants(cleaned)
+    assert "<script" not in cleaned.lower()
+    assert "<style" not in cleaned.lower()

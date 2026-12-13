@@ -42,6 +42,7 @@ order: 3
   "wikilinks": true,
   "obsidian": false,
   "allow_html": true,
+  "html_policy": "allow",
   "mermaid": true,
   "linkify": true,
   "inline_extras": true,
@@ -109,6 +110,7 @@ order: 3
 - `source_link_mode`: One of `relative`, `editor`, `remote`, or `auto`. See [Link Resolution](./link-resolution.md#source-file-link-modes).
 - `autolink_code_paths`: When `true`, inline code spans like `` `src/server.py:42` `` automatically link if the file exists under `repo_root`.
 - `obsidian`: When `true` (`false` default), enables Obsidian vault dialect features: note/section/block transclusion (`![[Note]]`, `![[Note#Section]]`, `![[Note#^blockid]]`), media/attachment embeds with optional sizes (`![[img.png|300x200]]`), trailing block IDs (`^blk1`), inline nested `#tag` links, `%%comments%%`, foldable callouts (`> [!note]-` / `> [!tip]+`), and `.canvas`/`dataview`/`tasks` info notices.
+- `html_policy` (`"allow"` default; legacy alias `allow_html`): Controls Markdown-authored raw HTML handling. `"allow"` passes raw HTML through unchanged (`allow_html: true`), `"escape"` escapes all raw HTML as text (`allow_html: false`), and `"sanitize"` filters Markdown-authored raw HTML through a strict element/attribute/URL allowlist while emitting one `MD2S021` `info` diagnostic per page for dropped constructs. See [Security & Sanitization](./security.md).
 - `linkify`: Autolink bare `http://`, `https://`, `www.` (to `https://`), and email addresses outside code/links (`true` default).
 - `inline_extras`: Enable `==mark==`, `~sub~`, and `^sup^` (`true` default).
 - `emoji`: Replace built-in `:shortcode:` markers outside code with Unicode emoji (`true` default).

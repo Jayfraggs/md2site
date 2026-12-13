@@ -18,6 +18,7 @@ THEME_MODES = frozenset({"system", "light", "dark"})
 FRONTMATTER_PARSERS = frozenset({"builtin", "auto"})
 REDIRECT_FORMATS = frozenset({"html", "netlify"})
 INCLUDE_ROOTS = frozenset({"file", "docs", "repo"})
+HTML_POLICIES = frozenset({"allow", "escape", "sanitize"})
 DEFAULT_ATTR_ALLOWLIST: tuple[str, ...] = (
     "id",
     "class",
@@ -242,6 +243,7 @@ class Config:
     wikilinks: bool = True
     obsidian: bool = False
     allow_html: bool = True
+    html_policy: str = "allow"
     mermaid: bool = True
     linkify: bool = True
     inline_extras: bool = True
@@ -332,6 +334,7 @@ def default_config_dict() -> dict[str, Any]:
         "wikilinks": True,
         "obsidian": False,
         "allow_html": True,
+        "html_policy": "allow",
         "mermaid": True,
         "linkify": True,
         "inline_extras": True,
@@ -584,6 +587,7 @@ def load_config(
             raise ConfigError(f"Invalid config root in {resolved_cfg_path}: expected JSON object")
         merged = _deep_merge_and_collect_unknown(defaults, raw_data, "", warnings)
     else:
+        raw_data = {}
         merged = defaults
 
     site_title = _require_str(merged, "site_title")
@@ -680,7 +684,23 @@ def load_config(
 
     autolink_code_paths = _require_bool(merged, "autolink_code_paths")
     wikilinks = _require_bool(merged, "wikilinks")
-    allow_html = _require_bool(merged, "allow_html")
+    allow_html_raw = _require_bool(merged, "allow_html")
+    html_policy_raw = _require_str(merged, "html_policy").strip()
+    if html_policy_raw not in HTML_POLICIES:
+        allowed_policies = ", ".join(sorted(HTML_POLICIES))
+        raise ConfigError(
+            f"Invalid value for 'html_policy': {html_policy_raw!r} "
+            f"(expected one of: {allowed_policies})"
+        )
+    if "html_policy" in raw_data:
+        html_policy = html_policy_raw
+        allow_html = html_policy != "escape"
+    elif "allow_html" in raw_data and not allow_html_raw:
+        html_policy = "escape"
+        allow_html = False
+    else:
+        html_policy = html_policy_raw
+        allow_html = allow_html_raw
     mermaid = _require_bool(merged, "mermaid")
     linkify = _require_bool(merged, "linkify")
     inline_extras = _require_bool(merged, "inline_extras")
@@ -1029,6 +1049,7 @@ def load_config(
         wikilinks=wikilinks,
         obsidian=_require_bool(merged, "obsidian"),
         allow_html=allow_html,
+        html_policy=html_policy,
         mermaid=mermaid,
         linkify=linkify,
         inline_extras=inline_extras,
