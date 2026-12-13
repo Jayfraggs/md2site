@@ -30,7 +30,7 @@
       <h2 id="backlinks-heading" class="backlinks-title">Backlinks ({{ backlinks.total }})</h2>
       <ul class="backlinks-list">
         {% for item in backlinks.inline %}
-        <li><a href="{{ item.href }}">{{ item.title }}</a></li>
+        <li><a href="{{ item.href }}"{% if item.is_embed %} data-backlink-type="embed"{% endif %}>{{ item.title }}</a></li>
         {% endfor %}
       </ul>
       {% if backlinks.more %}
@@ -38,7 +38,7 @@
         <summary>Show {{ backlinks.more_count }} more backlink{{ '' if backlinks.more_count == 1 else 's' }}</summary>
         <ul class="backlinks-list">
           {% for item in backlinks.more %}
-          <li><a href="{{ item.href }}">{{ item.title }}</a></li>
+          <li><a href="{{ item.href }}"{% if item.is_embed %} data-backlink-type="embed"{% endif %}>{{ item.title }}</a></li>
           {% endfor %}
         </ul>
         {% if backlinks.truncated %}

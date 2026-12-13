@@ -59,6 +59,7 @@ class ParallelParseResult:
     has_math: bool
     inline_sup: Any
     page_desc: str = ""
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,7 @@ def _parse_worker_chunk(
                 has_math=bool(page.meta.get("_has_math")),
                 inline_sup=page.meta.get("_inline_suppressions"),
                 page_desc=p_desc,
+                tags=page.tags,
             )
         )
     return out

@@ -252,8 +252,8 @@ def scan(
                 if suffix not in allowed_exts:
                     if (
                         suffix in DOC_LIKE_SKIP_EXTENSIONS
-                        and name.lower() not in _PASSTHROUGH_TXT_NAMES
-                    ):
+                        or (config.obsidian and suffix == ".canvas")
+                    ) and name.lower() not in _PASSTHROUGH_TXT_NAMES:
                         skipped_doc_exts[suffix] += 1
                     if need_non_md:
                         non_md_rels.append(PurePosixPath(entry_rel_str))
@@ -476,6 +476,11 @@ def scan(
         order = _coerce_order(meta, rel_str, page_scan_diags)
         aliases = _coerce_str_tuple(meta, "aliases", rel_str, page_scan_diags)
         tags = _coerce_str_tuple(meta, "tags", rel_str, page_scan_diags)
+        if config.obsidian:
+            from md2site.obsidian import expand_tag_hierarchy
+
+            singular_tag = _coerce_str_tuple(meta, "tag", rel_str, page_scan_diags)
+            tags = expand_tag_hierarchy((*tags, *singular_tag))
         title = page_title(meta, body, rel.name, obsidian=config.obsidian)
         diagnostics.extend(page_scan_diags)
 
@@ -658,6 +663,11 @@ def try_incremental_scan(
         order = _coerce_order(meta, rel_str, page_scan_diags)
         aliases = _coerce_str_tuple(meta, "aliases", rel_str, page_scan_diags)
         tags = _coerce_str_tuple(meta, "tags", rel_str, page_scan_diags)
+        if config.obsidian:
+            from md2site.obsidian import expand_tag_hierarchy
+
+            singular_tag = _coerce_str_tuple(meta, "tag", rel_str, page_scan_diags)
+            tags = expand_tag_hierarchy((*tags, *singular_tag))
         title = page_title(meta, body, old_p.rel.name, obsidian=config.obsidian)
         for ak in ("permalink", "url", "slug", "redirect_from"):
             if meta.get(ak) != old_p.meta.get(ak):

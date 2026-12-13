@@ -33,7 +33,7 @@ from md2site.attrs import (
     sanitize_attr_list,
 )
 from md2site.config import DEFAULT_ATTR_ALLOWLIST, Config, ConfigError
-from md2site.diagnostics import MD2S013, MD2S021
+from md2site.diagnostics import MD2S013, MD2S016, MD2S021
 from md2site.ext_blocks import admonitions_and_containers_plugin
 from md2site.ext_inline import (
     build_inline_toc_html,
@@ -231,9 +231,10 @@ def _find_matching_blockquote_close(tokens: list[Token], open_idx: int) -> int:
 
 
 def _alerts_core_rule(state: StateCore) -> None:
-    """Convert GitHub-style ``> [!NOTE]`` blockquotes into callout tokens."""
+    """Convert ``> [!NOTE]`` blockquotes (and Obsidian callouts) into callout tokens."""
     if "[!" not in state.src:
         return
+    is_obsidian = bool(state.md.options.get("md2site_obsidian"))
     tokens = state.tokens
     idx = 0
     while idx < len(tokens):
@@ -253,6 +254,59 @@ def _alerts_core_rule(state: StateCore) -> None:
             children = inline_tok.children or []
             if children and children[0].type == "text":
                 first_text = children[0]
+                if is_obsidian:
+                    from md2site.obsidian import parse_obsidian_alert_header
+
+                    obs_parsed = parse_obsidian_alert_header(first_text.content)
+                    if obs_parsed is not None:
+                        orig_type, kind, is_details, is_open, base_title = obs_parsed
+                        break_idx: int | None = None
+                        extra_parts: list[str] = []
+                        for ci in range(1, len(children)):
+                            c = children[ci]
+                            if c.type in ("softbreak", "hardbreak"):
+                                break_idx = ci
+                                break
+                            extra_parts.append(c.content)
+                        has_inline_rest = bool("".join(extra_parts).strip())
+                        marker_only = first_text.content.rstrip(" \t").endswith(("]", "]-", "]+"))
+                        if marker_only and has_inline_rest:
+                            full_title = "".join(extra_parts).strip()
+                        else:
+                            full_title = (
+                                "".join([base_title, *extra_parts]).strip()
+                                or orig_type.capitalize()
+                            )
+
+                        tag_name = "details" if is_details else "div"
+                        tok.type = "callout_open"
+                        tok.tag = tag_name
+                        tok.meta = {
+                            **tok.meta,
+                            "alert_type": kind,
+                            "orig_type": orig_type,
+                            "title": full_title,
+                            "is_details": is_details,
+                            "open": is_open,
+                        }
+                        if close_idx < len(tokens) and tokens[close_idx].type == "blockquote_close":
+                            tokens[close_idx].type = "callout_close"
+                            tokens[close_idx].tag = tag_name
+
+                        if break_idx is not None:
+                            del children[0 : break_idx + 1]
+                            if inline_tok.map is not None:
+                                inline_tok.map = [inline_tok.map[0] + 1, inline_tok.map[1]]
+                        else:
+                            del children[:]
+
+                        if not children:
+                            del tokens[idx + 1 : idx + 4]
+                        else:
+                            inline_tok.content = "".join(c.content for c in children)
+                        idx += 1
+                        continue
+
                 match = _ALERT_RE.match(first_text.content)
                 has_line_break_next = len(children) > 1 and children[1].type in (
                     "softbreak",
@@ -657,6 +711,7 @@ def _make_fence_renderer(
     mermaid_enabled: bool = True,
     math_enabled: bool = True,
     max_highlight_bytes: int = 262144,
+    obsidian_enabled: bool = False,
 ) -> Any:
     """Build a stateful-per-engine fence renderer with a local lexer cache."""
     lexer_cache: dict[str, Lexer | None] = {}
@@ -760,9 +815,20 @@ def _make_fence_renderer(
         within_highlight_budget = (
             max_highlight_bytes == 0 or len(token.content.encode("utf-8")) <= max_highlight_bytes
         )
+        force_plain_obsidian = obsidian_enabled and lang_lower in (
+            "dataview",
+            "dataviewjs",
+            "tasks",
+            "query",
+        )
         lexer = (
             _get_lexer(lang)
-            if (lang and within_highlight_budget and (mermaid_enabled or lang_lower != "mermaid"))
+            if (
+                lang
+                and within_highlight_budget
+                and not force_plain_obsidian
+                and (mermaid_enabled or lang_lower != "mermaid")
+            )
             else None
         )
         cb_cls = (
@@ -864,12 +930,18 @@ def make_engine(config: Config) -> MarkdownIt:
     if config.toc_marker:
         md.core.ruler.push("md2site_toc_marker", toc_marker_core_rule)
 
+    if config.obsidian:
+        from md2site.obsidian import (
+            obsidian_block_ids_rule,
+            obsidian_heading_block_ids_rule,
+            obsidian_inline_tags_rule,
+        )
+
+        md.core.ruler.push("md2site_obsidian_inline_tags", obsidian_inline_tags_rule)
     md.core.ruler.push("md2site_alerts", _alerts_core_rule)
     if config.attr_lists:
         md.core.ruler.push("md2site_attr_lists", _attr_lists_core_rule)
     if config.obsidian:
-        from md2site.obsidian import obsidian_block_ids_rule, obsidian_heading_block_ids_rule
-
         md.core.ruler.push("md2site_obsidian_heading_block_ids", obsidian_heading_block_ids_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
     if config.obsidian:
@@ -1032,6 +1104,7 @@ def make_engine(config: Config) -> MarkdownIt:
         mermaid_enabled=config.mermaid,
         math_enabled=config.math.enabled,
         max_highlight_bytes=config.max_highlight_bytes,
+        obsidian_enabled=config.obsidian,
     )
 
     def _render_fence_rule(
@@ -1249,6 +1322,15 @@ def parse(
         body = mdx_res.text
         mdx_diags.extend(mdx_res.diagnostics)
 
+    is_obsidian = bool(engine.options.get("md2site_obsidian", False))
+    obs_comment_diags: list[Diagnostic] = []
+    if is_obsidian and "%%" in body:
+        from md2site.obsidian import strip_obsidian_comments
+
+        body, obs_comment_diags = strip_obsidian_comments(
+            body, page_rel_str, body_line_offset=offset
+        )
+
     env: dict[str, Any] = {
         "headings": [],
         "heading_diagnostics": [],
@@ -1264,7 +1346,34 @@ def parse(
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
 
-    parse_diags: list[Diagnostic] = list(mdx_diags)
+    if is_obsidian:
+        inline_tags = env.get("obsidian_tags", [])
+        if inline_tags:
+            from md2site.obsidian import expand_tag_hierarchy
+
+            page.tags = expand_tag_hierarchy((*page.tags, *inline_tags))
+
+    parse_diags: list[Diagnostic] = [*mdx_diags, *obs_comment_diags]
+    if is_obsidian:
+        from md2site.obsidian import UNSUPPORTED_QUERY_LANGS
+
+        for tok in tokens:
+            if tok.type == "fence":
+                lang = parse_fence_info(tok.info).lang.lower()
+                if lang in UNSUPPORTED_QUERY_LANGS:
+                    parse_diags.append(
+                        Diagnostic(
+                            level="info",
+                            code=MD2S016,
+                            file=page_rel_str,
+                            line=(tok.map[0] + 1) if tok.map is not None else 1,
+                            message=(
+                                f"Obsidian '{lang}' block is not executed "
+                                "and rendered as plain code"
+                            ),
+                            target=lang,
+                        )
+                    )
     for line_no, hid in env.get("heading_diagnostics", []):
         parse_diags.append(
             Diagnostic(

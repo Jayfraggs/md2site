@@ -18,12 +18,14 @@ from md2site.diagnostics import (
     MD2S003,
     MD2S006,
     MD2S013,
+    MD2S016,
     MD2S017,
     Collector,
 )
+from md2site.ext_blocks import callout_kind_for
 from md2site.frontmatter import split_front_matter
 from md2site.includes import IncludeCache
-from md2site.model import Heading, Page
+from md2site.model import Diagnostic, Heading, Page
 from md2site.paths import rel_url
 from md2site.slug import _base_slug
 from md2site.wikilinks import (
@@ -476,6 +478,7 @@ def _get_note_body(target_page: Page, ctx: ObsidianEmbedContext) -> tuple[str, i
         max_bytes=ctx.config.max_front_matter_bytes,
         parser=ctx.config.frontmatter.parser,
     )
+    body, _ = strip_obsidian_comments(body, key, body_line_offset=offset)
     res = (body, offset)
     ctx.note_body_cache[key] = res
     return res
@@ -972,3 +975,287 @@ def expand_obsidian_embeds_in_tokens(
         i += 1
 
     return out
+
+
+UNSUPPORTED_QUERY_LANGS = frozenset({"dataview", "dataviewjs", "tasks", "query"})
+
+
+def expand_tag_hierarchy(raw_tags: Sequence[str]) -> tuple[str, ...]:
+    """Expand nested tags like ``project/alpha`` into ``('project/alpha', 'project')``."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_tags:
+        clean = raw.strip().lstrip("#").strip("/")
+        if not clean:
+            continue
+        parts = [p for p in clean.split("/") if p]
+        if not parts:
+            continue
+        for end in range(len(parts), 0, -1):
+            candidate = "/".join(parts[:end])
+            if candidate not in seen:
+                seen.add(candidate)
+                out.append(candidate)
+    return tuple(out)
+
+
+def strip_obsidian_comments(
+    body: str,
+    page_rel: str,
+    *,
+    body_line_offset: int = 0,
+) -> tuple[str, list[Diagnostic]]:
+    """Remove inline/multi-line ``%%...%%`` comments outside code spans and fences in O(N) time."""
+    if "%%" not in body:
+        return body, []
+
+    n = len(body)
+    out: list[str] = []
+    diags: list[Diagnostic] = []
+
+    i = 0
+    line_num = 1
+    at_line_start = True
+    fence_char: str | None = None
+    fence_len = 0
+
+    while i < n:
+        if at_line_start:
+            # Check fenced code block open/close (up to 3 leading spaces).
+            sp = 0
+            while i + sp < n and body[i + sp] == " " and sp < 4:
+                sp += 1
+            if sp <= 3 and i + sp < n and body[i + sp] in ("`", "~"):
+                mch = body[i + sp]
+                mlen = 0
+                j = i + sp
+                while j < n and body[j] == mch:
+                    mlen += 1
+                    j += 1
+                if mlen >= 3:
+                    nl = body.find("\n", j)
+                    line_end = nl if nl != -1 else n
+                    rest = body[j:line_end]
+                    if fence_char is not None:
+                        if mch == fence_char and mlen >= fence_len and not rest.strip(" \t"):
+                            fence_char = None
+                            fence_len = 0
+                    elif mch == "~" or "`" not in rest:
+                        fence_char = mch
+                        fence_len = mlen
+
+        if fence_char is not None:
+            nl = body.find("\n", i)
+            if nl == -1:
+                out.append(body[i:])
+                break
+            out.append(body[i : nl + 1])
+            line_num += 1
+            i = nl + 1
+            at_line_start = True
+            continue
+
+        ch = body[i]
+        if ch == "\n":
+            out.append(ch)
+            line_num += 1
+            i += 1
+            at_line_start = True
+            continue
+
+        at_line_start = False
+
+        # Skip escaped \%%
+        if ch == "\\" and i + 2 < n and body[i + 1 : i + 3] == "%%":
+            out.append("\\%%")
+            i += 3
+            continue
+
+        # Skip inline backtick spans `...` (on single line / non-blank span)
+        if ch == "`":
+            run = 1
+            while i + run < n and body[i + run] == "`":
+                run += 1
+            ticks = "`" * run
+            close = body.find(ticks, i + run)
+            if close != -1 and "\n\n" not in body[i + run : close]:
+                span = body[i : close + run]
+                out.append(span)
+                line_num += span.count("\n")
+                i = close + run
+                continue
+            out.append(ticks)
+            i += run
+            continue
+
+        if ch == "%" and i + 1 < n and body[i + 1] == "%":
+            close = body.find("%%", i + 2)
+            if close == -1:
+                diags.append(
+                    Diagnostic(
+                        level="info",
+                        code=MD2S016,
+                        file=page_rel,
+                        line=line_num + body_line_offset,
+                        message="Unterminated Obsidian comment '%%'; left literal",
+                        target="%%",
+                    )
+                )
+                out.append(body[i:])
+                break
+            inner = body[i + 2 : close]
+            nl_count = inner.count("\n")
+            if nl_count:
+                out.append("\n" * nl_count)
+                line_num += nl_count
+            i = close + 2
+            continue
+
+        nxt_pct = body.find("%", i + 1)
+        nxt_tick = body.find("`", i + 1)
+        nxt_nl = body.find("\n", i + 1)
+        nxt_bs = body.find("\\", i + 1)
+        stops = [p for p in (nxt_pct, nxt_tick, nxt_nl, nxt_bs) if p != -1]
+        end = min(stops) if stops else n
+        out.append(body[i:end])
+        i = end
+
+    return "".join(out), diags
+
+
+def _is_callout_type_char(ch: str) -> bool:
+    return ("a" <= ch <= "z") or ("A" <= ch <= "Z") or ("0" <= ch <= "9") or ch in ("_", "-")
+
+
+def parse_obsidian_alert_header(
+    first_text: str,
+) -> tuple[str, str, bool, bool, str] | None:
+    """Parse ``[!type][+-]?[ title]`` -> ``(orig_type, kind, is_details, is_open, title)``."""
+    if not first_text.startswith("[!"):
+        return None
+    rb = first_text.find("]", 2)
+    if rb == -1 or rb > 66:
+        return None
+    raw_type = first_text[2:rb]
+    if not raw_type or not all(_is_callout_type_char(c) for c in raw_type):
+        return None
+
+    pos = rb + 1
+    is_details = False
+    is_open = False
+    if pos < len(first_text) and first_text[pos] in ("-", "+"):
+        is_details = True
+        is_open = first_text[pos] == "+"
+        pos += 1
+
+    rest = first_text[pos:]
+    if rest and rest[0] not in (" ", "\t"):
+        return None
+    title_rest = rest.lstrip(" \t")
+    orig_low = raw_type.lower()
+    kind = callout_kind_for(orig_low)
+    title = title_rest if title_rest else orig_low.capitalize()
+    return orig_low, kind, is_details, is_open, title
+
+
+def _is_obsidian_tag_char(ch: str) -> bool:
+    return ch.isalpha() or ch.isdigit() or ch in ("_", "-", "/")
+
+
+def _is_valid_tag_body(body: str) -> bool:
+    if not body or body.startswith("/") or body.endswith("/") or "//" in body:
+        return False
+    return any(ch.isalpha() or ch == "_" for ch in body)
+
+
+def obsidian_inline_tags_rule(state: StateCore) -> None:
+    """Convert inline ``#tag`` and ``#nested/tag`` outside code/links/HTML to tag link tokens."""
+    if "#" not in state.src:
+        return
+
+    found_tags: list[str] = state.env.setdefault("obsidian_tags", [])
+    for tok in state.tokens:
+        if tok.type != "inline" or not tok.children:
+            continue
+
+        new_children: list[Token] = []
+        link_depth = 0
+        prev_allows_start = True
+
+        for child in tok.children:
+            if child.type == "link_open":
+                link_depth += 1
+                new_children.append(child)
+                prev_allows_start = False
+                continue
+            if child.type == "link_close":
+                if link_depth > 0:
+                    link_depth -= 1
+                new_children.append(child)
+                prev_allows_start = False
+                continue
+            if child.type in ("softbreak", "hardbreak"):
+                new_children.append(child)
+                prev_allows_start = True
+                continue
+            if child.type != "text" or link_depth > 0 or "#" not in child.content:
+                new_children.append(child)
+                if child.type == "text" and child.content:
+                    prev_allows_start = child.content[-1].isspace() or child.content[-1] == "("
+                else:
+                    prev_allows_start = False
+                continue
+
+            txt = child.content
+            n = len(txt)
+            pos = 0
+            last = 0
+            while pos < n:
+                hash_idx = txt.find("#", pos)
+                if hash_idx == -1:
+                    break
+                at_valid_boundary = (hash_idx == 0 and prev_allows_start) or (
+                    hash_idx > 0 and (txt[hash_idx - 1].isspace() or txt[hash_idx - 1] == "(")
+                )
+                if not at_valid_boundary:
+                    pos = hash_idx + 1
+                    continue
+
+                end = hash_idx + 1
+                while end < n and _is_obsidian_tag_char(txt[end]):
+                    end += 1
+                raw_body = txt[hash_idx + 1 : end].rstrip("/")
+                real_end = hash_idx + 1 + len(raw_body)
+                if not _is_valid_tag_body(raw_body):
+                    pos = hash_idx + 1
+                    continue
+
+                if hash_idx > last:
+                    pre = Token("text", "", 0)
+                    pre.content = txt[last:hash_idx]
+                    new_children.append(pre)
+
+                found_tags.append(raw_body)
+                open_t = Token("link_open", "a", 1)
+                open_t.attrSet("class", "tag")
+                open_t.meta["obsidian_tag"] = raw_body
+                open_t.meta["_resolved"] = True
+
+                label_t = Token("text", "", 0)
+                label_t.content = f"#{raw_body}"
+
+                close_t = Token("link_close", "a", -1)
+                new_children.extend([open_t, label_t, close_t])
+
+                last = real_end
+                pos = real_end
+
+            if last < n:
+                tail = Token("text", "", 0)
+                tail.content = txt[last:]
+                new_children.append(tail)
+                prev_allows_start = txt[-1].isspace() or txt[-1] == "("
+            else:
+                prev_allows_start = False
+
+        tok.children = new_children

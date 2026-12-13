@@ -21,6 +21,7 @@ class LinkGraph:
     outbound: dict[PurePosixPath, tuple[PurePosixPath, ...]]
     inbound: dict[PurePosixPath, tuple[PurePosixPath, ...]]
     home_pages: frozenset[PurePosixPath] = frozenset()
+    embed_edges: frozenset[tuple[PurePosixPath, PurePosixPath]] = frozenset()
 
     def inbound_for(self, rel: PurePosixPath) -> tuple[PurePosixPath, ...]:
         """Return sorted source page paths linking into ``rel``."""
@@ -56,6 +57,8 @@ class LinkGraph:
 def build_link_graph(
     pages: Sequence[Page],
     edges: Iterable[tuple[PurePosixPath, PurePosixPath]],
+    *,
+    embed_edges: Iterable[tuple[PurePosixPath, PurePosixPath]] = (),
 ) -> LinkGraph:
     """Construct a deterministic :class:`LinkGraph` from pages and resolved ``(src, dst)`` pairs.
 
@@ -69,6 +72,7 @@ def build_link_graph(
 
     out_sets: dict[PurePosixPath, set[PurePosixPath]] = {rel: set() for rel in page_rels}
     in_sets: dict[PurePosixPath, set[PurePosixPath]] = {rel: set() for rel in page_rels}
+    valid_embeds: set[tuple[PurePosixPath, PurePosixPath]] = set()
 
     for src, dst in edges:
         if src == dst:
@@ -78,6 +82,13 @@ def build_link_graph(
         out_sets[src].add(dst)
         in_sets[dst].add(src)
 
+    for src, dst in embed_edges:
+        if src == dst or src not in valid_rels or dst not in valid_rels:
+            continue
+        out_sets[src].add(dst)
+        in_sets[dst].add(src)
+        valid_embeds.add((src, dst))
+
     outbound = {rel: tuple(sorted(out_sets[rel], key=lambda p: p.as_posix())) for rel in page_rels}
     inbound = {rel: tuple(sorted(in_sets[rel], key=lambda p: p.as_posix())) for rel in page_rels}
     return LinkGraph(
@@ -85,6 +96,7 @@ def build_link_graph(
         outbound=outbound,
         inbound=inbound,
         home_pages=home_pages,
+        embed_edges=frozenset(valid_embeds),
     )
 
 
@@ -116,7 +128,11 @@ def graph_to_dict(
     ]
 
     edges = [
-        {"source": src.as_posix(), "target": dst.as_posix()}
+        (
+            {"source": src.as_posix(), "target": dst.as_posix(), "type": "embed"}
+            if (src, dst) in graph.embed_edges
+            else {"source": src.as_posix(), "target": dst.as_posix()}
+        )
         for src in graph.pages
         for dst in graph.outbound_for(src)
     ]

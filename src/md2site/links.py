@@ -2253,6 +2253,7 @@ def resolve_site_with_index(
     collect_page_targets: bool | None = None,
     engine: object | None = None,
     include_cache: object | None = None,
+    tag_index: object | None = None,
 ) -> SiteIndex:
     """Resolve links on ``pages`` (all ``site.pages`` if omitted) reusing ``index``."""
     if index is None:
@@ -2263,6 +2264,7 @@ def resolve_site_with_index(
     emitted_md2s011 = any(d.code == MD2S011 for d in site.diagnostics)
     seen_md2s012: set[tuple[str, str]] = set()
     graph_edges: list[tuple[PurePosixPath, PurePosixPath]] = []
+    graph_embed_edges: list[tuple[PurePosixPath, PurePosixPath]] = []
     config: Config = site.config
     ignore_globs: tuple[CompiledGlob, ...] = tuple(compile_glob(pat) for pat in config.link_ignore)
     target_pages = (
@@ -2270,13 +2272,17 @@ def resolve_site_with_index(
     )
 
     obsidian_ctx = None
+    obsidian_tag_index = tag_index
     if config.obsidian:
         from md2site.includes import IncludeCache
         from md2site.markdown import make_engine
         from md2site.obsidian import ObsidianEmbedContext
+        from md2site.tags import build_tag_index
 
         obs_engine = engine if engine is not None else make_engine(config)
         obs_cache = include_cache if isinstance(include_cache, IncludeCache) else IncludeCache()
+        if obsidian_tag_index is None:
+            obsidian_tag_index = build_tag_index(site.pages, config, [])
         obsidian_ctx = ObsidianEmbedContext(
             config=config,
             engine=obs_engine,  # type: ignore[arg-type]
@@ -2440,6 +2446,9 @@ def resolve_site_with_index(
             if collect_graph and embed_edges:
                 page_targets.update(embed_edges)
                 page.meta["_embed_targets"] = tuple(sorted(p.as_posix() for p in embed_edges))
+                graph_embed_edges.extend(
+                    (page.rel, dst) for dst in sorted(embed_edges, key=lambda p: p.as_posix())
+                )
             else:
                 page.meta.pop("_embed_targets", None)
 
@@ -2515,6 +2524,20 @@ def resolve_site_with_index(
 
                 if child.type == "link_open":
                     link_depth += 1
+                    obs_tag = child.meta.get("obsidian_tag")
+                    if obs_tag is not None:
+                        tag_name = str(obs_tag)
+                        by_name = getattr(obsidian_tag_index, "by_name", {})
+                        tinfo = by_name.get(tag_name)
+                        if tinfo is not None:
+                            tag_out = tinfo.out_rel
+                        else:
+                            slug = _base_slug(tag_name.replace("/", "-")) or "tag"
+                            tag_out = PurePosixPath(f"tags/{slug}.html")
+                        child.attrSet("href", rel_url(page.out_rel, tag_out))
+                        new_children.append(child)
+                        idx += 1
+                        continue
                     if child.meta.get("_resolved"):
                         new_children.append(child)
                         idx += 1
@@ -3087,5 +3110,5 @@ def resolve_site_with_index(
     ]
     site.diagnostics = collector.sorted_items()
     if pages is None:
-        site.graph = build_link_graph(site.pages, graph_edges)
+        site.graph = build_link_graph(site.pages, graph_edges, embed_edges=graph_embed_edges)
     return index

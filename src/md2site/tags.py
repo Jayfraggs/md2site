@@ -84,7 +84,7 @@ def build_tag_index(
         member_pages = tuple(
             sorted(grouped[name], key=lambda p: (p.title.casefold(), p.rel.as_posix()))
         )
-        base = _base_slug(name) or "tag"
+        base = _base_slug(name.replace("/", "-")) or "tag"
         candidate = base
         counter = 2
         collided = False

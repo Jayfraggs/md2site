@@ -916,15 +916,24 @@ def _build_backlinks_context(
         return None
 
     total = len(resolved_pages)
+    embed_edges = site.graph.embed_edges
     inline_items = [
-        {"title": src_p.title or src_p.rel.as_posix(), "href": rel_url(page.out_rel, src_p.out_rel)}
+        {
+            "title": src_p.title or src_p.rel.as_posix(),
+            "href": rel_url(page.out_rel, src_p.out_rel),
+            "is_embed": (src_p.rel, page.rel) in embed_edges,
+        }
         for src_p in resolved_pages[:_BACKLINKS_INLINE_LIMIT]
     ]
     rest = resolved_pages[
         _BACKLINKS_INLINE_LIMIT : _BACKLINKS_INLINE_LIMIT + _BACKLINKS_DETAILS_LIMIT
     ]
     more_items = [
-        {"title": src_p.title or src_p.rel.as_posix(), "href": rel_url(page.out_rel, src_p.out_rel)}
+        {
+            "title": src_p.title or src_p.rel.as_posix(),
+            "href": rel_url(page.out_rel, src_p.out_rel),
+            "is_embed": (src_p.rel, page.rel) in embed_edges,
+        }
         for src_p in rest
     ]
     truncated = max(0, total - (_BACKLINKS_INLINE_LIMIT + _BACKLINKS_DETAILS_LIMIT))

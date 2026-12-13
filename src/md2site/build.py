@@ -400,6 +400,10 @@ def run_pipeline(
         rel_str = page.rel.as_posix()
         cached_entry: CachedPageEntry | None = page.meta.get("_warm_cached_parse")
         if cached_entry is not None:
+            if config.obsidian and cached_entry.tags:
+                from md2site.obsidian import expand_tag_hierarchy
+
+                page.tags = expand_tag_hierarchy((*page.tags, *cached_entry.tags))
             inc_deps_by_rel[rel_str] = list(cached_entry.inc_deps)
             anchors_by_rel[rel_str] = list(cached_entry.anchors)
             outgoing_refs_by_rel[rel_str] = list(cached_entry.outgoing_refs)
@@ -425,6 +429,10 @@ def run_pipeline(
             item = par_res[rel_str]
             page.headings = list(item.headings)
             page.text = item.text
+            if config.obsidian and item.tags:
+                from md2site.obsidian import expand_tag_hierarchy
+
+                page.tags = expand_tag_hierarchy((*page.tags, *item.tags))
             page.meta["_cached_anchors"] = list(item.anchors)
             if item.parse_diags:
                 page.meta["_parse_diagnostics"] = list(item.parse_diags)
@@ -545,6 +553,9 @@ def run_pipeline(
             line_maps[r_str] = lmap
         parsed_tokens_ready.add(r_str)
 
+    # Tag index depends only on finalized page.tags from Stage A parsing
+    tag_index = build_tag_index(site.pages, config, site.diagnostics)
+
     # Resolve phase: cold path vs warm selective resolution
     resolve_fps: dict[str, str] = {}
     res_diags_by_rel: dict[str, list[Diagnostic]] = {}
@@ -555,7 +566,9 @@ def run_pipeline(
     if not collect_info:
         saved_pre_diags = list(site.diagnostics)
         site.diagnostics.clear()
-        site_index = resolve_site_with_index(site, engine=engine, include_cache=include_cache)
+        site_index = resolve_site_with_index(
+            site, engine=engine, include_cache=include_cache, tag_index=tag_index
+        )
         if line_maps:
             for idx, d in enumerate(site.diagnostics):
                 if d.line is not None:
@@ -775,6 +788,7 @@ def run_pipeline(
                 collect_page_targets=True,
                 engine=engine,
                 include_cache=include_cache,
+                tag_index=tag_index,
             )
             if line_maps:
                 for idx, d in enumerate(site.diagnostics):
@@ -860,6 +874,7 @@ def run_pipeline(
         def _ensure_site_graph() -> None:
             if site.graph is None:
                 all_edges: list[tuple[PurePosixPath, PurePosixPath]] = []
+                all_embed_edges: list[tuple[PurePosixPath, PurePosixPath]] = []
                 for p in site.pages:
                     r_s = rel_str_by_rel[p.rel]
                     gts = graph_targets_by_rel.get(r_s)
@@ -867,7 +882,12 @@ def run_pipeline(
                         src_rel = p.rel
                         for gt_s in gts:
                             all_edges.append((src_rel, PurePosixPath(gt_s)))
-                site.graph = build_link_graph(site.pages, all_edges)
+                    emb_ts = p.meta.get("_embed_targets")
+                    if emb_ts:
+                        src_rel = p.rel
+                        for emb_s in emb_ts:
+                            all_embed_edges.append((src_rel, PurePosixPath(emb_s)))
+                site.graph = build_link_graph(site.pages, all_edges, embed_edges=all_embed_edges)
 
         if not write:
             _ensure_site_graph()
@@ -896,8 +916,6 @@ def run_pipeline(
                 seen_asset_dests.add(a.dest_rel)
                 deduped_assets.append(a)
         site.assets = deduped_assets
-
-    tag_index = build_tag_index(site.pages, config, site.diagnostics)
 
     if not write:
         external_result: ExternalResult | None = None
@@ -1353,6 +1371,7 @@ def run_pipeline(
                     collect_page_targets=False,
                     engine=engine,
                     include_cache=include_cache,
+                    tag_index=tag_index,
                 )
             body_html = render(page, engine)
             full_html = render_page(site, page, body_html, session=_get_session())
