@@ -1,0 +1,104 @@
+{
+ "name": "interactive",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {
+    "glossary": "glossary.md"
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "sortable_tables",
+     "page": "tables.md",
+     "scope": "article",
+     "id": "sortable-markup",
+     "regex": [
+      "<table[^>]*class=\"sortable\"[^>]*data-sortable=\"true\"|<table[^>]*data-sortable=\"true\"[^>]*class=\"sortable\""
+     ],
+     "count": {
+      "data-sortable=\"true\"": 2,
+      "<th scope=\"col\"": 4,
+      "class=\"table-filter\"": 1,
+      "data-filterable=\"true\"": 1
+     },
+     "contains": [
+      "<div class=\"table-tools\" hidden>"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "interactive_checklists",
+     "page": "tasks.md",
+     "scope": "article",
+     "id": "interactive-task-markup",
+     "count": {
+      "data-interactive-tasks=\"true\"": 1,
+      "data-task-id=": 3
+     },
+     "regex": [
+      "data-task-id=\"[0-9a-f]{8}\"",
+      "<input[^>]*disabled"
+     ],
+     "contains": [
+      "static one"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "abbr",
+     "page": "abbr.md",
+     "scope": "article",
+     "id": "page-local-abbr",
+     "count": {
+      "<abbr title=\"Hyper Text Markup Language\">HTML</abbr>": 2,
+      "<abbr title=\"Web Hypertext Application Technology Working Group\">WHATWG</abbr>": 1
+     },
+     "contains": [
+      "<code>HTML</code>",
+      "HTMLs"
+     ],
+     "not_contains": [
+      "*[HTML]",
+      "*[WHATWG]"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "glossary",
+     "page": "abbr.md",
+     "scope": "article",
+     "id": "glossary-first-occurrence-only",
+     "count": {
+      "<abbr title=\"Application programming interface\">API</abbr>": 1,
+      "<abbr title=\"JavaScript Object Notation\">JSON</abbr>": 1
+     }
+    },
+    {
+     "type": "html",
+     "feature": "glossary",
+     "page": "abbr2.md",
+     "scope": "article",
+     "id": "glossary-per-page",
+     "count": {
+      "<abbr title=\"Application programming interface\">API</abbr>": 1
+     }
+    },
+    {
+     "type": "html",
+     "feature": "glossary",
+     "page": "glossary.md",
+     "scope": "article",
+     "id": "glossary-page-itself-untouched",
+     "not_contains": [
+      "<abbr"
+     ],
+     "contains": [
+      "<dt>API</dt>"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -203,6 +203,37 @@ def _eval_case(case: dict[str, Any], out: Path, diags: list[dict[str, Any]]) -> 
             )
         return None
 
+    if t == "search_index":
+        idx = out / "assets" / "search-index.js"
+        if not idx.exists():
+            idx = out / "assets" / "search-index-meta.js"
+        if not idx.exists():
+            return "no search index emitted"
+        raw = idx.read_text(encoding="utf-8")
+        payload = raw[raw.index("=") + 1 :].rstrip().rstrip(";")
+        data = json.loads(payload)
+        strings: list[str] = []
+
+        def _walk(x: Any) -> None:
+            if isinstance(x, str):
+                strings.append(x)
+            elif isinstance(x, dict):
+                for v in x.values():
+                    _walk(v)
+            elif isinstance(x, (list, tuple)):
+                for v in x:
+                    _walk(v)
+
+        _walk(data)
+        blob = "\n".join(strings)
+        for sub in case.get("contains", []):
+            if sub not in blob:
+                return f"search index lacks {sub!r}"
+        for sub in case.get("not_contains", []):
+            if sub in blob:
+                return f"search index unexpectedly contains {sub!r}"
+        return None
+
     if t == "files":
         for f in case.get("exists", []):
             if not (out / f).exists():
