@@ -85,6 +85,10 @@ def test_every_component_example_builds_without_diagnostics(
             '<rect width="120" height="40" fill="var(--accent)"/></svg>',
             encoding="utf-8",
         )
+    if name == "gallery":
+        (docs_dir / "item.md").write_text(
+            "---\ntags: [demo]\n---\n\n# Sample Item\n\nBody.\n", encoding="utf-8"
+        )
     (docs_dir / "index.md").write_text(f"# {comp.name}\n\n{comp.example}\n", encoding="utf-8")
     cfg = Config(docs_dir=docs_dir, output_dir=out_dir, repo_root=tmp_path)
     result = run_pipeline(cfg, write=True)

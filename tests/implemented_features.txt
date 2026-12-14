@@ -58,3 +58,6 @@ artifact_pages
 artifact_search
 artifact_links
 artifact_embed
+cards
+gallery
+components

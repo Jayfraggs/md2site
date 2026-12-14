@@ -1051,7 +1051,16 @@ def _build_backlinks_context(
         return None
 
     lookup = by_rel if by_rel is not None else (site.by_rel or {p.rel: p for p in site.pages})
-    resolved_pages = [lookup[r] for r in inbound_rels if r in lookup and not lookup[r].draft]
+    resolved_pages = [
+        lookup[r]
+        for r in inbound_rels
+        if r in lookup
+        and not lookup[r].draft
+        and (
+            site.config.gallery.backlinks_from_galleries
+            or page.rel not in lookup[r].meta.get("_gallery_only_targets", ())
+        )
+    ]
     if not resolved_pages:
         return None
 

@@ -274,6 +274,14 @@ class ArtifactsConfig:
 
 
 @dataclass(frozen=True)
+class GalleryConfig:
+    """Configuration for generated ``::: gallery`` containers."""
+
+    default_group: str = "tag"
+    backlinks_from_galleries: bool = False
+
+
+@dataclass(frozen=True)
 class Config:
     """Resolved md2site configuration."""
 
@@ -356,6 +364,7 @@ class Config:
     charts: ChartsConfig = field(default_factory=ChartsConfig)
     inline_svg: InlineSvgConfig = field(default_factory=InlineSvgConfig)
     artifacts: ArtifactsConfig = field(default_factory=ArtifactsConfig)
+    gallery: GalleryConfig = field(default_factory=GalleryConfig)
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -469,6 +478,7 @@ def default_config_dict() -> dict[str, Any]:
             "max_bytes": 5_000_000,
             "height": "80vh",
         },
+        "gallery": {"default_group": "tag", "backlinks_from_galleries": False},
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -946,6 +956,20 @@ def load_config(
         max_bytes=art_max_bytes,
         height=art_height,
     )
+    gal_dict = merged["gallery"]
+    if not isinstance(gal_dict, dict):
+        raise ConfigError("Invalid value for 'gallery': expected object")
+    gal_group = _require_str(gal_dict, "default_group", "gallery").strip().lower()
+    if gal_group not in ("tag", "folder", "status", "none"):
+        raise ConfigError(
+            "Invalid value for 'gallery.default_group': "
+            "expected 'tag', 'folder', 'status', or 'none'"
+        )
+    gal_backlinks = _require_bool(gal_dict, "backlinks_from_galleries", "gallery")
+    gallery_cfg = GalleryConfig(
+        default_group=gal_group,
+        backlinks_from_galleries=gal_backlinks,
+    )
 
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
@@ -1333,6 +1357,7 @@ def load_config(
         charts=charts_cfg,
         inline_svg=inline_svg_cfg,
         artifacts=artifacts_cfg,
+        gallery=gallery_cfg,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )

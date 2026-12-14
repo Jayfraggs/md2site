@@ -188,7 +188,10 @@ COMPONENTS: tuple[Component, ...] = (
         tier="must",
         kind="container",
         syntax="::: cards [cols=3]\\n- [Title](target.md) — Description\\n:::",
-        example="# Cards\n\nPlaceholder example.",
+        example=(
+            "::: cards cols=2\n\n- **Card One**\n  Summary text.\n\n"
+            "- **Card Two**\n  More details.\n\n:::"
+        ),
         contract=(
             '<div class="cards" data-columns="N"><a class="card" href="..."><span'
             'class="card-title">...</span><span class="card-desc">...</span></a></div>'
@@ -198,7 +201,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Standard <a> links in a responsive CSS grid; clear focus ring.",
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="sortable_tables",
@@ -357,7 +360,10 @@ COMPONENTS: tuple[Component, ...] = (
         tier="must",
         kind="artifact",
         syntax='artifacts.paths globs or <meta name="md2site:artifact" content="true">',
-        example="# Artifact Pages\n\nHTML files with md2site:artifact meta are discovered automatically.",
+        example=(
+            "# Artifact Pages\n\n"
+            "HTML files with md2site:artifact meta are discovered automatically."
+        ),
         contract=(
             "HTML artifact discovered as a first-class Site page with nav, metadata,and raw copy."
         ),
@@ -425,7 +431,7 @@ COMPONENTS: tuple[Component, ...] = (
             "::: gallery from=DIR [group=tag|folder|status|none]"
             "[sort=title|date|order|path] [limit=N] [cols=N]"
         ),
-        example="# Gallery\n\nPlaceholder example.",
+        example="::: gallery from=. group=tag\n:::",
         contract=(
             '<div class="gallery" data-group-by="tag"><nav class="gallery-nav"'
             'aria-label="Groups">...</nav><section class="gallery-group"><h2>GROUP'
@@ -437,7 +443,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y='Group jump nav has aria-label="Groups"; each group is a <section> with heading.',
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="components",
@@ -451,7 +457,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Every component satisfies WCAG 2.1 AA contrast, keyboard, and forced-colors rules.",
         search_text="per component",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
 )
 

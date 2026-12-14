@@ -166,6 +166,10 @@ order: 3
     "max_bytes": 5000000,
     "height": "80vh"
   },
+  "gallery": {
+    "default_group": "tag",
+    "backlinks_from_galleries": false
+  },
   "search": {
     "enabled": true,
     "body_chars": 6000,

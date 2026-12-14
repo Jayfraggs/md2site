@@ -2264,6 +2264,9 @@ def resolve_site_with_index(
     tag_index: object | None = None,
 ) -> SiteIndex:
     """Resolve links on ``pages`` (all ``site.pages`` if omitted) reusing ``index``."""
+    from md2site.ext_gallery import expand_galleries
+
+    expand_galleries(site)
     if index is None:
         index = build_index(site)
     collector = Collector(site.diagnostics)

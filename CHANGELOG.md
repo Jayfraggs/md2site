@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Build-time SVG charts (`chartmath.py`, `ext_charts.py`) supporting `bar`, `hbar`, `line`, `sparkline`, and `stacked=true` from CSV or JSON with deterministic `Decimal` formatting, `--chart-1..8` + non-colour hatch/dash encodings, `<details class="chart-data">` table fallbacks, `MD2S024` error fallbacks, and `::: stats` metric cards (`MD2S025`).
 - Safe inline SVG sanitizer (`svgsafe.py`) under `html_policy: sanitize` (allowlisted elements/attributes/styles, canonical attribute case restoration, 5,000-element / 500 KB / 64-depth caps, `aria-hidden="true"` for decorative SVGs, `MD2S021` diagnostics) and `![alt](x.svg){ .inline }` `<figure class="svg-figure">` embedding with **Copy SVG** in `components.js`.
 - First-class HTML artifact pages (`artifacts.py`, `templates/artifact.html`): discovery (`auto` / `true` / `false`, `MD2S027`), `<meta name="md2site:*">` + optional `.html.md` sidecar, search indexing, internal/resource link checking (`MD2S001`/`MD2S002`/`MD2S005`/`MD2S023`), `embed` sandboxed `<iframe>` (opaque origin by default, `name.raw.html`, hash forwarding, fullscreen/copy-link) and `standalone` mode.
+- Cards and generated galleries (`ext_components.py`, `ext_gallery.py`): `::: cards [cols=N]` responsive grids (with non-link cards and nested-link flattening) and `::: gallery from=DIR` grouped by `tag`/`folder`/`status`/`none` with jump navigation, Unicode tag merging, `500`-card cap, graph inbound links, and `docs/galleries.md`.
 
 ## [0.4.0] - 2026-12-13
 

@@ -496,7 +496,7 @@ def _container_rule(state: StateBlock, startLine: int, endLine: int, silent: boo
         state.line = next_line + (1 if auto_closed else 0)
         return True
 
-    if orig_low in ("steps", "compare", "timeline", "stats"):
+    if orig_low in ("steps", "compare", "timeline", "stats", "cards", "gallery"):
         tok_open = state.push("component_container_open", "div", 1)
         tok_open.markup = ":" * marker_count
         tok_open.block = True
@@ -506,16 +506,16 @@ def _container_rule(state: StateBlock, startLine: int, endLine: int, silent: boo
             "line": startLine + 1,
         }
         tok_open.map = [startLine, next_line]
+        inner_level = state.level
         try:
             state.parentType = "container"
             state.lineMax = next_line
-            state.level = old_level + 1
             if startLine + 1 < next_line:
                 state.md.block.tokenize(state, startLine + 1, next_line)
         finally:
             state.parentType = old_parent
             state.lineMax = old_line_max
-            state.level = old_level
+            state.level = inner_level
         tok_close = state.push("component_container_close", "div", -1)
         tok_close.markup = ":" * marker_count
         tok_close.block = True

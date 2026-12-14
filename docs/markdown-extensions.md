@@ -213,3 +213,7 @@ Use ```` ```chart type=bar|hbar|line|sparkline ... ```` with CSV or JSON array d
 ## Inline SVG Figures (`{ .inline }`) {#svg-figure}
 
 Attach `{ .inline }` to a local `.svg` image (`![Alt text](figs/diagram.svg "Caption"){ .inline }`) to inline the SVG inside `<figure class="svg-figure">` with an optional `<figcaption>` and a progressive **Copy SVG** button. Inline SVGs are always sanitized through [the SVG allowlist](security.md#safe-inline-svg-svgsafepy) (even under `html_policy: allow`, unless `inline_svg.trust: true`) and fall back to `<img>` with `MD2S002`/`MD2S021` if missing or over `inline_svg.max_kb` (default `256` KB).
+
+## Cards (`::: cards`) & Galleries (`::: gallery`) {#cards}
+
+Use `::: cards [cols=N]` with a bullet list (`- [Title](target.md) Description`) to render a responsive `<div class="cards">` grid (items without a leading link render as `<div class="card">`). Use `::: gallery from=DIR [group=tag|folder|status|none]` to generate a grouped card grid over pages and HTML artifacts (see [Galleries](galleries.md)).

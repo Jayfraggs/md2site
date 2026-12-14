@@ -654,3 +654,55 @@ def test_v05_artifacts_linearity(tmp_path: Path) -> None:
     deep = "<html><body>" + ("<div>" * 600) + "x" + ("</div>" * 600) + "</body></html>"
     res_deep = parse_artifact_html(deep, tmp_path / "deep.html")
     assert res_deep.error is not None
+
+
+def test_v05_gallery_linearity(tmp_path: Path) -> None:
+    from pathlib import PurePosixPath
+
+    from markdown_it.token import Token
+
+    from md2site.config import Config
+    from md2site.ext_gallery import expand_galleries, parse_gallery_params
+    from md2site.model import Page, Site
+
+    assert_linearish(parse_gallery_params, lambda n: "from=a " + "cols=3 " * max(1, n // 7))
+
+    # 5,000-page gallery grouping in O(n log n)
+    cfg = Config(docs_dir=tmp_path, output_dir=tmp_path / "_site")
+    pages = [
+        Page(
+            src=tmp_path / f"items/p{i:04d}.md",
+            rel=PurePosixPath(f"items/p{i:04d}.md"),
+            out_rel=PurePosixPath(f"items/p{i:04d}.html"),
+            title=f"Page {i:04d}",
+            order=float(i),
+            hidden=False,
+            draft=False,
+            aliases=(),
+            tags=(f"tag{i % 20}",),
+            meta={},
+        )
+        for i in range(5000)
+    ]
+    gal_tok = Token("gallery_block", "div", 0)
+    gal_tok.block = True
+    gal_tok.meta = {"params": "from=items group=tag", "line": 3}
+    gal_page = Page(
+        src=tmp_path / "index.md",
+        rel=PurePosixPath("index.md"),
+        out_rel=PurePosixPath("index.html"),
+        title="Index",
+        order=None,
+        hidden=False,
+        draft=False,
+        aliases=(),
+        tags=(),
+        meta={},
+        tokens=[gal_tok],
+    )
+    pages.append(gal_page)
+    site = Site(cfg, pages, [], {p.rel: p for p in pages}, [], [])
+    t0 = time.perf_counter()
+    expand_galleries(site)
+    assert time.perf_counter() - t0 < 2.0
+    assert 'class="gallery"' in gal_tok.content

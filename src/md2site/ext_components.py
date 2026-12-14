@@ -748,6 +748,182 @@ def transform_stats_tokens(
     return out
 
 
+def _strip_nested_links(children: list[Token]) -> list[Token]:
+    return [c for c in children if c.type not in ("link_open", "link_close")]
+
+
+def transform_cards_tokens(
+    inner_tokens: list[Token],
+    *,
+    title_arg: str,
+    container_line: int,
+    block_diags: list[tuple[int, str, str | None]],
+) -> list[Token]:
+    """Transform ``::: cards [cols=N]`` inner tokens into card grid tokens."""
+    cols: int | None = None
+    for part in title_arg.split():
+        if "=" in part:
+            k, v = part.split("=", 1)
+            if k.strip().lower() == "cols":
+                try:
+                    c_val = int(v.strip())
+                    if 1 <= c_val <= 12:
+                        cols = c_val
+                    else:
+                        block_diags.append(
+                            (
+                                container_line,
+                                MD2S025,
+                                f"Invalid cards cols={v!r}; expected 1..12",
+                                "::: cards",
+                            )
+                        )
+                except ValueError:
+                    block_diags.append(
+                        (
+                            container_line,
+                            MD2S025,
+                            f"Invalid cards cols={v!r}; expected integer",
+                            "::: cards",
+                        )
+                    )
+            else:
+                block_diags.append(
+                    (
+                        container_line,
+                        MD2S021,
+                        f"Unknown cards parameter {k!r} ignored",
+                        k,
+                    )
+                )
+        elif part.strip():
+            block_diags.append(
+                (
+                    container_line,
+                    MD2S021,
+                    f"Unknown cards argument {part!r} ignored",
+                    part,
+                )
+            )
+
+    if not inner_tokens:
+        return _make_fallback(
+            inner_tokens,
+            container_line=container_line,
+            message="'::: cards' requires a bullet list",
+            target="::: cards",
+            block_diags=block_diags,
+        )
+
+    base_level = min(t.level for t in inner_tokens)
+    list_opens = [
+        idx
+        for idx, t in enumerate(inner_tokens)
+        if t.type == "bullet_list_open" and t.level == base_level
+    ]
+    if len(list_opens) != 1:
+        return _make_fallback(
+            inner_tokens,
+            container_line=container_line,
+            message="'::: cards' requires a single bullet list",
+            target="::: cards",
+            block_diags=block_diags,
+        )
+
+    list_open_idx = list_opens[0]
+    list_close_idx = _find_matching_close_idx(inner_tokens, list_open_idx, "bullet_list_close")
+    items = _split_top_level_list_items(inner_tokens, list_open_idx, list_close_idx)
+    if not items:
+        return _make_fallback(
+            inner_tokens,
+            container_line=container_line,
+            message="'::: cards' list has no items",
+            target="::: cards",
+            block_diags=block_diags,
+        )
+
+    out: list[Token] = []
+    cards_open = Token("cards_open", "div", 1)
+    cards_open.block = True
+    cards_open.meta = {"columns": cols}
+    out.append(cards_open)
+
+    for item_open_idx, item_close_idx in items:
+        item_body = list(inner_tokens[item_open_idx + 1 : item_close_idx])
+        first_inline: Token | None = None
+        for t in item_body:
+            if t.type == "inline":
+                first_inline = t
+                break
+
+        children = list(first_inline.children or []) if first_inline is not None else []
+        if children and children[0].type == "link_open":
+            link_open = children[0]
+            link_close_idx = -1
+            depth = 0
+            for ci, ch in enumerate(children):
+                if ch.type == "link_open":
+                    depth += 1
+                elif ch.type == "link_close":
+                    depth -= 1
+                    if depth == 0:
+                        link_close_idx = ci
+                        break
+            if link_close_idx != -1:
+                title_ch = children[1:link_close_idx]
+                rest_ch = children[link_close_idx + 1 :]
+                while rest_ch and rest_ch[0].type in ("softbreak", "hardbreak"):
+                    rest_ch = rest_ch[1:]
+                if rest_ch and rest_ch[0].type == "text" and not rest_ch[0].content.strip():
+                    rest_ch = rest_ch[1:]
+
+                thumb_tok: Token | None = None
+                filtered_rest: list[Token] = []
+                for rc in _strip_nested_links(rest_ch):
+                    if thumb_tok is None and rc.type == "image":
+                        thumb_tok = rc
+                        thumb_tok.attrSet("class", "card-thumb")
+                        thumb_tok.attrSet("loading", "lazy")
+                        thumb_tok.content = ""
+                    else:
+                        filtered_rest.append(rc)
+
+                card_link_open = Token("link_open", "a", 1)
+                card_link_open.attrs = dict(link_open.attrs or {})
+                existing_cls = str(card_link_open.attrGet("class") or "").strip()
+                card_link_open.attrSet("class", f"card {existing_cls}".strip())
+                card_link_open.map = link_open.map
+
+                card_inline = Token("inline", "", 0)
+                inline_kids: list[Token] = [card_link_open]
+                if thumb_tok is not None:
+                    inline_kids.append(thumb_tok)
+                t_open = Token("card_title_open", "span", 1)
+                inline_kids.append(t_open)
+                inline_kids.extend(title_ch)
+                inline_kids.append(Token("card_title_close", "span", -1))
+
+                if filtered_rest:
+                    inline_kids.append(Token("card_desc_open", "span", 1))
+                    inline_kids.extend(filtered_rest)
+                    inline_kids.append(Token("card_desc_close", "span", -1))
+
+                inline_kids.append(Token("link_close", "a", -1))
+                card_inline.children = inline_kids
+                card_inline.content = _inline_plain_text(card_inline)
+                out.append(card_inline)
+                continue
+
+        card_div_open = Token("card_div_open", "div", 1)
+        card_div_open.block = True
+        out.append(card_div_open)
+        out.extend(item_body)
+        out.append(Token("card_div_close", "div", -1))
+
+    out.append(Token("cards_close", "div", -1))
+    return out
+
+
 def components_core_rule(state: Any) -> None:
     """Transform ``component_container_open``..``component_container_close`` blocks."""
     tokens: list[Token] = state.tokens
@@ -790,6 +966,18 @@ def components_core_rule(state: Any) -> None:
                 out.extend(
                     transform_stats_tokens(inner, container_line=c_line, block_diags=block_diags)
                 )
+            elif kind == "cards":
+                out.extend(
+                    transform_cards_tokens(
+                        inner, title_arg=title, container_line=c_line, block_diags=block_diags
+                    )
+                )
+            elif kind == "gallery":
+                gal_tok = Token("gallery_block", "div", 0)
+                gal_tok.block = True
+                gal_tok.meta = {"params": title, "line": c_line}
+                gal_tok.map = tok.map
+                out.append(gal_tok)
             else:
                 out.extend(inner)
             i = close_idx + 1
@@ -966,6 +1154,28 @@ def register_component_renderers(md: Any) -> None:
     def _r_div_close(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
         return "</div>\n"
 
+    def _r_cards_open(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        cols = tokens[idx].meta.get("columns")
+        c_attr = f' data-columns="{int(cols)}"' if cols else ""
+        return f'<div class="cards"{c_attr}>\n'
+
+    def _r_card_div_open(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return '<div class="card">\n'
+
+    def _r_card_title_open(
+        tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]
+    ) -> str:
+        return '<span class="card-title">'
+
+    def _r_card_desc_open(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return '<span class="card-desc">'
+
+    def _r_span_close(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return "</span>"
+
+    def _r_gallery_block(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return str(tokens[idx].content)
+
     rules = md.renderer.rules
     rules["component_fallback_open"] = _r_fallback_open
     rules["component_fallback_close"] = _r_fallback_close
@@ -1004,3 +1214,12 @@ def register_component_renderers(md: Any) -> None:
     rules["stat_label_close"] = _r_div_close
     rules["stat_delta_open"] = _r_stat_delta_open
     rules["stat_delta_close"] = _r_stat_delta_close
+    rules["cards_open"] = _r_cards_open
+    rules["cards_close"] = _r_div_close
+    rules["card_div_open"] = _r_card_div_open
+    rules["card_div_close"] = _r_div_close
+    rules["card_title_open"] = _r_card_title_open
+    rules["card_title_close"] = _r_span_close
+    rules["card_desc_open"] = _r_card_desc_open
+    rules["card_desc_close"] = _r_span_close
+    rules["gallery_block"] = _r_gallery_block

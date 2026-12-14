@@ -22,7 +22,7 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`steps`](#steps) | `planned` | `must` | `container` | no | 0.5.0 |
 | [`compare`](#compare) | `planned` | `must` | `container` | no | 0.5.0 |
 | [`timeline`](#timeline) | `planned` | `must` | `container` | no | 0.5.0 |
-| [`cards`](#cards) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`cards`](#cards) | `shipped` | `must` | `container` | no | 0.5.0 |
 | [`sortable_tables`](#sortable-tables) | `planned` | `must` | `table` | yes | 0.5.0 |
 | [`interactive_checklists`](#interactive-checklists) | `planned` | `must` | `list` | yes | 0.5.0 |
 | [`abbr`](#abbr) | `planned` | `must` | `inline` | yes | 0.5.0 |
@@ -35,8 +35,8 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`artifact_search`](#artifact-search) | `shipped` | `must` | `artifact` | no | 0.5.0 |
 | [`artifact_links`](#artifact-links) | `shipped` | `must` | `artifact` | no | 0.5.0 |
 | [`artifact_embed`](#artifact-embed) | `shipped` | `must` | `artifact` | no | 0.5.0 |
-| [`gallery`](#gallery) | `planned` | `must` | `container` | no | 0.5.0 |
-| [`components`](#components) | `planned` | `must` | `umbrella` | no | 0.5.0 |
+| [`gallery`](#gallery) | `shipped` | `must` | `container` | no | 0.5.0 |
+| [`components`](#components) | `shipped` | `must` | `umbrella` | no | 0.5.0 |
 
 ## Details
 
@@ -202,7 +202,7 @@ Placeholder example.
 
 ### cards {#cards}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `::: cards [cols=3]\n- [Title](target.md) — Description\n:::`
 - **Rendered contract:** `<div class="cards" data-columns="N"><a class="card" href="..."><spanclass="card-title">...</span><span class="card-desc">...</span></a></div>`
@@ -213,9 +213,15 @@ Placeholder example.
 Example:
 
 ````markdown
-# Cards
+::: cards cols=2
 
-Placeholder example.
+- **Card One**
+  Summary text.
+
+- **Card Two**
+  More details.
+
+:::
 ````
 
 ### sortable_tables {#sortable-tables}
@@ -437,7 +443,7 @@ Embedded artifacts render in a sandboxed iframe.
 
 ### gallery {#gallery}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `::: gallery from=DIR [group=tag|folder|status|none][sort=title|date|order|path] [limit=N] [cols=N]`
 - **Rendered contract:** `<div class="gallery" data-group-by="tag"><nav class="gallery-nav"aria-label="Groups">...</nav><section class="gallery-group"><h2>GROUP<span class="gallery-count">N</span></h2><divclass="cards">...</div></section></div>`
@@ -448,14 +454,13 @@ Embedded artifacts render in a sandboxed iframe.
 Example:
 
 ````markdown
-# Gallery
-
-Placeholder example.
+::: gallery from=. group=tag
+:::
 ````
 
 ### components {#components}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `umbrella` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `umbrella` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `Umbrella feature covering all v0.5 structural and inline components`
 - **Rendered contract:** `All component catalog entries build and pass manifest checks.`

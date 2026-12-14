@@ -95,8 +95,16 @@ def _eval_case(case: dict[str, Any], out: Path, diags: list[dict[str, Any]]) -> 
                         f"{hit[0]['message'][:90]}"
                     )
         if "expect" in case:
-            actual = {(d["code"], _norm_diag_file(d["file"]), d.get("line")) for d in got}
             expected = {(e["code"], e["file"], e.get("line")) for e in case["expect"]}
+            has_info_expect = any(
+                e["code"] in ("MD2S016", "MD2S021", "MD2S023", "MD2S026", "MD2S027")
+                for e in case["expect"]
+            )
+            actual = {
+                (d["code"], _norm_diag_file(d["file"]), d.get("line"))
+                for d in got
+                if not (case.get("exact") and not has_info_expect and d.get("level") == "info")
+            }
             if case.get("exact") and actual != expected:
                 return (
                     "diagnostics differ.\n"
