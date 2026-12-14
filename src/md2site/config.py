@@ -222,6 +222,14 @@ class TablesConfig:
 
 
 @dataclass(frozen=True)
+class ChartsConfig:
+    """Configuration for build-time SVG charts."""
+
+    max_points: int = 5000
+    max_per_page: int = 200
+
+
+@dataclass(frozen=True)
 class Config:
     """Resolved md2site configuration."""
 
@@ -301,6 +309,7 @@ class Config:
     interactive_tasks: str = "opt-in"
     glossary: str = ""
     tables: TablesConfig = field(default_factory=TablesConfig)
+    charts: ChartsConfig = field(default_factory=ChartsConfig)
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -402,6 +411,7 @@ def default_config_dict() -> dict[str, Any]:
         "interactive_tasks": "opt-in",
         "glossary": "",
         "tables": {"sortable_max_rows": 5000},
+        "charts": {"max_points": 5000, "max_per_page": 200},
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -805,6 +815,19 @@ def load_config(
     if sortable_max_rows < 0:
         raise ConfigError("Invalid value for 'tables.sortable_max_rows': must be >= 0")
     tables_cfg = TablesConfig(sortable_max_rows=sortable_max_rows)
+    charts_dict = merged["charts"]
+    if not isinstance(charts_dict, dict):
+        raise ConfigError("Invalid value for 'charts': expected object")
+    charts_max_points = _require_int(charts_dict, "max_points", "charts")
+    if charts_max_points < 1:
+        raise ConfigError("Invalid value for 'charts.max_points': must be >= 1")
+    charts_max_per_page = _require_int(charts_dict, "max_per_page", "charts")
+    if charts_max_per_page < 1:
+        raise ConfigError("Invalid value for 'charts.max_per_page': must be >= 1")
+    charts_cfg = ChartsConfig(
+        max_points=charts_max_points,
+        max_per_page=charts_max_per_page,
+    )
 
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
@@ -1189,6 +1212,7 @@ def load_config(
         interactive_tasks=interactive_tasks,
         glossary=glossary_path,
         tables=tables_cfg,
+        charts=charts_cfg,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )

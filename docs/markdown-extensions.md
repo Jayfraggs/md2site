@@ -205,3 +205,7 @@ Attach `{ .interactive }` after a task list (or set `interactive_tasks: "all"` /
 ## Abbreviations (`*[ABBR]: Expansion`) & Site Glossary (`glossary`) {#abbreviations}
 
 Define page-local abbreviations anywhere outside code fences with `*[ABBR]: Expansion`. Whole-word, case-sensitive matches are wrapped in `<abbr title="Expansion">ABBR</abbr>` in paragraphs, lists, tables, and blockquotes (never inside headings, links, code, `<dt>`, or existing `<abbr>`/`<kbd>`). Set `"glossary": "glossary.md"` in config to apply `<dt>`/`<dd>` terms site-wide on the first occurrence per page (overridden by page-local definitions; opt out per page with `glossary: false` or wrap all occurrences with `glossary_all: true`).
+
+## Charts (`chart`) & Stats (`::: stats`) {#charts}
+
+Use ```` ```chart type=bar|hbar|line|sparkline ... ```` with CSV or JSON array data to render deterministic, accessible inline SVG charts with a `<details class="chart-data">` table fallback and zero runtime JS (see [Charts & Stats](charts.md)). Use `::: stats` with bullet items (`**value** label` + delta line `{ .good | .bad | .neutral }`) for metric card rows.

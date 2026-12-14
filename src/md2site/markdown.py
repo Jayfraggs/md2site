@@ -1012,6 +1012,8 @@ def make_engine(config: Config) -> MarkdownIt:
             "md2site_sortable_max_rows": config.tables.sortable_max_rows,
             "md2site_interactive_tasks": config.interactive_tasks,
             "md2site_site_id": config.site_id,
+            "md2site_charts_max_points": config.charts.max_points,
+            "md2site_charts_max_per_page": config.charts.max_per_page,
         },
     ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
@@ -1278,8 +1280,10 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["tldr_close"] = _render_tldr_close
     register_component_renderers(md)
     from md2site.ext_abbr import register_abbr_renderer
+    from md2site.ext_charts import register_chart_renderers
 
     register_abbr_renderer(md)
+    register_chart_renderers(md)
     md.renderer.rules["container_raw_open"] = _render_container_raw_open
     md.renderer.rules["container_raw_close"] = _render_container_raw_close
     md.renderer.rules["tabs_open"] = _render_tabs_open
@@ -1330,6 +1334,11 @@ def _extract_plain_text(tokens: Sequence[Token]) -> str:
                 cleaned_lbl = " ".join(str(tab_lbl).split())
                 if cleaned_lbl:
                     chunks.append(cleaned_lbl)
+            continue
+        if token.type == "chart_block":
+            chart_txt = str((token.meta or {}).get("search_text", "")).strip()
+            if chart_txt:
+                chunks.append(chart_txt)
             continue
         if token.type != "inline":
             continue
@@ -1528,6 +1537,22 @@ def parse(
     has_mermaid = _offset_token_maps(tokens, offset) and bool(
         engine.options.get("md2site_mermaid", True)
     )
+
+    if any(
+        t.type == "fence"
+        and t.info.lstrip()[:5].lower() == "chart"
+        and (len(t.info.lstrip()) == 5 or t.info.lstrip()[5].isspace())
+        for t in tokens
+    ):
+        from md2site.ext_charts import transform_chart_tokens
+
+        tokens = transform_chart_tokens(
+            tokens,
+            page_rel=page_rel_str,
+            max_points=int(engine.options.get("md2site_charts_max_points", 5000)),
+            max_per_page=int(engine.options.get("md2site_charts_max_per_page", 200)),
+            block_diags=env.setdefault("block_diagnostics", []),
+        )
 
     if "md2site-ignore" in body:
         from md2site.suppress import extract_inline_suppressions

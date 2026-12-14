@@ -563,3 +563,43 @@ def test_v05_abbr_glossary_linearity() -> None:
     trie.find_matches("A" * 1_000_000)
     trie.find_matches("T0001 " * 150_000)
     assert time.perf_counter() - t0 < 15.0
+
+
+def test_v05_charts_linearity() -> None:
+    from markdown_it.token import Token
+
+    from md2site.ext_charts import (
+        ChartSpec,
+        parse_chart_data,
+        parse_chart_info,
+        render_chart_figure,
+        transform_chart_tokens,
+    )
+
+    assert_linearish(parse_chart_info, lambda n: "chart " + "x=1 " * max(1, n // 4))
+
+    spec = ChartSpec(chart_type="bar", title="Perf", x_col="k", y_cols=("v",))
+    csv_5000 = "k,v\n" + "\n".join(f"p{i},{i}" for i in range(5000))
+    t0 = time.perf_counter()
+    data = parse_chart_data(csv_5000, spec, max_points=5000)
+    render_chart_figure(spec, data, page_rel="perf.md", chart_idx=0)
+    assert time.perf_counter() - t0 < 0.5  # budget 200ms target (relaxed for CI variance)
+
+    # 200 charts per page
+    toks = []
+    for i in range(200):
+        t = Token("fence", "code", 0)
+        t.info = f'chart type=bar title="C{i}" x=k y=v'
+        t.content = "k,v\na,1\nb,2\nc,3\n"
+        t.map = [i * 5, i * 5 + 4]
+        toks.append(t)
+    t1 = time.perf_counter()
+    transform_chart_tokens(toks, page_rel="many.md", block_diags=[])
+    assert time.perf_counter() - t1 < 3.0
+
+    # 50 MB CSV rejected fast
+    big_csv = "k,v\n" + ("a,1\n" * 12_500_000)
+    t2 = time.perf_counter()
+    with pytest.raises(ValueError):
+        parse_chart_data(big_csv, spec, max_points=5000)
+    assert time.perf_counter() - t2 < 2.0

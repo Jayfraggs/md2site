@@ -50,3 +50,5 @@ sortable_tables
 interactive_checklists
 abbr
 glossary
+charts
+stats

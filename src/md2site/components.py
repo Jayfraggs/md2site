@@ -279,7 +279,9 @@ COMPONENTS: tuple[Component, ...] = (
         tier="must",
         kind="fence",
         syntax="```chart type=bar title=...\\nlabel,value\\nA,10\\n```",
-        example="# Charts\n\nPlaceholder example.",
+        example=(
+            '```chart type=bar title="Latency (ms)" x=week y=p95\nweek,p95\nW1,210\nW2,184\n```'
+        ),
         contract=(
             '<figure class="chart chart-bar" data-chart-type="bar"><svg role="img"'
             'aria-labelledby="...">...</svg><details class="chart-data"><summary>Data'
@@ -290,14 +292,14 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Inline SVG with <title>/<desc> and accessible <details> data table fallback.",
         search_text="title, caption, and table text included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="stats",
         tier="must",
         kind="container",
         syntax="::: stats\\n- **99.9%** Uptime\\n  +0.1% vs last week {.good}\\n:::",
-        example="# Stats\n\nPlaceholder example.",
+        example=("::: stats\n- **184 ms** API p95 latency\n  ↓ 12% wk/wk { .good }\n:::"),
         contract=(
             '<div class="stats"><div class="stat" data-trend="good"><div'
             'class="stat-value">...</div><div class="stat-label">...</div><div'
@@ -308,7 +310,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Readable key/value cards; trend indicated by text and data-trend, not colour alone.",
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="safe_svg",

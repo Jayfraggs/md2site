@@ -27,8 +27,8 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`interactive_checklists`](#interactive-checklists) | `planned` | `must` | `list` | yes | 0.5.0 |
 | [`abbr`](#abbr) | `planned` | `must` | `inline` | yes | 0.5.0 |
 | [`glossary`](#glossary) | `planned` | `must` | `meta` | yes | 0.5.0 |
-| [`charts`](#charts) | `planned` | `must` | `fence` | no | 0.5.0 |
-| [`stats`](#stats) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`charts`](#charts) | `shipped` | `must` | `fence` | no | 0.5.0 |
+| [`stats`](#stats) | `shipped` | `must` | `container` | no | 0.5.0 |
 | [`safe_svg`](#safe-svg) | `planned` | `must` | `inline` | no | 0.5.0 |
 | [`svg_figure`](#svg-figure) | `planned` | `must` | `inline` | yes | 0.5.0 |
 | [`artifact_pages`](#artifact-pages) | `planned` | `must` | `artifact` | no | 0.5.0 |
@@ -291,7 +291,7 @@ Placeholder example.
 
 ### charts {#charts}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** ````chart type=bar title=...\nlabel,value\nA,10\n````
 - **Rendered contract:** `<figure class="chart chart-bar" data-chart-type="bar"><svg role="img"aria-labelledby="...">...</svg><details class="chart-data"><summary>Datatable</summary><table>...</table></details></figure>`
@@ -302,14 +302,16 @@ Placeholder example.
 Example:
 
 ````markdown
-# Charts
-
-Placeholder example.
+```chart type=bar title="Latency (ms)" x=week y=p95
+week,p95
+W1,210
+W2,184
+```
 ````
 
 ### stats {#stats}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `::: stats\n- **99.9%** Uptime\n  +0.1% vs last week {.good}\n:::`
 - **Rendered contract:** `<div class="stats"><div class="stat" data-trend="good"><divclass="stat-value">...</div><div class="stat-label">...</div><divclass="stat-delta">...</div></div></div>`
@@ -320,9 +322,10 @@ Placeholder example.
 Example:
 
 ````markdown
-# Stats
-
-Placeholder example.
+::: stats
+- **184 ms** API p95 latency
+  ↓ 12% wk/wk { .good }
+:::
 ````
 
 ### safe_svg {#safe-svg}

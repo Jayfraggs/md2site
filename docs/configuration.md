@@ -139,6 +139,10 @@ order: 3
   "tables": {
     "sortable_max_rows": 5000
   },
+  "charts": {
+    "max_points": 5000,
+    "max_per_page": 200
+  },
   "search": {
     "enabled": true,
     "body_chars": 6000,

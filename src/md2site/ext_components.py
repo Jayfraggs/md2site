@@ -15,6 +15,7 @@ from md2site.pageheader import FileChip
 from md2site.slug import _base_slug as slugify
 
 _LEVEL_CLASSES = frozenset({"danger", "success", "warning", "info"})
+_TREND_CLASSES = frozenset({"good", "bad", "neutral"})
 _ISO_DATE_RE = re.compile(
     r"^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?$"
 )
@@ -591,6 +592,162 @@ def transform_timeline_tokens(
     return out
 
 
+def transform_stats_tokens(
+    inner_tokens: list[Token],
+    *,
+    container_line: int,
+    block_diags: list[tuple[int, str, str | None]],
+) -> list[Token]:
+    """Transform ``::: stats`` inner tokens into metric card tokens."""
+    if not inner_tokens:
+        return _make_fallback(
+            inner_tokens,
+            container_line=container_line,
+            message="'::: stats' requires a bullet list of metric items",
+            target="::: stats",
+            block_diags=block_diags,
+        )
+
+    base_level = min(t.level for t in inner_tokens)
+    list_opens = [
+        idx
+        for idx, t in enumerate(inner_tokens)
+        if t.type == "bullet_list_open" and t.level == base_level
+    ]
+    if len(list_opens) != 1:
+        return _make_fallback(
+            inner_tokens,
+            container_line=container_line,
+            message="'::: stats' requires a single bullet list",
+            target="::: stats",
+            block_diags=block_diags,
+        )
+
+    list_open_idx = list_opens[0]
+    list_close_idx = _find_matching_close_idx(inner_tokens, list_open_idx, "bullet_list_close")
+    items = _split_top_level_list_items(inner_tokens, list_open_idx, list_close_idx)
+    if not items:
+        return _make_fallback(
+            inner_tokens,
+            container_line=container_line,
+            message="'::: stats' list has no items",
+            target="::: stats",
+            block_diags=block_diags,
+        )
+
+    out: list[Token] = []
+    stats_open = Token("stats_open", "div", 1)
+    stats_open.block = True
+    out.append(stats_open)
+
+    for item_open_idx, item_close_idx in items:
+        item_open = inner_tokens[item_open_idx]
+        item_line = (item_open.map[0] + 1) if item_open.map else container_line
+        cls_tokens = [c for c in (item_open.attrGet("class") or "").split() if c]
+        trend_val: str | None = None
+        for cls_name in cls_tokens:
+            if cls_name in _TREND_CLASSES:
+                if trend_val is None:
+                    trend_val = cls_name
+            else:
+                block_diags.append(
+                    (
+                        item_line,
+                        MD2S021,
+                        f"Ignored unknown stat item class '.{cls_name}'",
+                        cls_name,
+                    )
+                )
+
+        item_body = list(inner_tokens[item_open_idx + 1 : item_close_idx])
+        if (
+            len(item_body) < 3
+            or item_body[0].type != "paragraph_open"
+            or item_body[1].type != "inline"
+            or item_body[2].type != "paragraph_close"
+        ):
+            return _make_fallback(
+                inner_tokens,
+                container_line=container_line,
+                message="Each '::: stats' item must start with '**value** label'",
+                target="::: stats",
+                block_diags=block_diags,
+            )
+
+        value_ch, rest_ch = _extract_leading_strong(list(item_body[1].children or []))
+        if not value_ch:
+            return _make_fallback(
+                inner_tokens,
+                container_line=item_line,
+                message="Each '::: stats' item must begin with a '**value**'",
+                target="::: stats",
+                block_diags=block_diags,
+            )
+
+        # Split rest_ch at the first softbreak / hardbreak
+        label_ch: list[Token] = []
+        delta_ch: list[Token] = []
+        seen_break = False
+        for ch in rest_ch:
+            if not seen_break and ch.type in ("softbreak", "hardbreak"):
+                seen_break = True
+                continue
+            if seen_break:
+                delta_ch.append(ch)
+            else:
+                label_ch.append(ch)
+
+        if label_ch and label_ch[0].type == "text":
+            stripped = label_ch[0].content.lstrip()
+            if stripped:
+                t_copy = Token("text", "", 0)
+                t_copy.content = stripped
+                label_ch[0] = t_copy
+            else:
+                label_ch = label_ch[1:]
+
+        stat_open = Token("stat_open", "div", 1)
+        stat_open.block = True
+        stat_open.meta = {"trend": trend_val}
+        out.append(stat_open)
+
+        val_open = Token("stat_value_open", "div", 1)
+        val_open.block = True
+        out.append(val_open)
+        val_inline = Token("inline", "", 0)
+        val_inline.children = value_ch
+        val_inline.content = _inline_plain_text(val_inline)
+        out.append(val_inline)
+        out.append(Token("stat_value_close", "div", -1))
+
+        lbl_open = Token("stat_label_open", "div", 1)
+        lbl_open.block = True
+        out.append(lbl_open)
+        lbl_inline = Token("inline", "", 0)
+        lbl_inline.children = label_ch
+        lbl_inline.content = _inline_plain_text(lbl_inline)
+        out.append(lbl_inline)
+        out.append(Token("stat_label_close", "div", -1))
+
+        if delta_ch:
+            d_open = Token("stat_delta_open", "div", 1)
+            d_open.block = True
+            d_open.meta = {"trend": trend_val}
+            out.append(d_open)
+            d_inline = Token("inline", "", 0)
+            d_inline.children = delta_ch
+            d_inline.content = _inline_plain_text(d_inline)
+            out.append(d_inline)
+            d_close = Token("stat_delta_close", "div", -1)
+            d_close.meta = {"trend": trend_val}
+            out.append(d_close)
+
+        out.append(Token("stat_close", "div", -1))
+
+    out.append(Token("stats_close", "div", -1))
+    return out
+
+
 def components_core_rule(state: Any) -> None:
     """Transform ``component_container_open``..``component_container_close`` blocks."""
     tokens: list[Token] = state.tokens
@@ -628,6 +785,10 @@ def components_core_rule(state: Any) -> None:
                     transform_timeline_tokens(
                         inner, title=title, container_line=c_line, block_diags=block_diags
                     )
+                )
+            elif kind == "stats":
+                out.extend(
+                    transform_stats_tokens(inner, container_line=c_line, block_diags=block_diags)
                 )
             else:
                 out.extend(inner)
@@ -766,6 +927,45 @@ def register_component_renderers(md: Any) -> None:
     def _r_tl_body_close(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
         return "</div>"
 
+    def _r_stats_open(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return '<div class="stats">\n'
+
+    def _r_stats_close(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return "</div>\n"
+
+    def _r_stat_open(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        trend = tokens[idx].meta.get("trend")
+        t_attr = f' data-trend="{html.escape(str(trend), quote=True)}"' if trend else ""
+        return f'<div class="stat"{t_attr}>\n'
+
+    def _r_stat_close(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return "</div>\n"
+
+    def _r_stat_val_open(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return '<div class="stat-value">'
+
+    def _r_stat_lbl_open(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return '<div class="stat-label">'
+
+    def _r_stat_delta_open(
+        tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]
+    ) -> str:
+        return '<div class="stat-delta">'
+
+    def _r_stat_delta_close(
+        tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]
+    ) -> str:
+        trend = tokens[idx].meta.get("trend")
+        sr = ""
+        if trend == "good":
+            sr = '<span class="sr-only"> (improving)</span>'
+        elif trend == "bad":
+            sr = '<span class="sr-only"> (worsening)</span>'
+        return f"{sr}</div>\n"
+
+    def _r_div_close(tokens: Sequence[Token], idx: int, opts: Any, env: dict[str, Any]) -> str:
+        return "</div>\n"
+
     rules = md.renderer.rules
     rules["component_fallback_open"] = _r_fallback_open
     rules["component_fallback_close"] = _r_fallback_close
@@ -794,3 +994,13 @@ def register_component_renderers(md: Any) -> None:
     rules["timeline_when_close"] = _r_tl_when_close
     rules["timeline_body_open"] = _r_tl_body_open
     rules["timeline_body_close"] = _r_tl_body_close
+    rules["stats_open"] = _r_stats_open
+    rules["stats_close"] = _r_stats_close
+    rules["stat_open"] = _r_stat_open
+    rules["stat_close"] = _r_stat_close
+    rules["stat_value_open"] = _r_stat_val_open
+    rules["stat_value_close"] = _r_div_close
+    rules["stat_label_open"] = _r_stat_lbl_open
+    rules["stat_label_close"] = _r_div_close
+    rules["stat_delta_open"] = _r_stat_delta_open
+    rules["stat_delta_close"] = _r_stat_delta_close
