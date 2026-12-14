@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from html.parser import HTMLParser
 from types import SimpleNamespace
 from typing import Any
@@ -26,7 +26,10 @@ from pygments.util import ClassNotFound
 
 from md2site.attrs import (
     ParsedAttrList,
+    SanitizedAttrs,
     apply_sanitized_attrs,
+    find_matching_brace,
+    normalize_badge_classes,
     parse_attr_list,
     parse_leading_attr_list,
     parse_trailing_attr_list,
@@ -429,6 +432,8 @@ def _strip_trailing_attr_from_inline(inline_tok: Token) -> tuple[ParsedAttrList,
         res = parse_trailing_attr_list(last.content, raw_check_text=inline_tok.content)
         if res is not None:
             prefix, parsed = res
+            if prefix.endswith("]"):
+                return None
             cleaned = prefix.rstrip(" \t")
             if cleaned:
                 last.content = cleaned
@@ -482,6 +487,96 @@ def _strip_table_trailing_attr_row(
 
     line_no = (tokens[tr_open_idx].map[0] + 1) if tokens[tr_open_idx].map is not None else 1
     return parsed, line_no, tr_open_idx, tr_close_idx, tbody_open_idx, tbody_close_idx
+
+
+def _text_token(s: str) -> Token:
+    tok = Token("text", "", 0)
+    tok.content = s
+    return tok
+
+
+def _expand_bracketed_spans(
+    children: list[Token],
+    sanitize_fn: Callable[[ParsedAttrList, int], SanitizedAttrs],
+    line_no: int,
+) -> list[Token]:
+    """Convert ``[text]{.class #id}`` into ``span_open``/``span_close`` tokens in O(N)."""
+    out: list[Token] = []
+    span_start_idx: int | None = None
+
+    for child in children:
+        if child.type in ("link_open", "link_close", "image"):
+            span_start_idx = None
+            out.append(child)
+            continue
+
+        if child.type != "text":
+            out.append(child)
+            continue
+
+        content = child.content
+        if child.markup != "":
+            # Escaped character (e.g. '\\[' or '\\]') — keep leading char literal
+            if child.markup == "\\]" and content.startswith("]"):
+                out.append(_text_token("]"))
+                content = content[1:]
+                if not content:
+                    continue
+            elif child.markup == "\\[" and content.startswith("["):
+                out.append(_text_token("["))
+                content = content[1:]
+                if not content:
+                    continue
+            else:
+                out.append(child)
+                continue
+
+        n = len(content)
+        pos = 0
+        seg_start = 0
+
+        while pos < n:
+            ch = content[pos]
+            if ch == "[":
+                if pos > seg_start:
+                    out.append(_text_token(content[seg_start:pos]))
+                out.append(_text_token("["))
+                span_start_idx = len(out) - 1
+                pos += 1
+                seg_start = pos
+                continue
+
+            if ch == "]" and span_start_idx is not None and pos + 1 < n and content[pos + 1] == "{":
+                end_brace = find_matching_brace(content, pos + 1)
+                if end_brace != -1:
+                    parsed = parse_attr_list(content[pos + 1 : end_brace + 1])
+                    if parsed is not None and (parsed.classes or parsed.attr_id is not None):
+                        if pos > seg_start:
+                            out.append(_text_token(content[seg_start:pos]))
+                        sanitized = sanitize_fn(parsed, line_no)
+                        norm_classes = normalize_badge_classes(sanitized.classes)
+                        if norm_classes != sanitized.classes:
+                            sanitized = SanitizedAttrs(
+                                attr_id=sanitized.attr_id,
+                                classes=norm_classes,
+                                attrs=sanitized.attrs,
+                                dropped=sanitized.dropped,
+                            )
+                        span_open = Token("span_open", "span", 1)
+                        apply_sanitized_attrs(span_open, sanitized)
+                        out[span_start_idx] = span_open
+                        out.append(Token("span_close", "span", -1))
+                        span_start_idx = None
+                        pos = end_brace + 1
+                        seg_start = pos
+                        continue
+
+            pos += 1
+
+        if seg_start < n:
+            out.append(_text_token(content[seg_start:]))
+
+    return out
 
 
 def _attr_lists_core_rule(state: StateCore) -> None:
@@ -540,6 +635,9 @@ def _attr_lists_core_rule(state: StateCore) -> None:
                             else:
                                 del children[k + 1]
             k += 1
+
+        if "]{" in tok.content:
+            tok.children = _expand_bracketed_spans(children, _sanitize_and_warn, line_no)
 
     # Pass 2: headings, fences, tables, blockquotes, lists, list items, paragraphs
     stack: list[Token] = []
@@ -1023,6 +1121,21 @@ def make_engine(config: Config) -> MarkdownIt:
         tag = tokens[idx].tag or "div"
         return f"</{tag}>\n"
 
+    def _render_tldr_open(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        title = str(tokens[idx].meta.get("title") or "TL;DR")
+        esc_title = html.escape(title, quote=True)
+        return (
+            f'<aside class="tldr" aria-label="{esc_title}">\n'
+            f'<p class="tldr-title">{html.escape(title)}</p>\n'
+        )
+
+    def _render_tldr_close(
+        tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
+    ) -> str:
+        return "</aside>\n"
+
     def _render_container_raw_open(
         tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
     ) -> str:
@@ -1142,6 +1255,8 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["heading_close"] = _render_heading_close
     md.renderer.rules["callout_open"] = _render_callout_open
     md.renderer.rules["callout_close"] = _render_callout_close
+    md.renderer.rules["tldr_open"] = _render_tldr_open
+    md.renderer.rules["tldr_close"] = _render_tldr_close
     md.renderer.rules["container_raw_open"] = _render_container_raw_open
     md.renderer.rules["container_raw_close"] = _render_container_raw_close
     md.renderer.rules["tabs_open"] = _render_tabs_open
@@ -1348,6 +1463,32 @@ def parse(
         "page_rel": page_rel_str,
     }
     tokens = engine.parse(body, env)
+    fm_tldr = page.meta.get("tldr")
+    if (
+        isinstance(fm_tldr, str)
+        and fm_tldr.strip()
+        and not any(t.type == "tldr_open" for t in tokens)
+    ):
+        tldr_children: list[Token] = []
+        engine.inline.parse(fm_tldr.strip(), engine, env, tldr_children)
+        inline_tok = Token("inline", "", 0)
+        inline_tok.content = fm_tldr.strip()
+        inline_tok.children = tldr_children
+        tldr_open = Token("tldr_open", "aside", 1)
+        tldr_open.block = True
+        tldr_open.meta = {"title": "TL;DR"}
+        p_open = Token("paragraph_open", "p", 1)
+        p_close = Token("paragraph_close", "p", -1)
+        tldr_close = Token("tldr_close", "aside", -1)
+        tldr_close.block = True
+        tldr_block = [tldr_open, p_open, inline_tok, p_close, tldr_close]
+        insert_idx = 0
+        for idx_t, tok_t in enumerate(tokens):
+            if tok_t.type == "heading_close" and tok_t.tag == "h1":
+                insert_idx = idx_t + 1
+                break
+        tokens[insert_idx:insert_idx] = tldr_block
+
     has_mermaid = _offset_token_maps(tokens, offset) and bool(
         engine.options.get("md2site_mermaid", True)
     )

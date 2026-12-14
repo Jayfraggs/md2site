@@ -101,6 +101,7 @@ def plan_static_rel_paths(
     *,
     has_mermaid: bool = False,
     has_math: bool = False,
+    has_components_js: bool = False,
     has_search_index: bool = False,
     search_shard_count: int = 0,
     search_sharded: bool = False,
@@ -113,6 +114,8 @@ def plan_static_rel_paths(
         PurePosixPath("assets/pygments.css"),
         PurePosixPath("assets/app.js"),
     ]
+    if has_components_js:
+        paths.append(PurePosixPath("assets/components.js"))
     if nav_windowed:
         paths.append(PurePosixPath("assets/nav-tree.js"))
         paths.append(PurePosixPath("assets/nav-data.js"))
@@ -143,6 +146,7 @@ def emit_static(
     *,
     has_mermaid: bool = False,
     has_math: bool = False,
+    has_components_js: bool = False,
     search_index_js: str | None = None,
     search_meta_js: str | None = None,
     search_body_shards: Sequence[str] = (),
@@ -168,6 +172,8 @@ def emit_static(
 
     _copy_pkg("css/md2site.css", "assets/md2site.css")
     _copy_pkg("js/app.js", "assets/app.js")
+    if has_components_js:
+        _copy_pkg("js/components.js", "assets/components.js")
 
     if nav_data_js is not None or skip_nav_data_write:
         _copy_pkg("js/nav-tree.js", "assets/nav-tree.js")

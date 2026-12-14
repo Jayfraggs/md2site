@@ -172,3 +172,12 @@ Enabled by default (`includes.enabled: true`, `max_depth: 8`, `max_bytes: 100000
 
 Enabled by default (`foreign_syntax_warnings: true`): during builds, md2site runs the same linear non-code detectors used by [`md2site doctor`](./adopting.md) across Liquid, Hugo shortcodes, unexpanded mdBook directives, ESM/JSX inside `.md`, MyST/Sphinx, and Docsify/Kramdown syntax, emitting at most one [`MD2S016`](./diagnostics.md#md2s016) `info` notice per page per detected family.
 
+## Bracketed Spans & Badges {#badges}
+
+Inline `[text]{.class #id}` produces `<span class="class" id="id">text</span>` when the braces hold a valid attribute list containing at least one `.class` or `#id` token (so `array[0]{x}` and `[just brackets]` stay literal). A `[text]` that matches a link reference definition remains a link. Unsafe attributes are stripped with [`MD2S021`](./diagnostics.md#md2s021).
+
+Adding `.badge` produces a status pill `<span class="badge badge-VARIANT">text</span>` with variant `neutral` (default), `info`, `success`, `warning`, `danger`, or `accent` (any extra classes follow the variant). Always include descriptive text inside the badge rather than relying on colour alone.
+
+## TL;DR Box {#tldr}
+
+Use `::: tldr [Title]` (default title `TL;DR`) or front-matter `tldr: "..."` to render `<aside class="tldr" aria-label="TITLE"><p class="tldr-title">TITLE</p>...</aside>`. Front-matter `tldr:` is placed immediately after the page `<h1>` unless the body already contains a `::: tldr` container. Empty `::: tldr` containers emit [`MD2S025`](./diagnostics.md#md2s025). TL;DR text is included in search and used as the fallback meta description when `description:` is absent.

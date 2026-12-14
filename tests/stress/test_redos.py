@@ -494,3 +494,22 @@ def test_v04_html_sanitizer_linearity() -> None:
     assert st_deep.capped is True
     sanitize_html_fragment("&amp;" * 250_000, max_bytes=2_000_000)
     assert time.perf_counter() - t0 < 15.0
+
+
+def test_v05_bracketed_spans_linearity() -> None:
+    engine = make_engine(Config())
+
+    def _parse_spans(text: str) -> list[object]:
+        return engine.parse(text, {"page_rel": "spans.md", "body_line_offset": 0})
+
+    assert_linearish(_parse_spans, lambda n: "[" * n)
+    assert_linearish(_parse_spans, lambda n: "]{." * max(1, n // 3))
+    assert_linearish(_parse_spans, lambda n: "{.a" * max(1, n // 3))
+    assert_linearish(_parse_spans, lambda n: "[x]{." * max(1, n // 5))
+
+    t0 = time.perf_counter()
+    _parse_spans("[" * 500_000)
+    _parse_spans("]{." * 200_000)
+    _parse_spans("{.a" * 500_000)
+    _parse_spans("[x]{." * 100_000)
+    assert time.perf_counter() - t0 < 15.0

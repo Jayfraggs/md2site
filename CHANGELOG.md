@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Single-source-of-truth component catalog (`src/md2site/components.py`), `md2site components [NAME] [--json]` CLI with `docs/schema/components-output.schema.json`, generated `docs/components.md`, and diagnostics `MD2S023`–`MD2S027` in `diagnostics_catalog.py`.
+- Conditional `assets/components.js` loading (`Page.needs`) with `window.md2site.copyText` and `window.md2site.onReady`, plus semantic light/dark CSS tokens (`--badge-*`, `--surface-raised`, `--tldr-*`, `--chart-1..8`) verified against WCAG 2.1 AA contrast.
+- Bracketed spans (`[text]{.class #id}`), status badges (`.badge` with `neutral`/`info`/`success`/`warning`/`danger`/`accent`), and `::: tldr [Title]` / front-matter `tldr:` boxes.
+
 ## [0.4.0] - 2026-12-13
 
 ### Added

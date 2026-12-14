@@ -125,6 +125,21 @@ def extract_meta_description(page: Page, site_description: str = "") -> str:
         return " ".join(fm_desc.split())
 
     tokens = page.tokens
+    if tokens:
+        in_tldr = False
+        for tok in tokens:
+            if tok.type == "tldr_open":
+                in_tldr = True
+            elif tok.type == "tldr_close":
+                in_tldr = False
+            elif in_tldr and tok.type == "inline":
+                plain = _inline_plain_for_description(tok)
+                if plain:
+                    return plain[:300]
+    fm_tldr = page.meta.get("tldr")
+    if isinstance(fm_tldr, str) and fm_tldr.strip():
+        return " ".join(fm_tldr.split())[:300]
+
     if not tokens:
         cached_desc = page.meta.get("_cached_desc")
         if isinstance(cached_desc, str):

@@ -791,6 +791,7 @@ def _base_context(
     current_rel: PurePosixPath | None,
     has_mermaid: bool,
     has_math: bool = False,
+    has_components_js: bool = False,
     page_meta: dict[str, Any] | None = None,
     meta_description: str = "",
     og_title: str = "",
@@ -907,6 +908,7 @@ def _base_context(
         ctx["nav_html"] = nav_html
         ctx["has_mermaid"] = has_mermaid
         ctx["has_math"] = has_math
+        ctx["has_components_js"] = has_components_js
         ctx["math_macros"] = (
             dict(site.config.math.macros) if (has_math and site.config.math.macros) else None
         )
@@ -967,6 +969,7 @@ def _base_context(
         "nav_windowed": windowed,
         "has_mermaid": has_mermaid,
         "has_math": has_math,
+        "has_components_js": has_components_js,
         "math_macros": math_macros_dict,
         "theme": site.config.theme,
         "theme_css": theme_css,
@@ -1139,6 +1142,9 @@ def render_page(
     toc = [h for h in page.headings if h.level in (2, 3)]
     has_mermaid = bool(site.config.mermaid and page.meta.get("_has_mermaid", False))
     has_math = bool(site.config.math.enabled and page.meta.get("_has_math", False))
+    has_components_js = "components-js" in page.needs or "components-js" in (
+        page.meta.get("_needs") or ()
+    )
 
     rendered_body = body_html
     if session is not None and session.nav_windowed:
@@ -1156,6 +1162,7 @@ def render_page(
         current_rel=page.rel,
         has_mermaid=has_mermaid,
         has_math=has_math,
+        has_components_js=has_components_js,
         page_meta=page.meta,
         meta_description=meta_desc,
         og_title=page.title or site.config.site_title,

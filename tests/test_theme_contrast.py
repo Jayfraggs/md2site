@@ -154,6 +154,32 @@ def test_default_palettes_meet_wcag_aa_contrast() -> None:
         r_broken = contrast_ratio(pal["--broken-color"], pal["--bg-primary"])
         assert r_broken >= 4.5, f"{mode_name} --broken-color vs bg-primary: {r_broken:.2f}"
 
+        # Badge variants: fg vs bg >= 4.5, border vs bg-primary >= 3.0
+        for variant in ("neutral", "info", "success", "warning", "danger", "accent"):
+            fg = pal[f"--badge-{variant}-fg"]
+            bg = pal[f"--badge-{variant}-bg"]
+            bd = pal[f"--badge-{variant}-border"]
+            r_fg = contrast_ratio(fg, bg)
+            assert r_fg >= 4.5, f"{mode_name} badge-{variant} fg/bg: {r_fg:.2f}"
+            r_bd = contrast_ratio(bd, pal["--bg-primary"])
+            assert r_bd >= 3.0, f"{mode_name} badge-{variant} border/bg-primary: {r_bd:.2f}"
+
+        # TL;DR box: text vs tldr-bg >= 4.5, tldr-border vs bg-primary >= 3.0
+        r_tldr_fg = contrast_ratio(pal["--text-primary"], pal["--tldr-bg"])
+        assert r_tldr_fg >= 4.5, f"{mode_name} --text-primary vs --tldr-bg: {r_tldr_fg:.2f}"
+        r_tldr_bd = contrast_ratio(pal["--tldr-border"], pal["--bg-primary"])
+        assert r_tldr_bd >= 3.0, f"{mode_name} --tldr-border vs --bg-primary: {r_tldr_bd:.2f}"
+
+        # Chart palette: >= 3.0 against both --bg-primary and --surface-raised
+        for idx in range(1, 9):
+            c_hex = pal[f"--chart-{idx}"]
+            for surf_name, surf_hex in (
+                ("bg-primary", pal["--bg-primary"]),
+                ("surface-raised", pal["--surface-raised"]),
+            ):
+                r_ch = contrast_ratio(c_hex, surf_hex)
+                assert r_ch >= 3.0, f"{mode_name} --chart-{idx} vs {surf_name}: {r_ch:.2f}"
+
     # Skip link foregrounds on accent button backgrounds
     skip_block = _extract_block(css, ".skip-link")
     skip_m = re.search(r"(?:^|\s)color\s*:\s*(#[0-9a-fA-F]{6})", skip_block)

@@ -9,7 +9,7 @@ from markdown_it import MarkdownIt
 from markdown_it.rules_block import StateBlock
 from mdit_py_plugins.utils import is_code_block
 
-from md2site.diagnostics import MD2S015
+from md2site.diagnostics import MD2S015, MD2S025
 
 _MAX_BLOCK_HEADER_CHARS = 1024
 _MAX_BLOCK_NESTING = 64
@@ -50,10 +50,14 @@ def callout_kind_for(orig_type: str) -> str:
 
 
 def _record_block_diag(
-    state: StateBlock, line_1based: int, message: str, target: str | None = None
+    state: StateBlock,
+    line_1based: int,
+    message: str,
+    target: str | None = None,
+    code: str = MD2S015,
 ) -> None:
     diags: list[tuple[int, str, str, str | None]] = state.env.setdefault("block_diagnostics", [])
-    diags.append((line_1based, MD2S015, message, target))
+    diags.append((line_1based, code, message, target))
 
 
 def _record_nesting_limit_once(state: StateBlock, startLine: int, target: str) -> None:
@@ -451,6 +455,42 @@ def _container_rule(state: StateBlock, startLine: int, endLine: int, silent: boo
         tok_open.map = [startLine, next_line]
         state.tokens.extend(inner_tokens)
         tok_close = state.push("container_raw_close", "div", -1)
+        tok_close.markup = ":" * marker_count
+        tok_close.block = True
+        state.line = next_line + (1 if auto_closed else 0)
+        return True
+
+    if orig_low == "tldr":
+        saved_len = len(state.tokens)
+        try:
+            state.parentType = "container"
+            state.lineMax = next_line
+            state.level = old_level + 1
+            if startLine + 1 < next_line:
+                state.md.block.tokenize(state, startLine + 1, next_line)
+        finally:
+            state.parentType = old_parent
+            state.lineMax = old_line_max
+            state.level = old_level
+
+        inner_tokens = state.tokens[saved_len:]
+        del state.tokens[saved_len:]
+        if not inner_tokens:
+            _record_block_diag(
+                state,
+                startLine + 1,
+                "Empty '::: tldr' container",
+                "::: tldr",
+                code=MD2S025,
+            )
+        tldr_title = title_raw if title_raw else "TL;DR"
+        tok_open = state.push("tldr_open", "aside", 1)
+        tok_open.markup = ":" * marker_count
+        tok_open.block = True
+        tok_open.meta = {"title": tldr_title}
+        tok_open.map = [startLine, next_line]
+        state.tokens.extend(inner_tokens)
+        tok_close = state.push("tldr_close", "aside", -1)
         tok_close.markup = ":" * marker_count
         tok_close.block = True
         state.line = next_line + (1 if auto_closed else 0)

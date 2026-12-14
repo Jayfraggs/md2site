@@ -24,6 +24,32 @@ BLOCKED_ATTR_NAMES: frozenset[str] = frozenset(
 )
 
 _ALIGN_VALUES = frozenset({"left", "right", "center", "justify"})
+BADGE_VARIANTS: frozenset[str] = frozenset(
+    {"neutral", "info", "success", "warning", "danger", "accent"}
+)
+
+
+def normalize_badge_classes(classes: tuple[str, ...]) -> tuple[str, ...]:
+    """Normalize ``.badge`` + optional variant into ``('badge', 'badge-VARIANT', ...)``."""
+    if "badge" not in classes:
+        return classes
+    variant: str | None = None
+    for cls_name in classes:
+        if cls_name in BADGE_VARIANTS:
+            variant = cls_name
+            break
+        if cls_name.startswith("badge-") and cls_name[6:] in BADGE_VARIANTS:
+            variant = cls_name[6:]
+            break
+    if variant is None:
+        variant = "neutral"
+    out: list[str] = ["badge", f"badge-{variant}"]
+    for cls_name in classes:
+        if cls_name in ("badge", variant, f"badge-{variant}"):
+            continue
+        if cls_name not in out:
+            out.append(cls_name)
+    return tuple(out)
 
 
 @dataclass(frozen=True)
@@ -129,6 +155,9 @@ def _find_matching_brace(text: str, start: int) -> int:
             return -1
         i += 1
     return -1
+
+
+find_matching_brace = _find_matching_brace
 
 
 def parse_attr_list(raw: str) -> ParsedAttrList | None:
