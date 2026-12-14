@@ -2387,6 +2387,96 @@ def resolve_site_with_index(
 
     dim_cache: dict[Path, tuple[int, int] | None] = {}
 
+    def _try_inline_svg_figure(
+        child: Token,
+        svg_path: Path,
+        *,
+        config: Config,
+        page: Page,
+        page_file: str,
+        line: int,
+        collector: Collector,
+    ) -> Token | None:
+        """Inline a local ``.svg`` image with ``{ .inline }`` as ``<figure class="svg-figure">``."""
+        import html as _html
+
+        from md2site.diagnostics_catalog import MD2S021
+        from md2site.svgsafe import sanitize_svg_fragment
+
+        max_bytes = config.inline_svg.max_kb * 1024
+        try:
+            size = svg_path.stat().st_size
+        except OSError:
+            return None
+
+        if size > max_bytes:
+            collector.add(
+                code=MD2S021,
+                file=page_file,
+                line=line,
+                message=(
+                    f"Inline SVG exceeds inline_svg.max_kb ({config.inline_svg.max_kb} KB); "
+                    "rendered as <img>"
+                ),
+                target=svg_path.name,
+            )
+            return None
+
+        try:
+            raw_svg = svg_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            collector.add(
+                code=MD2S021,
+                file=page_file,
+                line=line,
+                message=f"Could not read inline SVG {svg_path.name}; rendered as <img>",
+                target=svg_path.name,
+            )
+            return None
+
+        if config.inline_svg.trust:
+            svg_html = raw_svg.strip()
+            if not svg_html.lower().startswith("<svg"):
+                return None
+        else:
+            svg_res = sanitize_svg_fragment(
+                raw_svg,
+                max_bytes=max_bytes,
+                title_fallback=child.content,
+            )
+            if (
+                svg_res.dropped_tags
+                or svg_res.dropped_attrs
+                or svg_res.decorative_svgs
+                or svg_res.capped
+            ):
+                collector.add(
+                    code=MD2S021,
+                    file=page_file,
+                    line=line,
+                    message=(
+                        f"Inline SVG {svg_path.name} sanitized "
+                        f"({svg_res.dropped_tags} dropped tag(s), {svg_res.dropped_attrs} attr(s))"
+                    ),
+                    target=svg_path.name,
+                )
+            if not svg_res.html:
+                return None
+            svg_html = svg_res.html
+
+        title_attr = str(child.attrGet("title") or "").strip()
+        figcaption = f"<figcaption>{_html.escape(title_attr)}</figcaption>" if title_attr else ""
+        fig_html = (
+            f'<figure class="svg-figure">{svg_html}{figcaption}'
+            '<button class="copy-svg" type="button" hidden>Copy SVG</button></figure>'
+        )
+        page.needs.add("components-js")
+        page.meta["_needs"] = sorted(page.needs)
+        tok = Token("html_inline", "", 0)
+        tok.content = fig_html
+        tok.meta = {"md2s_trusted_html": True}
+        return tok
+
     def _apply_image_attrs(img_tok: Token, local_path: Path | None, is_first: bool) -> None:
         if not is_first and img_tok.attrGet("data-eager") is None:
             if img_tok.attrGet("loading") is None:
@@ -3034,6 +3124,26 @@ def resolve_site_with_index(
                                 target=src_val,
                                 suggestion=sug,
                             )
+
+                    if (
+                        local_img_path is not None
+                        and config.inline_svg.enabled
+                        and local_img_path.suffix.lower() == ".svg"
+                        and "inline" in str(child.attrGet("class") or "").split()
+                    ):
+                        fig_tok = _try_inline_svg_figure(
+                            child,
+                            local_img_path,
+                            config=config,
+                            page=page,
+                            page_file=page_file,
+                            line=line,
+                            collector=collector,
+                        )
+                        if fig_tok is not None:
+                            new_children.append(fig_tok)
+                            idx += 1
+                            continue
 
                     _apply_image_attrs(child, local_img_path, page_img_idx == 0)
                     page_img_idx += 1

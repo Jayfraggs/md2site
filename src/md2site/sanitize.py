@@ -15,6 +15,15 @@ from markdown_it.token import Token
 from md2site.config import Config
 from md2site.diagnostics_catalog import MD2S021
 from md2site.model import Diagnostic
+from md2site.svgsafe import (
+    MAX_SVG_BYTES,
+    SvgSanitizeResult,
+    _has_nonempty_title,
+    _serialize_svg_node,
+    _SvgCapExceeded,
+    _SvgTreeParser,
+    sanitize_svg_fragment,
+)
 
 DEFAULT_MAX_HTML_BYTES = 1_000_000
 DEFAULT_MAX_HTML_DEPTH = 256
@@ -130,6 +139,7 @@ class SanitizeStats:
 
     dropped_tags: int = 0
     dropped_attrs: int = 0
+    decorative_svgs: int = 0
     capped: bool = False
 
 
@@ -269,9 +279,65 @@ class _SanitizingHTMLParser(HTMLParser):
         self.suppress_comment_drops = suppress_comment_drops
         self.drop_content_stack: list[str] = []
         self.out: list[str] = []
+        self._svg_parser: _SvgTreeParser | None = None
+        self._svg_res: SvgSanitizeResult | None = None
+        self._svg_depth: int = 0
+
+    def _finalize_svg(self) -> None:
+        if self._svg_parser is not None and self._svg_res is not None:
+            root = self._svg_parser.root
+            if root is not None:
+                has_name = (
+                    _has_nonempty_title(root)
+                    or bool(root.attrs.get("aria-label", "").strip())
+                    or bool(root.attrs.get("aria-labelledby", "").strip())
+                )
+                if not has_name:
+                    root.attrs["aria-hidden"] = "true"
+                    root.attrs["focusable"] = "false"
+                    self._svg_res.decorative_svgs += 1
+                elif "role" not in root.attrs:
+                    root.attrs["role"] = "img"
+                self.out.append(_serialize_svg_node(root))
+            self.stats.dropped_tags += self._svg_res.dropped_tags
+            self.stats.dropped_attrs += self._svg_res.dropped_attrs
+            self.stats.decorative_svgs += self._svg_res.decorative_svgs
+        self._svg_parser = None
+        self._svg_res = None
+        self._svg_depth = 0
 
     def _emit_start(self, tag: str, attrs: list[tuple[str, str | None]], self_close: bool) -> None:
         tag_l = tag.strip().lower()
+        if self._svg_parser is not None:
+            try:
+                self._svg_parser._handle_open(tag, attrs, self_close=self_close)
+                if tag_l == "svg" and not self_close:
+                    self._svg_depth += 1
+            except _SvgCapExceeded:
+                self.stats.capped = True
+                self.stats.dropped_tags += 1
+                self._svg_parser = None
+                self._svg_res = None
+                self._svg_depth = 0
+            return
+
+        if tag_l == "svg" and not self.drop_content_stack:
+            self._svg_res = SvgSanitizeResult(html="")
+            self._svg_parser = _SvgTreeParser(self._svg_res)
+            try:
+                self._svg_parser._handle_open(tag, attrs, self_close=self_close)
+                if self_close:
+                    self._finalize_svg()
+                else:
+                    self._svg_depth = 1
+            except _SvgCapExceeded:
+                self.stats.capped = True
+                self.stats.dropped_tags += 1
+                self._svg_parser = None
+                self._svg_res = None
+                self._svg_depth = 0
+            return
+
         if tag_l in DROP_CONTENT_TAGS:
             self.stats.dropped_tags += 1
             if not self_close:
@@ -304,6 +370,14 @@ class _SanitizingHTMLParser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         tag_l = tag.strip().lower()
+        if self._svg_parser is not None:
+            self._svg_parser.handle_endtag(tag)
+            if tag_l == "svg" and not self._svg_parser.drop_stack:
+                self._svg_depth -= 1
+                if self._svg_depth <= 0:
+                    self._finalize_svg()
+            return
+
         if tag_l in DROP_CONTENT_TAGS:
             for idx in range(len(self.drop_content_stack) - 1, -1, -1):
                 if self.drop_content_stack[idx] == tag_l:
@@ -335,27 +409,42 @@ class _SanitizingHTMLParser(HTMLParser):
         self.stats.dropped_tags += 1
 
     def handle_data(self, data: str) -> None:
+        if self._svg_parser is not None:
+            self._svg_parser.handle_data(data)
+            return
         if self.drop_content_stack:
             return
         self.out.append(html.escape(data, quote=False))
 
     def handle_comment(self, data: str) -> None:
+        if self._svg_parser is not None:
+            self._svg_parser.handle_comment(data)
+            return
         if self.drop_content_stack:
             return
         if not self.suppress_comment_drops or "md2site-ignore" not in data:
             self.stats.dropped_tags += 1
 
     def handle_decl(self, decl: str) -> None:
+        if self._svg_parser is not None:
+            self._svg_parser.handle_decl(decl)
+            return
         _ = decl
         if not self.drop_content_stack:
             self.stats.dropped_tags += 1
 
     def unknown_decl(self, data: str) -> None:
+        if self._svg_parser is not None:
+            self._svg_parser.unknown_decl(data)
+            return
         _ = data
         if not self.drop_content_stack:
             self.stats.dropped_tags += 1
 
     def handle_pi(self, data: str) -> None:
+        if self._svg_parser is not None:
+            self._svg_parser.handle_pi(data)
+            return
         _ = data
         if not self.drop_content_stack:
             self.stats.dropped_tags += 1
@@ -403,6 +492,9 @@ def sanitize_html_fragment(
     if unparsed_tail and not in_dropped_cdata and not parser.drop_content_stack:
         stats.dropped_tags += 1
         parser.out.append(html.escape(unparsed_tail, quote=False))
+
+    if parser._svg_parser is not None:
+        parser._finalize_svg()
 
     if close_unclosed:
         while stack:
@@ -507,16 +599,19 @@ def sanitize_page_tokens(
     """Sanitize raw ``html_block`` and ``html_inline`` tokens in place; emit <=1 MD2S021 info."""
     total_dropped_tags = 0
     total_dropped_attrs = 0
+    total_decorative_svgs = 0
     capped_any = False
     first_drop_line: int | None = None
 
     block_open_stack: list[str] = []
 
     def _note_stats(stats: SanitizeStats, line_no: int) -> None:
-        nonlocal total_dropped_tags, total_dropped_attrs, capped_any, first_drop_line
-        if stats.dropped_tags or stats.dropped_attrs or stats.capped:
+        nonlocal total_dropped_tags, total_dropped_attrs, total_decorative_svgs
+        nonlocal capped_any, first_drop_line
+        if stats.dropped_tags or stats.dropped_attrs or stats.decorative_svgs or stats.capped:
             total_dropped_tags += stats.dropped_tags
             total_dropped_attrs += stats.dropped_attrs
+            total_decorative_svgs += stats.decorative_svgs
             if stats.capped:
                 capped_any = True
             if first_drop_line is None:
@@ -541,9 +636,49 @@ def sanitize_page_tokens(
         if tok.type == "inline" and tok.children:
             inline_open_stack: list[str] = []
             drop_content_stack: list[str] = []
+            svg_inline_buf: list[str] | None = None
+            svg_inline_bytes = 0
             new_children: list[Token] = []
 
             for child in tok.children:
+                if svg_inline_buf is not None:
+                    frag = ""
+                    if child.type == "html_inline":
+                        frag = child.content
+                    elif child.type in ("text", "code_inline"):
+                        frag = html.escape(child.content, quote=False)
+                    elif child.type in ("softbreak", "hardbreak"):
+                        frag = "\n"
+                    svg_inline_buf.append(frag)
+                    svg_inline_bytes += len(frag.encode("utf-8", errors="replace"))
+                    if svg_inline_bytes > MAX_SVG_BYTES:
+                        esc_tok = Token("text", "", 0)
+                        esc_tok.content = "".join(svg_inline_buf)
+                        new_children.append(esc_tok)
+                        _note_stats(SanitizeStats(dropped_tags=1, capped=True), tok_line)
+                        svg_inline_buf = None
+                        svg_inline_bytes = 0
+                        continue
+                    if child.type == "html_inline" and "</svg" in child.content.lower():
+                        raw_svg = "".join(svg_inline_buf)
+                        svg_res = sanitize_svg_fragment(raw_svg)
+                        _note_stats(
+                            SanitizeStats(
+                                dropped_tags=svg_res.dropped_tags,
+                                dropped_attrs=svg_res.dropped_attrs,
+                                decorative_svgs=svg_res.decorative_svgs,
+                                capped=svg_res.capped,
+                            ),
+                            tok_line,
+                        )
+                        if svg_res.html:
+                            svg_tok = Token("html_inline", "", 0)
+                            svg_tok.content = svg_res.html
+                            new_children.append(svg_tok)
+                        svg_inline_buf = None
+                        svg_inline_bytes = 0
+                    continue
+
                 if child.type == "html_inline":
                     if child.meta.get("md2s_trusted_html"):
                         if not drop_content_stack:
@@ -580,6 +715,14 @@ def sanitize_page_tokens(
                         _note_stats(SanitizeStats(dropped_tags=1), tok_line)
                         continue
 
+                    is_svg_open = low.startswith("<svg") and (
+                        len(low) == 4 or not (low[4].isalnum() or low[4] in ("_", "-"))
+                    )
+                    if is_svg_open and "</svg" not in low and not low.endswith("/>"):
+                        svg_inline_buf = [raw_frag]
+                        svg_inline_bytes = len(raw_frag.encode("utf-8", errors="replace"))
+                        continue
+
                     cleaned, stats = sanitize_html_fragment(
                         raw_frag,
                         max_bytes=max_bytes,
@@ -596,6 +739,13 @@ def sanitize_page_tokens(
                     if not drop_content_stack:
                         new_children.append(child)
 
+            if svg_inline_buf is not None:
+                # Unclosed inline <svg>: fail closed (escape as text)
+                esc_tok = Token("text", "", 0)
+                esc_tok.content = "".join(svg_inline_buf)
+                new_children.append(esc_tok)
+                _note_stats(SanitizeStats(dropped_tags=1), tok_line)
+
             while inline_open_stack:
                 unclosed = inline_open_stack.pop()
                 close_tok = Token("html_inline", "", 0)
@@ -610,7 +760,12 @@ def sanitize_page_tokens(
         end_tok.content = closing
         tokens.append(end_tok)
 
-    if total_dropped_tags == 0 and total_dropped_attrs == 0 and not capped_any:
+    if (
+        total_dropped_tags == 0
+        and total_dropped_attrs == 0
+        and total_decorative_svgs == 0
+        and not capped_any
+    ):
         return []
 
     parts: list[str] = []
@@ -618,6 +773,8 @@ def sanitize_page_tokens(
         parts.append(f"{total_dropped_tags} disallowed element(s)/construct(s)")
     if total_dropped_attrs:
         parts.append(f"{total_dropped_attrs} disallowed/unsafe attribute(s)")
+    if total_decorative_svgs:
+        parts.append(f"{total_decorative_svgs} decorative svg(s) marked aria-hidden")
     if capped_any:
         parts.append("size/nesting cap exceeded (escaped)")
     return [

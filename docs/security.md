@@ -49,3 +49,14 @@ Setting `"csp": true` (`false` by default) emits a strict per-page `<meta http-e
 
 Browser testing across Chromium, Firefox, and WebKit on `file://` confirmed `'self'` loads local `./assets/*` scripts, stylesheets, and images on all three engines, SHA-256 hashes allow built-in inline scripts while blocking injected `<script>` and `on*=` payloads even under `"html_policy": "allow"`, and pages with `head_html`/`body_end_html` should link external files via `extra_js`/`extra_css` rather than inline scripts when `csp: true` is active.
 
+## Safe Inline SVG (`svgsafe.py`)
+
+Under `"html_policy": "sanitize"` — and unconditionally for `![alt](x.svg){ .inline }` unless `"inline_svg": {"trust": true}` — `md2site` filters `<svg>` trees through a strict allowlist:
+
+| Category | Allowed | Dropped / Neutralized |
+|---|---|---|
+| **Elements** | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`, `title`, `desc`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `marker`, `symbol`, `pattern`, `use` | `script`, `style`, `foreignObject`, `iframe`, `object`, `embed`, `image`, `a`, `animate*`, `set`, `switch`, `filter`, `fe*`, `font*`, `cursor`, `view` (dropped with subtree) |
+| **References** | `<use href="#local-id">` / `xlink:href="#local-id"`, `url(#local-id)` in `fill`/`stroke`/`clip-path`/`mask`/`marker-*` | External URLs, `javascript:`, `data:`, `vbscript:`, `href` on non-`<use>` |
+| **Attributes & CSS** | Geometry, presentation, `id`, `class`, `role`, `aria-*`, `xmlns`, `lang`, `transform`, validated `style` declarations (`var(--name)`, `currentColor`, `#hex`, `rgb()/hsl()`, lengths) | `on*` event handlers, `data-*`, `@import`, `expression()`, CSS escapes, `/*...*/`, `!important` |
+| **Caps & A11y** | `<= 5,000` elements, `<= 500 KB`, nesting `<= 64`; canonical case restored (`viewBox`, `gradientUnits`, …); decorative SVGs without `<title>`/`aria-label` get `aria-hidden="true"` | Over-cap SVGs dropped with `MD2S021`; all drops reported via `MD2S021` |
+

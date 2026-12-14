@@ -163,11 +163,14 @@ class _StrictInspector(HTMLParser):
 
 
 def _assert_sanitized_invariants(html_str: str, *, allow_heading_anchor: bool = False) -> None:
+    from md2site.svgsafe import SVG_ALLOWED_ATTRS, SVG_ALLOWED_TAGS
+
     insp = _StrictInspector()
     insp.feed(html_str)
     insp.close()
     for tag, attrs in insp.tags:
-        assert tag in ALLOWED_TAGS, f"Disallowed tag emitted: <{tag}> in {html_str!r}"
+        is_svg = tag in SVG_ALLOWED_TAGS
+        assert tag in ALLOWED_TAGS or is_svg, f"Disallowed tag emitted: <{tag}> in {html_str!r}"
         allowed_for_tag = TAG_ATTRS.get(tag, frozenset())
         attr_dict = dict(attrs)
         is_heading_anchor = (
@@ -179,8 +182,16 @@ def _assert_sanitized_invariants(html_str: str, *, allow_heading_anchor: bool = 
         for attr_name, attr_val in attrs:
             if is_heading_anchor and attr_name == "aria-label":
                 continue
-            assert ":" not in attr_name, f"Namespaced attribute {attr_name!r} leaked"
             assert not attr_name.startswith("on"), f"Event handler {attr_name!r} leaked"
+            if is_svg:
+                if attr_name in ("href", "xlink:href"):
+                    assert tag == "use" and str(attr_val or "").startswith("#")
+                elif not attr_name.startswith("aria-"):
+                    assert attr_name in SVG_ALLOWED_ATTRS, (
+                        f"Non-allowlisted SVG attr {attr_name!r} on <{tag}>"
+                    )
+                continue
+            assert ":" not in attr_name, f"Namespaced attribute {attr_name!r} leaked"
             assert attr_name not in ("style", "srcdoc", "formaction"), (
                 f"Dangerous attr {attr_name!r} leaked"
             )

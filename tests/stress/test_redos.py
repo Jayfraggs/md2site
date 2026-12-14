@@ -603,3 +603,32 @@ def test_v05_charts_linearity() -> None:
     with pytest.raises(ValueError):
         parse_chart_data(big_csv, spec, max_points=5000)
     assert time.perf_counter() - t2 < 2.0
+
+
+def test_v05_svg_linearity() -> None:
+    from md2site.svgsafe import sanitize_svg_fragment, sanitize_svg_style
+
+    assert_linearish(sanitize_svg_fragment, lambda n: "<svg>" + "<" * n + "</svg>")
+    assert_linearish(sanitize_svg_style, lambda n: "fill:red;" * max(1, n // 9))
+
+    # 5 MB attribute value rejected fast
+    big_attr = '<svg><rect d="' + ("M0 0 " * 1_000_000) + '"/></svg>'
+    t0 = time.perf_counter()
+    res = sanitize_svg_fragment(big_attr)
+    assert res.capped
+    assert time.perf_counter() - t0 < 0.5
+
+    # 10,000-deep nesting capped fast
+    deep = "<svg>" + ("<g>" * 10_000) + ("</g>" * 10_000) + "</svg>"
+    t1 = time.perf_counter()
+    res_deep = sanitize_svg_fragment(deep)
+    assert res_deep.capped
+    assert time.perf_counter() - t1 < 0.5
+
+    # ~450 KB SVG sanitized within budget (<= 150ms target, 0.5s CI ceiling)
+    chunk = '<rect x="1" y="2" width="3" height="4" fill="#123456"/>'
+    svg_450k = "<svg><title>Big</title>" + (chunk * 4500) + "</svg>"
+    t2 = time.perf_counter()
+    res_450k = sanitize_svg_fragment(svg_450k)
+    assert res_450k.html
+    assert time.perf_counter() - t2 < 0.5

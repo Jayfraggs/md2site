@@ -213,7 +213,7 @@ def test_charts_sanitize_search_and_page_limit(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (docs / "many.md").write_text("# Many\n\n" + many_charts, encoding="utf-8")
-    (docs / "md2site.yml").write_text("html_policy: sanitize\n", encoding="utf-8")
+    (docs / "md2site.config.json").write_text('{"html_policy": "sanitize"}\n', encoding="utf-8")
 
     out = tmp_path / "_site"
     rc = main(["build", str(docs), "--out", str(out), "--quiet"])

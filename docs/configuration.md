@@ -143,6 +143,11 @@ order: 3
     "max_points": 5000,
     "max_per_page": 200
   },
+  "inline_svg": {
+    "enabled": true,
+    "max_kb": 256,
+    "trust": false
+  },
   "search": {
     "enabled": true,
     "body_chars": 6000,

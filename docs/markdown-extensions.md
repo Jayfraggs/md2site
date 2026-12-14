@@ -209,3 +209,7 @@ Define page-local abbreviations anywhere outside code fences with `*[ABBR]: Expa
 ## Charts (`chart`) & Stats (`::: stats`) {#charts}
 
 Use ```` ```chart type=bar|hbar|line|sparkline ... ```` with CSV or JSON array data to render deterministic, accessible inline SVG charts with a `<details class="chart-data">` table fallback and zero runtime JS (see [Charts & Stats](charts.md)). Use `::: stats` with bullet items (`**value** label` + delta line `{ .good | .bad | .neutral }`) for metric card rows.
+
+## Inline SVG Figures (`{ .inline }`) {#svg-figure}
+
+Attach `{ .inline }` to a local `.svg` image (`![Alt text](figs/diagram.svg "Caption"){ .inline }`) to inline the SVG inside `<figure class="svg-figure">` with an optional `<figcaption>` and a progressive **Copy SVG** button. Inline SVGs are always sanitized through [the SVG allowlist](security.md#safe-inline-svg-svgsafepy) (even under `html_policy: allow`, unless `inline_svg.trust: true`) and fall back to `<img>` with `MD2S002`/`MD2S021` if missing or over `inline_svg.max_kb` (default `256` KB).

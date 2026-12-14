@@ -230,6 +230,15 @@ class ChartsConfig:
 
 
 @dataclass(frozen=True)
+class InlineSvgConfig:
+    """Configuration for inline SVG figure embedding."""
+
+    enabled: bool = True
+    max_kb: int = 256
+    trust: bool = False
+
+
+@dataclass(frozen=True)
 class Config:
     """Resolved md2site configuration."""
 
@@ -310,6 +319,7 @@ class Config:
     glossary: str = ""
     tables: TablesConfig = field(default_factory=TablesConfig)
     charts: ChartsConfig = field(default_factory=ChartsConfig)
+    inline_svg: InlineSvgConfig = field(default_factory=InlineSvgConfig)
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -412,6 +422,7 @@ def default_config_dict() -> dict[str, Any]:
         "glossary": "",
         "tables": {"sortable_max_rows": 5000},
         "charts": {"max_points": 5000, "max_per_page": 200},
+        "inline_svg": {"enabled": True, "max_kb": 256, "trust": False},
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -828,6 +839,19 @@ def load_config(
         max_points=charts_max_points,
         max_per_page=charts_max_per_page,
     )
+    inline_svg_dict = merged["inline_svg"]
+    if not isinstance(inline_svg_dict, dict):
+        raise ConfigError("Invalid value for 'inline_svg': expected object")
+    inline_svg_enabled = _require_bool(inline_svg_dict, "enabled", "inline_svg")
+    inline_svg_max_kb = _require_int(inline_svg_dict, "max_kb", "inline_svg")
+    if inline_svg_max_kb < 1:
+        raise ConfigError("Invalid value for 'inline_svg.max_kb': must be >= 1")
+    inline_svg_trust = _require_bool(inline_svg_dict, "trust", "inline_svg")
+    inline_svg_cfg = InlineSvgConfig(
+        enabled=inline_svg_enabled,
+        max_kb=inline_svg_max_kb,
+        trust=inline_svg_trust,
+    )
 
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
@@ -1213,6 +1237,7 @@ def load_config(
         glossary=glossary_path,
         tables=tables_cfg,
         charts=charts_cfg,
+        inline_svg=inline_svg_cfg,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )

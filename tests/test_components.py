@@ -78,6 +78,13 @@ def test_every_component_example_builds_without_diagnostics(
     docs_dir = tmp_path / "docs"
     out_dir = tmp_path / "site"
     docs_dir.mkdir()
+    if name == "svg_figure":
+        (docs_dir / "figs").mkdir()
+        (docs_dir / "figs" / "pipeline.svg").write_text(
+            '<svg viewBox="0 0 120 40"><title>Pipeline</title>'
+            '<rect width="120" height="40" fill="var(--accent)"/></svg>',
+            encoding="utf-8",
+        )
     (docs_dir / "index.md").write_text(f"# {comp.name}\n\n{comp.example}\n", encoding="utf-8")
     cfg = Config(docs_dir=docs_dir, output_dir=out_dir, repo_root=tmp_path)
     result = run_pipeline(cfg, write=True)

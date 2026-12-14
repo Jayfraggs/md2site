@@ -317,7 +317,12 @@ COMPONENTS: tuple[Component, ...] = (
         tier="must",
         kind="inline",
         syntax="Inline <svg> under html_policy: sanitize",
-        example="# Safe SVG\n\nPlaceholder example.",
+        example=(
+            '<svg viewBox="0 0 120 40" width="120" height="40">\n'
+            "<title>Safe box</title>\n"
+            '<rect x="2" y="2" width="116" height="36" rx="6" fill="var(--accent)"/>\n'
+            "</svg>"
+        ),
         contract=(
             '<svg viewBox="...">...</svg> (allowlisted elements/attrs; decorative gets'
             'aria-hidden="true")'
@@ -327,14 +332,14 @@ COMPONENTS: tuple[Component, ...] = (
         a11y='Decorative SVGs without title/label receive aria-hidden="true".',
         search_text="excluded",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="svg_figure",
         tier="must",
         kind="inline",
         syntax="![Caption](diagram.svg){.inline}",
-        example="# SVG Figure\n\nPlaceholder example.",
+        example="![Pipeline architecture](figs/pipeline.svg){ .inline }",
         contract=(
             "<figure"
             'class="svg-figure"><svg>...</svg><figcaption>Caption</figcaption><button'
@@ -345,7 +350,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Wrapped in <figure>/<figcaption>; copy button hidden without JS.",
         search_text="caption included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="artifact_pages",

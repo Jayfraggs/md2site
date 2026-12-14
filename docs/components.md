@@ -29,8 +29,8 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`glossary`](#glossary) | `planned` | `must` | `meta` | yes | 0.5.0 |
 | [`charts`](#charts) | `shipped` | `must` | `fence` | no | 0.5.0 |
 | [`stats`](#stats) | `shipped` | `must` | `container` | no | 0.5.0 |
-| [`safe_svg`](#safe-svg) | `planned` | `must` | `inline` | no | 0.5.0 |
-| [`svg_figure`](#svg-figure) | `planned` | `must` | `inline` | yes | 0.5.0 |
+| [`safe_svg`](#safe-svg) | `shipped` | `must` | `inline` | no | 0.5.0 |
+| [`svg_figure`](#svg-figure) | `shipped` | `must` | `inline` | yes | 0.5.0 |
 | [`artifact_pages`](#artifact-pages) | `planned` | `must` | `artifact` | no | 0.5.0 |
 | [`artifact_search`](#artifact-search) | `planned` | `must` | `artifact` | no | 0.5.0 |
 | [`artifact_links`](#artifact-links) | `planned` | `must` | `artifact` | no | 0.5.0 |
@@ -330,7 +330,7 @@ Example:
 
 ### safe_svg {#safe-svg}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `Inline <svg> under html_policy: sanitize`
 - **Rendered contract:** `<svg viewBox="...">...</svg> (allowlisted elements/attrs; decorative getsaria-hidden="true")`
@@ -341,14 +341,15 @@ Example:
 Example:
 
 ````markdown
-# Safe SVG
-
-Placeholder example.
+<svg viewBox="0 0 120 40" width="120" height="40">
+<title>Safe box</title>
+<rect x="2" y="2" width="116" height="36" rx="6" fill="var(--accent)"/>
+</svg>
 ````
 
 ### svg_figure {#svg-figure}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `true` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `true` · **Since:** `0.5.0`
 
 - **Syntax:** `![Caption](diagram.svg){.inline}`
 - **Rendered contract:** `<figureclass="svg-figure"><svg>...</svg><figcaption>Caption</figcaption><buttonclass="copy-svg" type="button" hidden>Copy SVG</button></figure>`
@@ -359,9 +360,7 @@ Placeholder example.
 Example:
 
 ````markdown
-# SVG Figure
-
-Placeholder example.
+![Pipeline architecture](figs/pipeline.svg){ .inline }
 ````
 
 ### artifact_pages {#artifact-pages}

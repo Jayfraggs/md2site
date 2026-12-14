@@ -517,6 +517,24 @@ hide();
 }
 });
 }
+function initCopySvg() {
+var btns = document.querySelectorAll(".svg-figure .copy-svg");
+for (var i = 0; i < btns.length; i++) {
+(function (btn) {
+btn.hidden = false;
+btn.addEventListener("click", function () {
+var fig = btn.closest(".svg-figure");
+var svg = fig ? fig.querySelector("svg") : null;
+if (!svg) return;
+var clone = svg.cloneNode(true);
+if (!clone.getAttribute("xmlns")) {
+clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+}
+ns.copyText(clone.outerHTML, btn, "Copied!");
+});
+})(btns[i]);
+}
+}
 ns.onReady(function () {
 initPromptCopy();
 initCopyMarkdown();
@@ -524,5 +542,6 @@ initStepsHelpers();
 initTables();
 initInteractiveTasks();
 initAbbrPopovers();
+initCopySvg();
 });
 })();

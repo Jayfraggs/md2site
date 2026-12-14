@@ -52,3 +52,5 @@ abbr
 glossary
 charts
 stats
+safe_svg
+svg_figure
