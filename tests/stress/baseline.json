@@ -563,7 +563,7 @@
     "avg_page_bytes": 16304,
     "out_bytes": 18141534,
     "out_files": 2066,
-    "peak_rss_mb": 74.55859375,
+    "peak_rss_mb": 108.3,
     "secs": 0.32893273200897966,
     "status": "PASS"
   },
@@ -571,7 +571,7 @@
     "avg_page_bytes": 16304,
     "out_bytes": 18141096,
     "out_files": 2066,
-    "peak_rss_mb": 75.2265625,
+    "peak_rss_mb": 108.2,
     "secs": 0.1383682529994985,
     "status": "PASS"
   },
@@ -579,7 +579,7 @@
     "avg_page_bytes": 19338,
     "out_bytes": 163039848,
     "out_files": 16068,
-    "peak_rss_mb": 119.19140625,
+    "peak_rss_mb": 174.4,
     "secs": 1.3038941089907894,
     "status": "PASS"
   },
