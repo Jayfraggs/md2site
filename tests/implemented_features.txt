@@ -43,3 +43,6 @@ page_header
 source_chips
 prompt_panel
 copy_markdown
+steps
+compare
+timeline

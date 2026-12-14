@@ -1044,6 +1044,9 @@ def make_engine(config: Config) -> MarkdownIt:
     md.core.ruler.push("md2site_alerts", _alerts_core_rule)
     if config.attr_lists:
         md.core.ruler.push("md2site_attr_lists", _attr_lists_core_rule)
+    from md2site.ext_components import components_core_rule, register_component_renderers
+
+    md.core.ruler.push("md2site_components", components_core_rule)
     if config.obsidian:
         md.core.ruler.push("md2site_obsidian_heading_block_ids", obsidian_heading_block_ids_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
@@ -1257,6 +1260,7 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["callout_close"] = _render_callout_close
     md.renderer.rules["tldr_open"] = _render_tldr_open
     md.renderer.rules["tldr_close"] = _render_tldr_close
+    register_component_renderers(md)
     md.renderer.rules["container_raw_open"] = _render_container_raw_open
     md.renderer.rules["container_raw_close"] = _render_container_raw_close
     md.renderer.rules["tabs_open"] = _render_tabs_open
@@ -1518,6 +1522,9 @@ def parse(
     page.tokens = tokens
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
+    if any(t.type == "step_open" for t in tokens):
+        page.needs.add("components-js")
+        page.meta["_needs"] = sorted(page.needs)
 
     if is_obsidian:
         inline_tags = env.get("obsidian_tags", [])

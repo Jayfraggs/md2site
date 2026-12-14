@@ -181,3 +181,16 @@ Adding `.badge` produces a status pill `<span class="badge badge-VARIANT">text</
 ## TL;DR Box {#tldr}
 
 Use `::: tldr [Title]` (default title `TL;DR`) or front-matter `tldr: "..."` to render `<aside class="tldr" aria-label="TITLE"><p class="tldr-title">TITLE</p>...</aside>`. Front-matter `tldr:` is placed immediately after the page `<h1>` unless the body already contains a `::: tldr` container. Empty `::: tldr` containers emit [`MD2S025`](./diagnostics.md#md2s025). TL;DR text is included in search and used as the fallback meta description when `description:` is absent.
+
+## Steps (`::: steps [open]`) {#steps}
+
+Use `::: steps` (or `::: steps open` to expand all steps by default) with a single ordered list (`1. **Step title** \`path:line\``). Each item becomes a collapsible `<details class="step-details" id="step-N-slug">` with numbered badge, title, and resolved `file:line` chips (missing files emit [`MD2S002`](./diagnostics.md#md2s002)). Misuse (no ordered list or multiple lists) emits [`MD2S025`](./diagnostics.md#md2s025) and renders `<div class="component-fallback">`.
+
+## Option Comparison (`::: compare [Title]`) {#compare}
+
+Use `::: compare [Title]` with headings of a consistent level (`### Option`) to render a responsive `<div class="compare" data-columns="N">` grid. Add `{ .recommended }` to a heading to mark `<section class="compare-option" data-recommended="true">` with a visible **Recommended** pill and `aria-label`. A list immediately after a `**Pros**` or `**Cons**` paragraph wraps in `.compare-pros` / `.compare-cons`.
+
+## Timeline (`::: timeline [Title]`) {#timeline}
+
+Use `::: timeline [Title]` with a list where items begin with `**label**` and optional trailing `{ .danger | .success | .warning | .info }` severity classes. Valid ISO dates/datetimes render as `<time datetime="...">`.
+

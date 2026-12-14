@@ -139,8 +139,42 @@
     }
   }
 
+  function openStepForHash() {
+    var hash = window.location.hash;
+    if (!hash || hash.indexOf("#step-") !== 0) {
+      return;
+    }
+    var target = document.getElementById(hash.slice(1));
+    if (target && target.classList && target.classList.contains("step-details")) {
+      target.open = true;
+    }
+  }
+
+  function initStepsHelpers() {
+    var steps = document.querySelectorAll("details.step-details");
+    if (!steps.length) {
+      return;
+    }
+    openStepForHash();
+    window.addEventListener("hashchange", openStepForHash);
+    window.addEventListener("beforeprint", function () {
+      for (var i = 0; i < steps.length; i++) {
+        steps[i]._wasOpen = steps[i].open;
+        steps[i].open = true;
+      }
+    });
+    window.addEventListener("afterprint", function () {
+      for (var i = 0; i < steps.length; i++) {
+        if (steps[i]._wasOpen === false) {
+          steps[i].open = false;
+        }
+      }
+    });
+  }
+
   ns.onReady(function () {
     initPromptCopy();
     initCopyMarkdown();
+    initStepsHelpers();
   });
 })();

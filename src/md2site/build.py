@@ -939,7 +939,7 @@ def run_pipeline(
             )
         )
 
-    from md2site.pageheader import build_page_header_html, resolve_build_date
+    from md2site.pageheader import build_page_header_html, resolve_build_date, resolve_file_chip
 
     hdr_build_date = resolve_build_date(config)
     hdr_missing_bd_warned = [False]
@@ -950,6 +950,20 @@ def run_pipeline(
     for p in site.pages:
         if p.out_rel in site.synthetic_out_rels:
             continue
+        for tok in p.tokens:
+            if tok.type == "step_chip":
+                entry = str(tok.meta.get("entry", ""))
+                ln = int(tok.meta.get("line", 1))
+                tok.meta["chip"] = resolve_file_chip(
+                    entry,
+                    page=p,
+                    config=config,
+                    line_no=ln,
+                    diagnostics=hdr_diags,
+                    assets_out=hdr_assets,
+                    seen_assets=hdr_seen_assets,
+                    repo_root_resolved=repo_root_res,
+                )
         hdr_html = build_page_header_html(
             p,
             config,

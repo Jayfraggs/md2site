@@ -513,3 +513,36 @@ def test_v05_bracketed_spans_linearity() -> None:
     _parse_spans("{.a" * 500_000)
     _parse_spans("[x]{." * 100_000)
     assert time.perf_counter() - t0 < 15.0
+
+
+def test_v05_structure_components_linearity() -> None:
+    engine = make_engine(Config())
+
+    def _parse(text: str) -> list[object]:
+        return engine.parse(text, {"page_rel": "comp.md", "body_line_offset": 0})
+
+    assert_linearish(
+        _parse,
+        lambda n: (
+            "::: steps\n"
+            + "\n".join(f"{i}. **Step {i}**\n   Body." for i in range(1, max(2, n // 25)))
+            + "\n:::\n"
+        ),
+    )
+    assert_linearish(
+        _parse,
+        lambda n: (
+            "::: timeline\n"
+            + "\n".join(f"- **12:00** Item {i}" for i in range(max(1, n // 20)))
+            + "\n:::\n"
+        ),
+    )
+    assert_linearish(
+        _parse,
+        lambda n: (
+            "::: compare\n"
+            + "\n".join(f"### Opt {i}\nBody." for i in range(max(1, n // 20)))
+            + "\n:::\n"
+        ),
+    )
+    assert_linearish(_parse, lambda n: "::: steps\n" * max(1, n // 10))

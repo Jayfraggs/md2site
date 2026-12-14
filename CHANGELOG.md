@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conditional `assets/components.js` loading (`Page.needs`) with `window.md2site.copyText` and `window.md2site.onReady`, plus semantic light/dark CSS tokens (`--badge-*`, `--surface-raised`, `--tldr-*`, `--chart-1..8`) verified against WCAG 2.1 AA contrast.
 - Bracketed spans (`[text]{.class #id}`), status badges (`.badge` with `neutral`/`info`/`success`/`warning`/`danger`/`accent`), and `::: tldr [Title]` / front-matter `tldr:` boxes.
 - Provenance page header (`src/md2site/pageheader.py`) rendering `status`, `owner`/`author`, `date`/`updated`, `branch`, `commit`, `pr`, `generated_by`, `generated_at`, `stale_after` (`MD2S026`), `sources`/`files_read` chips (`relative`/`editor`/`remote`/`auto`, `MD2S002`/`MD2S007` at exact front-matter lines), collapsible `prompt:` panel (`prompt_max_bytes`, `MD2S021`), and `copy_markdown` lazy `assets/md/<page>.html.js` payloads (enabled by default in `md2site init`).
+- Structure components (`src/md2site/ext_components.py`): `::: steps [open]` with `file:line` chips, print auto-expand, and `#step-` deep-link opening; `::: compare [Title]` with `{ .recommended }` and `.compare-pros`/`.compare-cons`; `::: timeline [Title]` with ISO `<time>` validation and severity levels; `MD2S025` misuse fallback.
 
 ## [0.4.0] - 2026-12-13
 
