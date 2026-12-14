@@ -648,7 +648,14 @@ def save_cache(path: Path, results: dict[str, UrlResult]) -> None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(serialize_cache(results))
-        os.replace(tmp_name, path)
+        for attempt in range(10):
+            try:
+                os.replace(tmp_name, path)
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.005 * (attempt + 1))
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_name)
