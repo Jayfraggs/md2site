@@ -18,7 +18,7 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`page_header`](#page-header) | `planned` | `must` | `frontmatter` | no | 0.5.0 |
 | [`source_chips`](#source-chips) | `planned` | `must` | `frontmatter` | no | 0.5.0 |
 | [`prompt_panel`](#prompt-panel) | `planned` | `must` | `frontmatter` | yes | 0.5.0 |
-| [`copy_markdown`](#copy-markdown) | `planned` | `must` | `meta` | yes | 0.5.0 |
+| [`copy_markdown`](#copy-markdown) | `shipped` | `must` | `meta` | yes | 0.5.0 |
 | [`steps`](#steps) | `planned` | `must` | `container` | no | 0.5.0 |
 | [`compare`](#compare) | `planned` | `must` | `container` | no | 0.5.0 |
 | [`timeline`](#timeline) | `planned` | `must` | `container` | no | 0.5.0 |
@@ -130,7 +130,7 @@ Body text.
 
 ### copy_markdown {#copy-markdown}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `meta` · **Needs JS:** `true` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `meta` · **Needs JS:** `true` · **Since:** `0.5.0`
 
 - **Syntax:** `config: copy_markdown: true`
 - **Rendered contract:** `<button class="copy-markdown" type="button" hidden>Copy as Markdown</button>`

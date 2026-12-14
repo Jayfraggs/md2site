@@ -98,7 +98,9 @@ def run_init(
             except OSError as exc:
                 raise InitError(f"Unable to read existing skill file {skill_path}: {exc}") from exc
 
-    config_payload = json.dumps(default_config_dict(), indent=2) + "\n"
+    cfg_dict = default_config_dict()
+    cfg_dict["copy_markdown"] = True
+    config_payload = json.dumps(cfg_dict, indent=2) + "\n"
     config_path.write_text(config_payload, encoding="utf-8")
     custom_css_path.write_text(_CUSTOM_CSS_STUB, encoding="utf-8")
     output_dir.mkdir(parents=True, exist_ok=True)

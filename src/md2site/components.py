@@ -126,7 +126,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Hidden without JS; keyboard-activatable button with aria-live copy confirmation.",
         search_text="excluded",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="steps",

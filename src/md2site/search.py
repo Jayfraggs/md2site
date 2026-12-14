@@ -90,6 +90,16 @@ def build_index(
         keywords = _extract_keywords(page)
         if keywords:
             entry["w"] = keywords
+        status_val = page.meta.get("status")
+        if isinstance(status_val, str) and status_val.strip():
+            entry["s"] = status_val.strip()
+        owner_val = (
+            page.meta.get("owner")
+            if page.meta.get("owner") is not None
+            else page.meta.get("author")
+        )
+        if isinstance(owner_val, str) and owner_val.strip():
+            entry["o"] = owner_val.strip()
         raw_in = 0
         if in_degrees is not None:
             raw_in = in_degrees.get(page.rel.as_posix(), 0)

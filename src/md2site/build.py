@@ -46,7 +46,7 @@ from md2site.cache import (
     verify_cached_output_file,
 )
 from md2site.config import Config, ConfigError
-from md2site.diagnostics import MD2S002, MD2S010, MD2S011, MD2S016, MD2S019, sort_key
+from md2site.diagnostics import MD2S002, MD2S010, MD2S011, MD2S016, MD2S019, MD2S021, sort_key
 from md2site.extensions import resolve_extensions
 from md2site.foreign import _has_fast_trigger, detect_foreign_syntax_diagnostics
 from md2site.frontmatter import split_front_matter
@@ -61,7 +61,7 @@ from md2site.links import (
     extract_page_anchors,
     resolve_site_with_index,
 )
-from md2site.llms import _llms_url, build_llms_outputs, is_llms_eligible, rewrite_markdown_for_llms
+from md2site.llms import _llms_url, build_llms_outputs, is_llms_eligible
 from md2site.markdown import make_engine, parse, render
 from md2site.model import AssetCopy, Diagnostic, Page, Site
 from md2site.nav import breadcrumbs as compute_breadcrumbs
@@ -388,7 +388,9 @@ def run_pipeline(
     include_diags: list[Diagnostic] = []
     line_maps: dict[str, LineOriginMap] = {}
     inc_dep_sets: dict[Path, set[PurePosixPath]] = {}
-    raw_bodies: dict[PurePosixPath, str] | None = {} if (write and config.llms.enabled) else None
+    raw_bodies: dict[PurePosixPath, str] | None = (
+        {} if (write and (config.llms.enabled or config.copy_markdown)) else None
+    )
 
     inc_deps_by_rel: dict[str, list[tuple[str, StatTuple | None, str]]] = {}
     anchors_by_rel: dict[str, list[tuple[str, str]]] = {}
@@ -920,6 +922,56 @@ def run_pipeline(
                 )
             )
 
+    copy_markdown_active = (
+        config.copy_markdown and len(site.pages) <= config.copy_markdown_max_pages
+    )
+    if config.copy_markdown and not copy_markdown_active:
+        site.diagnostics.append(
+            Diagnostic(
+                level="info",
+                code=MD2S021,
+                file="md2site.config.json",
+                line=None,
+                message=(
+                    f"copy_markdown disabled: {len(site.pages)} pages exceeds "
+                    f"copy_markdown_max_pages ({config.copy_markdown_max_pages})"
+                ),
+            )
+        )
+
+    from md2site.pageheader import build_page_header_html, resolve_build_date
+
+    hdr_build_date = resolve_build_date(config)
+    hdr_missing_bd_warned = [False]
+    hdr_seen_assets: set[PurePosixPath] = set()
+    hdr_diags: list[Diagnostic] = []
+    hdr_assets: list[AssetCopy] = []
+    repo_root_res = config.repo_root.resolve()
+    for p in site.pages:
+        if p.out_rel in site.synthetic_out_rels:
+            continue
+        hdr_html = build_page_header_html(
+            p,
+            config,
+            diagnostics=hdr_diags,
+            copy_markdown_enabled=copy_markdown_active,
+            assets_out=hdr_assets,
+            seen_assets=hdr_seen_assets,
+            build_date=hdr_build_date,
+            missing_build_date_warned=hdr_missing_bd_warned,
+            repo_root_resolved=repo_root_res,
+        )
+        if hdr_html:
+            p.meta["_page_header_html"] = hdr_html
+        else:
+            p.meta.pop("_page_header_html", None)
+        if "components-js" in p.needs:
+            p.meta["_needs"] = sorted(p.needs)
+    if hdr_diags:
+        site.diagnostics.extend(hdr_diags)
+    if hdr_assets:
+        site.assets.extend(hdr_assets)
+
     if site.assets:
         seen_asset_dests: set[PurePosixPath] = set()
         deduped_assets: list[AssetCopy] = []
@@ -1232,6 +1284,56 @@ def run_pipeline(
     has_root_index = False
     created_dirs: set[str] = {out_dir_str}
     root_index_rel = PurePosixPath("index.html")
+
+    if copy_markdown_active:
+        from md2site.llms import rewrite_markdown_for_llms
+        from md2site.search import _safe_js_json
+
+        cm_index = site_index if site_index is not None else build_index(site.pages)
+        cm_eligible = {
+            p.out_rel
+            for p in site.pages
+            if not p.draft and p.out_rel not in site.synthetic_out_rels
+        }
+        for p in site.pages:
+            if p.out_rel in site.synthetic_out_rels:
+                continue
+            body_str = raw_bodies.get(p.rel) if raw_bodies is not None else None
+            if body_str is None and p.src.is_file():
+                try:
+                    raw_src = p.src.read_text(encoding="utf-8")
+                    body_str = split_front_matter(
+                        raw_src,
+                        max_bytes=config.max_front_matter_bytes,
+                        parser=config.frontmatter.parser,
+                    ).body
+                except OSError:
+                    body_str = ""
+            body_str = body_str or ""
+            rewritten_md = rewrite_markdown_for_llms(
+                body_str,
+                page=p,
+                index=cm_index,
+                config=config,
+                eligible_out_rels=cm_eligible,
+            )
+            prompt_fm = p.meta.get("prompt")
+            if config.copy_prompt_in_markdown and isinstance(prompt_fm, str) and prompt_fm.strip():
+                rewritten_md = (
+                    rewritten_md.rstrip("\n") + "\n\n```text\n" + prompt_fm.rstrip("\n") + "\n```\n"
+                )
+            key_str = p.out_rel.as_posix()
+            payload_rel = f"assets/md/{key_str}.js"
+            js_body = (
+                "window.__MD2SITE_MD__=window.__MD2SITE_MD__||{};"
+                f"window.__MD2SITE_MD__[{_safe_js_json(key_str)}]={_safe_js_json(rewritten_md)};"
+            )
+            dest_js = out_dir / payload_rel
+            if write_if_changed(dest_js, js_body.encode("utf-8"), created_dirs=created_dirs):
+                written.append(dest_js)
+            else:
+                skipped += 1
+            expected_rel_paths.append(payload_rel)
 
     # Determine per-page render hits vs misses
     render_fps: dict[str, str] = {}

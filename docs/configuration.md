@@ -30,10 +30,40 @@ order: 3
   "baseline": "",
   "mdx": true,
   "foreign_syntax_warnings": true,
-  "includes": { "enabled": true, "max_depth": 8, "max_bytes": 1000000, "roots": ["file", "docs", "repo"] },
-  "redirects": { "enabled": true, "formats": ["html"] },
-  "cache": { "enabled": true, "dir": ".md2site-cache" },
+  "includes": {
+    "enabled": true,
+    "max_depth": 8,
+    "max_bytes": 1000000,
+    "roots": [
+      "file",
+      "docs",
+      "repo"
+    ]
+  },
+  "redirects": {
+    "enabled": true,
+    "formats": [
+      "html"
+    ]
+  },
+  "cache": {
+    "enabled": true,
+    "dir": ".md2site-cache"
+  },
+  "external_check": {
+    "timeout": 10,
+    "concurrency": 8,
+    "retries": 1,
+    "ttl_hours": 168,
+    "ignore": [],
+    "per_host": 2
+  },
   "jobs": 1,
+  "nav_mode": "auto",
+  "nav_from": "auto",
+  "nav_unlisted": "append",
+  "nav_window_threshold": 150,
+  "nav_sibling_limit": 50,
   "source_link_mode": "relative",
   "remote_repo_url": "",
   "remote_branch": "main",
@@ -48,9 +78,20 @@ order: 3
   "inline_extras": true,
   "emoji": true,
   "toc_marker": true,
-  "toc_depth": [2, 3],
-  "math": { "enabled": true, "max_length": 4000, "macros": {} },
-  "llms": { "enabled": true, "full": "auto", "max_full_bytes": 2000000 },
+  "toc_depth": [
+    2,
+    3
+  ],
+  "math": {
+    "enabled": true,
+    "max_length": 4000,
+    "macros": {}
+  },
+  "llms": {
+    "enabled": true,
+    "full": "auto",
+    "max_full_bytes": 2000000
+  },
   "backlinks": true,
   "edit_url": "",
   "git_dates": false,
@@ -59,14 +100,26 @@ order: 3
   "max_highlight_bytes": 262144,
   "max_front_matter_bytes": 262144,
   "max_diagnostics_shown": 200,
-  "frontmatter": { "parser": "builtin" },
+  "frontmatter": {
+    "parser": "builtin"
+  },
   "attr_lists": true,
-  "attr_allowlist": ["id", "class", "title", "lang", "dir", "width", "height", "loading", "decoding", "align", "target", "rel", "data-*", "aria-*"],
-  "nav_mode": "auto",
-  "nav_window_threshold": 150,
-  "nav_sibling_limit": 50,
-  "nav_from": "auto",
-  "nav_unlisted": "append",
+  "attr_allowlist": [
+    "id",
+    "class",
+    "title",
+    "lang",
+    "dir",
+    "width",
+    "height",
+    "loading",
+    "decoding",
+    "align",
+    "target",
+    "rel",
+    "data-*",
+    "aria-*"
+  ],
   "nav": null,
   "head_html": "",
   "body_end_html": "",
@@ -75,16 +128,35 @@ order: 3
   "extra_js": [],
   "extension_allow_remote": false,
   "csp": false,
-  "external_check": { "timeout": 10, "concurrency": 8, "retries": 1, "ttl_hours": 168, "ignore": [], "per_host": 2 },
-  "search": { "enabled": true, "body_chars": 6000, "max_index_bytes": 0, "shard_threshold_bytes": 400000, "fuzzy": true, "stemming": true },
+  "copy_markdown": false,
+  "copy_markdown_max_pages": 2000,
+  "copy_prompt_in_markdown": false,
+  "prompt_max_bytes": 65536,
+  "build_date": "",
+  "search": {
+    "enabled": true,
+    "body_chars": 6000,
+    "max_index_bytes": 0,
+    "shard_threshold_bytes": 400000,
+    "fuzzy": true,
+    "stemming": true
+  },
   "theme": {
     "default_mode": "system",
     "accent_color": "#7c3aed",
     "accent_color_dark": "#a78bfa",
     "code_theme_light": "default",
     "code_theme_dark": "github-dark",
-    "light": { "bg_primary": "#ffffff", "bg_sidebar": "#f8fafc", "text_primary": "#0f172a" },
-    "dark":  { "bg_primary": "#0b0f19", "bg_sidebar": "#111827", "text_primary": "#f1f5f9" },
+    "light": {
+      "bg_primary": "#ffffff",
+      "bg_sidebar": "#f8fafc",
+      "text_primary": "#0f172a"
+    },
+    "dark": {
+      "bg_primary": "#0b0f19",
+      "bg_sidebar": "#111827",
+      "text_primary": "#f1f5f9"
+    },
     "font_sans": "system-ui, -apple-system, sans-serif",
     "font_mono": "'JetBrains Mono', 'Fira Code', monospace"
   }
@@ -145,5 +217,7 @@ order: 3
 - `extra_css` / `extra_js` / `extension_allow_remote`: Lists of local CSS/JS files (copied to `assets/extra/` and linked after `custom.css` / as classic `defer` scripts before `</body>`). `http(s)://` URLs are rejected unless `"extension_allow_remote": true` is explicitly set (emits a warning that the zero-network offline principle no longer holds).
 - `templates_dir`: Optional directory of Jinja2 template overrides matching built-in relative paths (`base.html`, `page.html`, `landing.html`, `404.html`, `partials/header.html`, `partials/footer.html`, `partials/breadcrumbs.html`, `partials/nav.html`, `partials/prevnext.html`, `partials/toc.html`). Validated with `StrictUndefined` and required-block checks during `md2site check`.
 - `csp`: Emit a strict per-page `<meta http-equiv="Content-Security-Policy">` tag (`false` default) hashing `md2site`'s inline theme and KaTeX macro blocks (`style-src` widens to `'self' 'unsafe-inline'` only on pages containing Mermaid diagrams). See [Security & Sanitization](./security.md#content-security-policy-csp-true).
+- `copy_markdown` / `copy_markdown_max_pages` / `copy_prompt_in_markdown`: Enable a per-page **Copy as Markdown** button lazily loading `assets/md/<page>.html.js` (`false` default for existing sites, `true` in `md2site init`; disabled above `2000` pages with an `info` notice; `copy_prompt_in_markdown: false` by default). See [Provenance & Copy as Markdown](./provenance.md).
+- `prompt_max_bytes` / `build_date`: Byte cap (`65536` default) for front-matter `prompt:` panels (`MD2S021` on truncation), and deterministic ISO `build_date` (falling back to `SOURCE_DATE_EPOCH`) for `stale_after` checks (`MD2S026`).
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

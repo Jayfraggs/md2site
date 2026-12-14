@@ -285,6 +285,11 @@ class Config:
     extra_js: tuple[str, ...] = ()
     extension_allow_remote: bool = False
     csp: bool = False
+    copy_markdown: bool = False
+    copy_markdown_max_pages: int = 2000
+    copy_prompt_in_markdown: bool = False
+    prompt_max_bytes: int = 65536
+    build_date: str = ""
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -377,6 +382,11 @@ def default_config_dict() -> dict[str, Any]:
         "extra_js": [],
         "extension_allow_remote": False,
         "csp": False,
+        "copy_markdown": False,
+        "copy_markdown_max_pages": 2000,
+        "copy_prompt_in_markdown": False,
+        "prompt_max_bytes": 65536,
+        "build_date": "",
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -744,6 +754,16 @@ def load_config(
     max_diagnostics_shown = _require_int(merged, "max_diagnostics_shown")
     if max_diagnostics_shown < 0:
         raise ConfigError("Invalid value for 'max_diagnostics_shown': must be >= 0")
+
+    copy_markdown = _require_bool(merged, "copy_markdown")
+    copy_markdown_max_pages = _require_int(merged, "copy_markdown_max_pages")
+    if copy_markdown_max_pages < 0:
+        raise ConfigError("Invalid value for 'copy_markdown_max_pages': must be >= 0")
+    copy_prompt_in_markdown = _require_bool(merged, "copy_prompt_in_markdown")
+    prompt_max_bytes = _require_int(merged, "prompt_max_bytes")
+    if prompt_max_bytes < 0:
+        raise ConfigError("Invalid value for 'prompt_max_bytes': must be >= 0")
+    build_date = _require_str(merged, "build_date").strip()
 
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
@@ -1119,6 +1139,11 @@ def load_config(
         extra_js=extra_js,
         extension_allow_remote=extension_allow_remote,
         csp=csp,
+        copy_markdown=copy_markdown,
+        copy_markdown_max_pages=copy_markdown_max_pages,
+        copy_prompt_in_markdown=copy_prompt_in_markdown,
+        prompt_max_bytes=prompt_max_bytes,
+        build_date=build_date,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )

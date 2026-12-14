@@ -121,32 +121,6 @@
     onDone(fallbackCopy(text));
   }
 
-  var md2siteNs = (window.md2site = window.md2site || {});
-  if (typeof md2siteNs.copyText !== "function") {
-    md2siteNs.copyText = function (text, announceEl) {
-      return new Promise(function (resolve) {
-        copyText(text, function (ok) {
-          var msg = ok ? "Copied" : "Copy failed";
-          if (announceEl) {
-            announceEl.textContent = msg;
-          } else {
-            announce(msg);
-          }
-          resolve(ok);
-        });
-      });
-    };
-  }
-  if (typeof md2siteNs.onReady !== "function") {
-    md2siteNs.onReady = function (fn) {
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", fn);
-      } else {
-        fn();
-      }
-    };
-  }
-
   function initCopyButtons() {
     var blocks = document.querySelectorAll(".code-block");
     for (var i = 0; i < blocks.length; i++) {

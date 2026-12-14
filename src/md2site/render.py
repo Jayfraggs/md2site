@@ -1086,6 +1086,20 @@ def _build_backlinks_context(
     }
 
 
+def _inject_page_header_html(body_html: str, header_html: str) -> str:
+    h1_close = body_html.find("</h1>")
+    if h1_close == -1:
+        return header_html + "\n" + body_html
+    insert_at = h1_close + 5
+    rest = body_html[insert_at:]
+    ws_len = len(rest) - len(rest.lstrip())
+    if rest[ws_len:].startswith('<aside class="tldr"'):
+        aside_close = rest.find("</aside>", ws_len)
+        if aside_close != -1:
+            insert_at += aside_close + 8
+    return body_html[:insert_at] + "\n" + header_html + body_html[insert_at:]
+
+
 def render_page(
     site: Site,
     page: Page,
@@ -1153,6 +1167,9 @@ def render_page(
             rendered_body = body_html + session.render_dir_children_fallback(
                 page.out_rel, extra_children
             )
+    page_header_html = page.meta.get("_page_header_html")
+    if isinstance(page_header_html, str) and page_header_html:
+        rendered_body = _inject_page_header_html(rendered_body, page_header_html)
 
     meta_desc = extract_meta_description(page, site.config.description)
     is_root_index = page.out_rel == PurePosixPath("index.html")
