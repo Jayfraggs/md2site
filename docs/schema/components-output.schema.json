@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayfraggs.github.io/md2site/schema/components-output.schema.json",
+  "title": "md2site components --json output (v1)",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": true,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "components": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/component" }
+    },
+    "component": { "$ref": "#/$defs/component" }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "required": [
+        "name",
+        "status",
+        "tier",
+        "kind",
+        "syntax",
+        "example",
+        "contract",
+        "config_keys",
+        "needs_js",
+        "a11y",
+        "search_text",
+        "since"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["planned", "shipped"] },
+        "tier": { "type": "string", "enum": ["must", "should", "could"] },
+        "kind": { "type": "string" },
+        "syntax": { "type": "string" },
+        "example": { "type": "string" },
+        "contract": { "type": "string" },
+        "config_keys": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "needs_js": { "type": "boolean" },
+        "a11y": { "type": "string" },
+        "search_text": { "type": "string" },
+        "since": { "type": "string" }
+      }
+    }
+  }
+}

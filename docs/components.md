@@ -1,0 +1,470 @@
+---
+title: Components Reference
+order: 5
+---
+
+# Components Reference
+
+Generated from [`components.py`](../src/md2site/components.py) — the single source of truth for all v0.5 components and artifact features.
+
+Run `md2site components` for a terminal summary or `md2site components <NAME> --json` for machine-readable details.
+
+## Summary Table
+
+| Component | Status | Tier | Kind | JS | Since |
+|---|---|---|---|---|---|
+| [`badges`](#badges) | `shipped` | `must` | `inline` | no | 0.5.0 |
+| [`tldr`](#tldr) | `shipped` | `must` | `container` | no | 0.5.0 |
+| [`page_header`](#page-header) | `planned` | `must` | `frontmatter` | no | 0.5.0 |
+| [`source_chips`](#source-chips) | `planned` | `must` | `frontmatter` | no | 0.5.0 |
+| [`prompt_panel`](#prompt-panel) | `planned` | `must` | `frontmatter` | yes | 0.5.0 |
+| [`copy_markdown`](#copy-markdown) | `planned` | `must` | `meta` | yes | 0.5.0 |
+| [`steps`](#steps) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`compare`](#compare) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`timeline`](#timeline) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`cards`](#cards) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`sortable_tables`](#sortable-tables) | `planned` | `must` | `table` | yes | 0.5.0 |
+| [`interactive_checklists`](#interactive-checklists) | `planned` | `must` | `list` | yes | 0.5.0 |
+| [`abbr`](#abbr) | `planned` | `must` | `inline` | yes | 0.5.0 |
+| [`glossary`](#glossary) | `planned` | `must` | `meta` | yes | 0.5.0 |
+| [`charts`](#charts) | `planned` | `must` | `fence` | no | 0.5.0 |
+| [`stats`](#stats) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`safe_svg`](#safe-svg) | `planned` | `must` | `inline` | no | 0.5.0 |
+| [`svg_figure`](#svg-figure) | `planned` | `must` | `inline` | yes | 0.5.0 |
+| [`artifact_pages`](#artifact-pages) | `planned` | `must` | `artifact` | no | 0.5.0 |
+| [`artifact_search`](#artifact-search) | `planned` | `must` | `artifact` | no | 0.5.0 |
+| [`artifact_links`](#artifact-links) | `planned` | `must` | `artifact` | no | 0.5.0 |
+| [`artifact_embed`](#artifact-embed) | `planned` | `must` | `artifact` | no | 0.5.0 |
+| [`gallery`](#gallery) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`components`](#components) | `planned` | `must` | `umbrella` | no | 0.5.0 |
+
+## Details
+
+### badges {#badges}
+
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `[Text]{.badge .variant}`
+- **Rendered contract:** `<span class="badge badge-VARIANT">Text</span> (variants: neutral, info, success, warning, danger, accent)`
+- **Config keys:** `attr_allowlist`
+- **Accessibility:** Never rely on colour alone; include descriptive badge text. Visible borderin forced-colors and print.
+- **Search text:** included
+
+Example:
+
+````markdown
+[Blocking]{.badge .danger} [Ready]{.badge .success} [Note]{.badge}
+````
+
+### tldr {#tldr}
+
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `::: tldr [Title]\n...\n::: or front-matter tldr: ...`
+- **Rendered contract:** `<aside class="tldr" aria-label="TITLE"><pclass="tldr-title">TITLE</p>...</aside>`
+- **Config keys:** none
+- **Accessibility:** Uses <aside> landmark with aria-label matching the TL;DR title.
+- **Search text:** included
+
+Example:
+
+````markdown
+::: tldr
+Key takeaway in one paragraph.
+:::
+````
+
+### page_header {#page-header}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `front-matter: status, owner, date, updated, branch, commit, pr,generated_by, generated_at, stale_after`
+- **Rendered contract:** `<div class="page-meta-box"><dl class="page-meta">...</dl></div>`
+- **Config keys:** `build_date`, `remote_repo_url`
+- **Accessibility:** Uses semantic <dl>/<dt>/<dd> definition list and <time datetime>.
+- **Search text:** status, owner, and tags indexed in meta shard
+
+Example:
+
+````markdown
+# Page Title
+
+Body text.
+````
+
+### source_chips {#source-chips}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `front-matter: sources: [path:line-line]`
+- **Rendered contract:** `<ul class="file-chips"><li><a class="file-chip"href="...">path:line</a></li></ul>`
+- **Config keys:** `source_link_mode`, `remote_repo_url`
+- **Accessibility:** Unordered list of links; missing files render unlinked with data-missing="true".
+- **Search text:** excluded
+
+Example:
+
+````markdown
+# Page Title
+
+Body text.
+````
+
+### prompt_panel {#prompt-panel}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `true` · **Since:** `0.5.0`
+
+- **Syntax:** `front-matter: prompt: | ... (optional prompt_open: true)`
+- **Rendered contract:** `<details class="prompt-panel"><summary>The prompt</summary><preclass="prompt-text">...</pre><button class="copy-prompt" type="button"hidden>Copy prompt</button></details>`
+- **Config keys:** `prompt_max_bytes`, `copy_prompt_in_markdown`
+- **Accessibility:** Native <details>/<summary>; copy button hidden without JS and announcesvia aria-live.
+- **Search text:** excluded
+
+Example:
+
+````markdown
+# Page Title
+
+Body text.
+````
+
+### copy_markdown {#copy-markdown}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `meta` · **Needs JS:** `true` · **Since:** `0.5.0`
+
+- **Syntax:** `config: copy_markdown: true`
+- **Rendered contract:** `<button class="copy-markdown" type="button" hidden>Copy as Markdown</button>`
+- **Config keys:** `copy_markdown`, `copy_markdown_max_pages`, `copy_prompt_in_markdown`
+- **Accessibility:** Hidden without JS; keyboard-activatable button with aria-live copy confirmation.
+- **Search text:** excluded
+
+Example:
+
+````markdown
+# Page Title
+
+Body text.
+````
+
+### steps {#steps}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `::: steps [open]\n1. **Step title** `path:line`\n   Body...\n:::`
+- **Rendered contract:** `<ol class="steps"><li class="step"><detailsclass="step-details"><summary><span class="step-num">1</span> <spanclass="step-title">TITLE</span></summary>...</details></li></ol>`
+- **Config keys:** `source_link_mode`
+- **Accessibility:** Ordered list of native <details>/<summary> disclosures; open in print.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Steps
+
+Placeholder example.
+````
+
+### compare {#compare}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `::: compare [Title]\n### Option A {.recommended}\n...\n:::`
+- **Rendered contract:** `<div class="compare" data-columns="N"><sectionclass="compare-option">...</section></div>`
+- **Config keys:** none
+- **Accessibility:** Each option is a <section>; recommended option uses text/attribute, notcolour alone.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Compare
+
+Placeholder example.
+````
+
+### timeline {#timeline}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `::: timeline [Title]\n- **2026-12-01** Event {.success}\n:::`
+- **Rendered contract:** `<div class="timeline-wrap"><ol class="timeline"><liclass="timeline-item"><span class="timeline-when">...</span><divclass="timeline-body">...</div></li></ol></div>`
+- **Config keys:** none
+- **Accessibility:** Ordered list <ol>; ISO dates render as <time datetime>.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Timeline
+
+Placeholder example.
+````
+
+### cards {#cards}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `::: cards [cols=3]\n- [Title](target.md) — Description\n:::`
+- **Rendered contract:** `<div class="cards" data-columns="N"><a class="card" href="..."><spanclass="card-title">...</span><span class="card-desc">...</span></a></div>`
+- **Config keys:** none
+- **Accessibility:** Standard <a> links in a responsive CSS grid; clear focus ring.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Cards
+
+Placeholder example.
+````
+
+### sortable_tables {#sortable-tables}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `table` · **Needs JS:** `true` · **Since:** `0.5.0`
+
+- **Syntax:** `Markdown table followed by {.sortable} or {.sortable .filterable}`
+- **Rendered contract:** `<table class="sortable" data-sortable="true"><thead><tr><thscope="col">...</th></tr></thead>...</table>`
+- **Config keys:** `tables.sortable_max_rows`
+- **Accessibility:** <th scope="col"> on headers; readable static table without JS; keyboardsort + aria-sort.
+- **Search text:** included
+
+Example:
+
+````markdown
+| Name | Value |
+|---|---|
+| A | 1 |
+````
+
+### interactive_checklists {#interactive-checklists}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `list` · **Needs JS:** `true` · **Since:** `0.5.0`
+
+- **Syntax:** `- [ ] Task item\n\n{.interactive}`
+- **Rendered contract:** `<ul class="contains-task-list interactive"data-interactive-tasks="true">...<input type="checkbox" disableddata-task-id="...">...</ul>`
+- **Config keys:** `interactive_tasks`, `site_id`
+- **Accessibility:** Checkboxes stay disabled without JS; enabled with JS and persisted persite_id + page.
+- **Search text:** included
+
+Example:
+
+````markdown
+- [ ] First item
+- [x] Done item
+````
+
+### abbr {#abbr}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `true` · **Since:** `0.5.0`
+
+- **Syntax:** `*[ABBR]: Expansion`
+- **Rendered contract:** `<abbr title="Expansion">ABBR</abbr>`
+- **Config keys:** none
+- **Accessibility:** Uses native <abbr title>; JS adds tabindex="0" and accessible popover forkeyboard/touch.
+- **Search text:** included (term text)
+
+Example:
+
+````markdown
+# Abbreviations
+
+Placeholder example.
+````
+
+### glossary {#glossary}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `meta` · **Needs JS:** `true` · **Since:** `0.5.0`
+
+- **Syntax:** `config: glossary: glossary.md (definition list on that page)`
+- **Rendered contract:** `<abbr title="Definition">Term</abbr> (first occurrence per page)`
+- **Config keys:** `glossary`
+- **Accessibility:** Applies site-wide terms to first occurrence per page; page-localdefinitions take precedence.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Glossary
+
+Placeholder example.
+````
+
+### charts {#charts}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** ````chart type=bar title=...\nlabel,value\nA,10\n````
+- **Rendered contract:** `<figure class="chart chart-bar" data-chart-type="bar"><svg role="img"aria-labelledby="...">...</svg><details class="chart-data"><summary>Datatable</summary><table>...</table></details></figure>`
+- **Config keys:** `charts.max_points`, `charts.max_per_page`
+- **Accessibility:** Inline SVG with <title>/<desc> and accessible <details> data table fallback.
+- **Search text:** title, caption, and table text included
+
+Example:
+
+````markdown
+# Charts
+
+Placeholder example.
+````
+
+### stats {#stats}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `::: stats\n- **99.9%** Uptime\n  +0.1% vs last week {.good}\n:::`
+- **Rendered contract:** `<div class="stats"><div class="stat" data-trend="good"><divclass="stat-value">...</div><div class="stat-label">...</div><divclass="stat-delta">...</div></div></div>`
+- **Config keys:** none
+- **Accessibility:** Readable key/value cards; trend indicated by text and data-trend, not colour alone.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Stats
+
+Placeholder example.
+````
+
+### safe_svg {#safe-svg}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `Inline <svg> under html_policy: sanitize`
+- **Rendered contract:** `<svg viewBox="...">...</svg> (allowlisted elements/attrs; decorative getsaria-hidden="true")`
+- **Config keys:** `html_policy`
+- **Accessibility:** Decorative SVGs without title/label receive aria-hidden="true".
+- **Search text:** excluded
+
+Example:
+
+````markdown
+# Safe SVG
+
+Placeholder example.
+````
+
+### svg_figure {#svg-figure}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `true` · **Since:** `0.5.0`
+
+- **Syntax:** `![Caption](diagram.svg){.inline}`
+- **Rendered contract:** `<figureclass="svg-figure"><svg>...</svg><figcaption>Caption</figcaption><buttonclass="copy-svg" type="button" hidden>Copy SVG</button></figure>`
+- **Config keys:** `inline_svg.enabled`, `inline_svg.max_kb`, `inline_svg.trust`
+- **Accessibility:** Wrapped in <figure>/<figcaption>; copy button hidden without JS.
+- **Search text:** caption included
+
+Example:
+
+````markdown
+# SVG Figure
+
+Placeholder example.
+````
+
+### artifact_pages {#artifact-pages}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `artifacts.paths globs or <meta name="md2site:artifact" content="true">`
+- **Rendered contract:** `HTML artifact discovered as a first-class Site page with nav, metadata,and raw copy.`
+- **Config keys:** `artifacts.enabled`, `artifacts.paths`, `artifacts.max_bytes`
+- **Accessibility:** Artifact metadata (title, description) populates page title and navigation.
+- **Search text:** included via artifact_search
+
+Example:
+
+````markdown
+# Artifact Pages
+
+Placeholder example.
+````
+
+### artifact_search {#artifact-search}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `Automatic for discovered HTML artifact pages`
+- **Rendered contract:** `Artifact title, headings, and text indexed in assets/search-index*.js.`
+- **Config keys:** `artifacts.enabled`
+- **Accessibility:** Artifacts appear in search results alongside Markdown pages.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Artifact Search
+
+Placeholder example.
+````
+
+### artifact_links {#artifact-links}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `Links and assets inside discovered HTML artifact pages`
+- **Rendered contract:** `Internal links, anchors, local assets, and remote resources checked(MD2S001/002/005/023).`
+- **Config keys:** `artifacts.enabled`
+- **Accessibility:** Broken links inside artifacts are surfaced in build diagnostics.
+- **Search text:** excluded
+
+Example:
+
+````markdown
+# Artifact Links
+
+Placeholder example.
+````
+
+### artifact_embed {#artifact-embed}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `artifacts.mode: embed (default) or standalone`
+- **Rendered contract:** `<iframe class="artifact-frame" sandbox="allow-scripts ..."src="name.raw.html" title="TITLE"></iframe><a class="artifact-open"href="name.raw.html" target="_blank" rel="noopener">Open standalone</a>`
+- **Config keys:** `artifacts.mode`, `artifacts.sandbox`, `artifacts.height`, `artifacts.trust`
+- **Accessibility:** Iframe has descriptive title attribute; standalone link provides direct fallback.
+- **Search text:** included via artifact_search
+
+Example:
+
+````markdown
+# Artifact Embed
+
+Placeholder example.
+````
+
+### gallery {#gallery}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `::: gallery from=DIR [group=tag|folder|status|none][sort=title|date|order|path] [limit=N] [cols=N]`
+- **Rendered contract:** `<div class="gallery" data-group-by="tag"><nav class="gallery-nav"aria-label="Groups">...</nav><section class="gallery-group"><h2>GROUP<span class="gallery-count">N</span></h2><divclass="cards">...</div></section></div>`
+- **Config keys:** `gallery.default_group`
+- **Accessibility:** Group jump nav has aria-label="Groups"; each group is a <section> with heading.
+- **Search text:** included
+
+Example:
+
+````markdown
+# Gallery
+
+Placeholder example.
+````
+
+### components {#components}
+
+**Status:** `planned` · **Tier:** `must` · **Kind:** `umbrella` · **Needs JS:** `false` · **Since:** `0.5.0`
+
+- **Syntax:** `Umbrella feature covering all v0.5 structural and inline components`
+- **Rendered contract:** `All component catalog entries build and pass manifest checks.`
+- **Config keys:** none
+- **Accessibility:** Every component satisfies WCAG 2.1 AA contrast, keyboard, and forced-colors rules.
+- **Search text:** per component
+
+Example:
+
+````markdown
+# Components
+
+[Ready]{.badge .success}
+````

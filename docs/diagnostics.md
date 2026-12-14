@@ -35,6 +35,11 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S020`](#md2s020) | Navigation-import entry not found | `warning` | no | 0.4.0 |
 | [`MD2S021`](#md2s021) | Dropped disallowed attribute or raw HTML | `info` | no | 0.4.0 |
 | [`MD2S022`](#md2s022) | Stale or invalid suppression / baseline | `info` | no | 0.4.0 |
+| [`MD2S023`](#md2s023) | Remote resource reference | `info` | no | 0.5.0 |
+| [`MD2S024`](#md2s024) | Chart configuration or data error | `warning` | no | 0.5.0 |
+| [`MD2S025`](#md2s025) | Component misuse | `warning` | no | 0.5.0 |
+| [`MD2S026`](#md2s026) | Stale page | `info` | no | 0.5.0 |
+| [`MD2S027`](#md2s027) | HTML asset or skipped artifact | `info` | no | 0.5.0 |
 
 ## Details
 
@@ -213,3 +218,43 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** An entry in config `ignore` matches no diagnostics or lacks a `reason`, an inline `<!-- md2site-ignore-start -->`/`-end` comment is unmatched, or an entry in `md2site-baseline.json` no longer matches any emitted diagnostic.
 - **Example:** `Unused ignore rule for MD2S005 in md2site.config.json`
 - **Fix:** Remove stale `ignore` entries, add a non-empty `reason`, pair `-start`/`-end` comments, or run `md2site check --update-baseline` to refresh the baseline.
+
+### MD2S023 {#md2s023}
+
+**Remote resource reference** (`info`, since `0.5.0`, auto-fixable: `false`)
+
+- **Cause:** A page or HTML artifact includes a `<script>`, `<link>`, `<img>`, or `<iframe>` pointing to a remote host, which will not load offline.
+- **Example:** `<link rel="stylesheet" href="https://cdn.example.com/app.css">`
+- **Fix:** Vendor or copy the resource into `docs/` and reference it with a relative path.
+
+### MD2S024 {#md2s024}
+
+**Chart configuration or data error** (`warning`, since `0.5.0`, auto-fixable: `false`)
+
+- **Cause:** A ```` ```chart ```` fenced block specifies an unknown chart type, contains non-numeric data values, is malformed CSV/JSON, or exceeds `charts.max_points`.
+- **Example:** ````chart type=bar\nlabel,val\nA,not-a-number\n````
+- **Fix:** Use a supported chart type (`bar`, `hbar`, `line`, `sparkline`) with valid numeric data.
+
+### MD2S025 {#md2s025}
+
+**Component misuse** (`warning`, since `0.5.0`, auto-fixable: `false`)
+
+- **Cause:** A component container (`::: tldr`, `::: steps`, `::: compare`, `::: timeline`, `::: cards`, `::: stats`, or `::: gallery`) is empty or lacks the expected inner structure.
+- **Example:** `::: steps\nNot an ordered list\n:::`
+- **Fix:** Match the component's documented Markdown structure (see `md2site components`).
+
+### MD2S026 {#md2s026}
+
+**Stale page** (`info`, since `0.5.0`, auto-fixable: `false`)
+
+- **Cause:** A page declares both `generated_at` and `stale_after` (days) in front matter, and `build_date` (or `SOURCE_DATE_EPOCH`) is older than `generated_at + stale_after`.
+- **Example:** `generated_at: 2025-01-01\nstale_after: 30`
+- **Fix:** Review and refresh the page content, then update `generated_at`.
+
+### MD2S027 {#md2s027}
+
+**HTML asset or skipped artifact** (`info`, since `0.5.0`, auto-fixable: `false`)
+
+- **Cause:** One or more `.html` files in `docs/` were not selected as artifact pages (kept as plain assets), or a selected artifact was skipped because it exceeded `artifacts.max_bytes` or failed parsing.
+- **Example:** `docs/plain.html (not under artifacts.paths and no md2site:artifact meta)`
+- **Fix:** Add the path to `artifacts.paths` or `<meta name="md2site:artifact" content="true">`.

@@ -47,6 +47,11 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 | `MD2S020` | Navigation-import entry not found | Update the target path in your navigation file (check `suggestion`), create the missing Markdown page, or remove the stale nav entry. |
 | `MD2S021` | Dropped disallowed attribute or raw HTML | Remove unsafe attributes/elements, add safe attribute names to `attr_allowlist`, or switch `html_policy` if raw HTML is intentionally trusted. |
 | `MD2S022` | Stale or invalid suppression / baseline | Remove stale `ignore` entries, add a non-empty `reason`, pair `-start`/`-end` comments, or run `md2site check --update-baseline` to refresh the baseline. |
+| `MD2S023` | Remote resource reference | Vendor or copy the resource into `docs/` and reference it with a relative path. |
+| `MD2S024` | Chart configuration or data error | Use a supported chart type (`bar`, `hbar`, `line`, `sparkline`) with valid numeric data. |
+| `MD2S025` | Component misuse | Match the component's documented Markdown structure (see `md2site components`). |
+| `MD2S026` | Stale page | Review and refresh the page content, then update `generated_at`. |
+| `MD2S027` | HTML asset or skipped artifact | Add the path to `artifacts.paths` or `<meta name="md2site:artifact" content="true">`. |
 
 ## Commands
 

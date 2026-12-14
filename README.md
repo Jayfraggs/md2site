@@ -178,7 +178,7 @@ md2site watch docs --open
 </details>
 
 <details>
-<summary>View all 22 diagnostic codes (MD2S001–MD2S022)</summary>
+<summary>View all 27 diagnostic codes (MD2S001–MD2S027)</summary>
 
 | Code | Meaning | Fixable | Since |
 |---|---|---|---|
@@ -204,6 +204,11 @@ md2site watch docs --open
 | `MD2S020` | imported navigation entry target was not found | no | 0.4.0 |
 | `MD2S021` | unsafe or disallowed attribute or HTML construct dropped by allowlist/sanitizer | no | 0.4.0 |
 | `MD2S022` | suppression rule, inline tag, or baseline entry is unused, unmatched, or invalid | no | 0.4.0 |
+| `MD2S023` | page or artifact references a remote resource (breaks offline promise) | no | 0.5.0 |
+| `MD2S024` | invalid chart block configuration or data | no | 0.5.0 |
+| `MD2S025` | component block structure or content is invalid | no | 0.5.0 |
+| `MD2S026` | page exceeds its stale_after age relative to build_date | no | 0.5.0 |
+| `MD2S027` | HTML file kept as plain asset or artifact skipped | no | 0.5.0 |
 
 </details>
 

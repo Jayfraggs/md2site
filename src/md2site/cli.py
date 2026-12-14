@@ -331,6 +331,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
 
+    # md2site components [NAME] [--json]
+    components_parser = subparsers.add_parser(
+        "components",
+        help="List md2site components or inspect a single component contract.",
+    )
+    components_parser.add_argument(
+        "name",
+        nargs="?",
+        default=None,
+        help="Component name to inspect (e.g. badges, tldr, page_header).",
+    )
+    components_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit machine-readable JSON output.",
+    )
+
     # md2site graph [PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]
     graph_parser = subparsers.add_parser(
         "graph",
@@ -830,6 +848,64 @@ def _handle_explain(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_components(args: argparse.Namespace) -> int:
+    import json
+
+    from md2site.components import (
+        ALL_COMPONENT_NAMES,
+        COMPONENTS,
+        COMPONENTS_BY_NAME,
+        component_to_dict,
+    )
+
+    if args.name is None:
+        if args.json_output:
+            payload = {
+                "version": 1,
+                "components": [component_to_dict(c) for c in COMPONENTS],
+            }
+            print(json.dumps(payload, indent=2), file=sys.stdout)
+            return 0
+        for comp in COMPONENTS:
+            js_note = " (js)" if comp.needs_js else ""
+            print(
+                f"{comp.name:<22} {comp.status:<8} {comp.tier:<6} {comp.kind}{js_note}",
+                file=sys.stdout,
+            )
+        return 0
+
+    key = args.name.strip().lower().replace("-", "_")
+    comp = COMPONENTS_BY_NAME.get(key)
+    if comp is None:
+        avail = ", ".join(ALL_COMPONENT_NAMES)
+        print(
+            f"md2site components: unknown component {args.name!r}. Available: {avail}",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.json_output:
+        payload = {"version": 1, "component": component_to_dict(comp)}
+        print(json.dumps(payload, indent=2), file=sys.stdout)
+        return 0
+
+    cfg = ", ".join(comp.config_keys) if comp.config_keys else "none"
+    lines = [
+        f"{comp.name} ({comp.status}, tier={comp.tier}, kind={comp.kind}, since={comp.since})",
+        f"Syntax:      {comp.syntax}",
+        f"Contract:    {comp.contract}",
+        f"Config keys: {cfg}",
+        f"Needs JS:    {'yes' if comp.needs_js else 'no'}",
+        f"A11y:        {comp.a11y}",
+        f"Search text: {comp.search_text}",
+        "",
+        "Example:",
+        comp.example,
+    ]
+    print("\n".join(lines), file=sys.stdout)
+    return 0
+
+
 def _handle_fix(args: argparse.Namespace) -> int:
     from md2site.patches import apply_patches, format_unified_diffs, generate_patches
 
@@ -1028,6 +1104,8 @@ def main(argv: list[str] | None = None) -> int:
         return rc
     if args.command == "explain":
         return _handle_explain(args)
+    if args.command == "components":
+        return _handle_components(args)
     if args.command == "fix":
         return _handle_fix(args)
     if args.command == "graph":

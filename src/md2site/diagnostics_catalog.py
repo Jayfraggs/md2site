@@ -42,6 +42,11 @@ MD2S019 = "MD2S019"
 MD2S020 = "MD2S020"
 MD2S021 = "MD2S021"
 MD2S022 = "MD2S022"
+MD2S023 = "MD2S023"
+MD2S024 = "MD2S024"
+MD2S025 = "MD2S025"
+MD2S026 = "MD2S026"
+MD2S027 = "MD2S027"
 
 CATALOG: tuple[DiagnosticSpec, ...] = (
     DiagnosticSpec(
@@ -385,6 +390,84 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
         ),
         fixable=False,
         since="0.4.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S023,
+        title="Remote resource reference",
+        level="info",
+        summary="page or artifact references a remote resource (breaks offline promise)",
+        cause=(
+            "A page or HTML artifact includes a `<script>`, `<link>`, `<img>`, or `<iframe>` "
+            "pointing to a remote host, which will not load offline."
+        ),
+        example='<link rel="stylesheet" href="https://cdn.example.com/app.css">',
+        fix="Vendor or copy the resource into `docs/` and reference it with a relative path.",
+        fixable=False,
+        since="0.5.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S024,
+        title="Chart configuration or data error",
+        level="warning",
+        summary="invalid chart block configuration or data",
+        cause=(
+            "A ```` ```chart ```` fenced block specifies an unknown chart type, "
+            "contains non-numeric data values, is malformed CSV/JSON, "
+            "or exceeds `charts.max_points`."
+        ),
+        example="```chart type=bar\\nlabel,val\\nA,not-a-number\\n```",
+        fix=(
+            "Use a supported chart type (`bar`, `hbar`, `line`, `sparkline`) "
+            "with valid numeric data."
+        ),
+        fixable=False,
+        since="0.5.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S025,
+        title="Component misuse",
+        level="warning",
+        summary="component block structure or content is invalid",
+        cause=(
+            "A component container (`::: tldr`, `::: steps`, `::: compare`, `::: timeline`, "
+            "`::: cards`, `::: stats`, or `::: gallery`) is empty or lacks the expected "
+            "inner structure."
+        ),
+        example="::: steps\\nNot an ordered list\\n:::",
+        fix="Match the component's documented Markdown structure (see `md2site components`).",
+        fixable=False,
+        since="0.5.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S026,
+        title="Stale page",
+        level="info",
+        summary="page exceeds its stale_after age relative to build_date",
+        cause=(
+            "A page declares both `generated_at` and `stale_after` (days) in front matter, "
+            "and `build_date` (or `SOURCE_DATE_EPOCH`) is older than `generated_at + stale_after`."
+        ),
+        example="generated_at: 2025-01-01\\nstale_after: 30",
+        fix="Review and refresh the page content, then update `generated_at`.",
+        fixable=False,
+        since="0.5.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S027,
+        title="HTML asset or skipped artifact",
+        level="info",
+        summary="HTML file kept as plain asset or artifact skipped",
+        cause=(
+            "One or more `.html` files in `docs/` were not selected as artifact pages "
+            "(kept as plain assets), or a selected artifact was skipped because it exceeded "
+            "`artifacts.max_bytes` or failed parsing."
+        ),
+        example="docs/plain.html (not under artifacts.paths and no md2site:artifact meta)",
+        fix=(
+            'Add the path to `artifacts.paths` or `<meta name="md2site:artifact" content="true">`.'
+        ),
+        fixable=False,
+        since="0.5.0",
     ),
 )
 
