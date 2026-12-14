@@ -215,6 +215,13 @@ class NavConfigEntry:
 
 
 @dataclass(frozen=True)
+class TablesConfig:
+    """Configuration for sortable and filterable Markdown tables."""
+
+    sortable_max_rows: int = 5000
+
+
+@dataclass(frozen=True)
 class Config:
     """Resolved md2site configuration."""
 
@@ -290,6 +297,10 @@ class Config:
     copy_prompt_in_markdown: bool = False
     prompt_max_bytes: int = 65536
     build_date: str = ""
+    site_id: str = ""
+    interactive_tasks: str = "opt-in"
+    glossary: str = ""
+    tables: TablesConfig = field(default_factory=TablesConfig)
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -387,6 +398,10 @@ def default_config_dict() -> dict[str, Any]:
         "copy_prompt_in_markdown": False,
         "prompt_max_bytes": 65536,
         "build_date": "",
+        "site_id": "",
+        "interactive_tasks": "opt-in",
+        "glossary": "",
+        "tables": {"sortable_max_rows": 5000},
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -764,6 +779,32 @@ def load_config(
     if prompt_max_bytes < 0:
         raise ConfigError("Invalid value for 'prompt_max_bytes': must be >= 0")
     build_date = _require_str(merged, "build_date").strip()
+
+    site_id_raw = _require_str(merged, "site_id").strip()
+    if site_id_raw:
+        if len(site_id_raw) > 64 or not all(
+            ch.isascii() and (ch.isalnum() or ch in ("-", "_")) for ch in site_id_raw
+        ):
+            raise ConfigError("Invalid value for 'site_id': must be <= 64 ASCII [A-Za-z0-9_-]")
+        site_id = site_id_raw
+    else:
+        import hashlib
+
+        site_id = hashlib.sha1(f"{site_title}\0{site_url}".encode()).hexdigest()[:8]
+
+    interactive_tasks = _require_str(merged, "interactive_tasks").strip()
+    if interactive_tasks not in ("opt-in", "all", "off"):
+        raise ConfigError(
+            "Invalid value for 'interactive_tasks': expected 'opt-in', 'all', or 'off'"
+        )
+    glossary_path = _require_str(merged, "glossary").strip()
+    tables_dict = merged["tables"]
+    if not isinstance(tables_dict, dict):
+        raise ConfigError("Invalid value for 'tables': expected object")
+    sortable_max_rows = _require_int(tables_dict, "sortable_max_rows", "tables")
+    if sortable_max_rows < 0:
+        raise ConfigError("Invalid value for 'tables.sortable_max_rows': must be >= 0")
+    tables_cfg = TablesConfig(sortable_max_rows=sortable_max_rows)
 
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
@@ -1144,6 +1185,10 @@ def load_config(
         copy_prompt_in_markdown=copy_prompt_in_markdown,
         prompt_max_bytes=prompt_max_bytes,
         build_date=build_date,
+        site_id=site_id,
+        interactive_tasks=interactive_tasks,
+        glossary=glossary_path,
+        tables=tables_cfg,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )

@@ -939,6 +939,11 @@ def run_pipeline(
             )
         )
 
+    if config.glossary:
+        from md2site.ext_abbr import apply_glossary_to_site
+
+        apply_glossary_to_site(site.pages, config.glossary, site.diagnostics)
+
     from md2site.pageheader import build_page_header_html, resolve_build_date, resolve_file_chip
 
     hdr_build_date = resolve_build_date(config)

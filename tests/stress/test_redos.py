@@ -546,3 +546,20 @@ def test_v05_structure_components_linearity() -> None:
         ),
     )
     assert_linearish(_parse, lambda n: "::: steps\n" * max(1, n // 10))
+
+
+def test_v05_abbr_glossary_linearity() -> None:
+    from md2site.ext_abbr import AbbrTrie
+
+    terms = {f"T{i:04d}": f"Exp {i}" for i in range(5000)}
+    for k in range(1, 50):
+        terms["A" * k] = f"As {k}"
+    trie = AbbrTrie(terms)
+
+    assert_linearish(trie.find_matches, lambda n: "A" * n)
+    assert_linearish(trie.find_matches, lambda n: "T0001 " * max(1, n // 6))
+
+    t0 = time.perf_counter()
+    trie.find_matches("A" * 1_000_000)
+    trie.find_matches("T0001 " * 150_000)
+    assert time.perf_counter() - t0 < 15.0

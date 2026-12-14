@@ -1009,6 +1009,9 @@ def make_engine(config: Config) -> MarkdownIt:
             "md2site_attr_lists": config.attr_lists,
             "md2site_attr_allowlist": config.attr_allowlist,
             "md2site_toc_depth": config.toc_depth,
+            "md2site_sortable_max_rows": config.tables.sortable_max_rows,
+            "md2site_interactive_tasks": config.interactive_tasks,
+            "md2site_site_id": config.site_id,
         },
     ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
@@ -1045,8 +1048,12 @@ def make_engine(config: Config) -> MarkdownIt:
     if config.attr_lists:
         md.core.ruler.push("md2site_attr_lists", _attr_lists_core_rule)
     from md2site.ext_components import components_core_rule, register_component_renderers
+    from md2site.ext_tables import sortable_tables_core_rule
+    from md2site.ext_tasks import interactive_tasks_core_rule
 
     md.core.ruler.push("md2site_components", components_core_rule)
+    md.core.ruler.push("md2site_sortable_tables", sortable_tables_core_rule)
+    md.core.ruler.push("md2site_interactive_tasks", interactive_tasks_core_rule)
     if config.obsidian:
         md.core.ruler.push("md2site_obsidian_heading_block_ids", obsidian_heading_block_ids_rule)
     md.core.ruler.push("md2site_headings", _headings_core_rule)
@@ -1209,7 +1216,16 @@ def make_engine(config: Config) -> MarkdownIt:
             if orig_table_open is not None
             else md.renderer.renderToken(tokens, idx, options, env)
         )
-        return f'<div class="table-wrap">\n{inner}'
+        tools_html = ""
+        if tokens[idx].meta.get("filterable"):
+            tools_html = (
+                '<div class="table-tools" hidden>'
+                '<input class="table-filter" type="search" '
+                'aria-label="Filter rows" placeholder="Filter rows">'
+                '<span class="sr-only table-filter-status" aria-live="polite"></span>'
+                "</div>\n"
+            )
+        return f'<div class="table-wrap">\n{tools_html}{inner}'
 
     def _render_table_close(
         tokens: Sequence[Token], idx: int, options: Any, env: dict[str, Any]
@@ -1261,6 +1277,9 @@ def make_engine(config: Config) -> MarkdownIt:
     md.renderer.rules["tldr_open"] = _render_tldr_open
     md.renderer.rules["tldr_close"] = _render_tldr_close
     register_component_renderers(md)
+    from md2site.ext_abbr import register_abbr_renderer
+
+    register_abbr_renderer(md)
     md.renderer.rules["container_raw_open"] = _render_container_raw_open
     md.renderer.rules["container_raw_close"] = _render_container_raw_close
     md.renderer.rules["tabs_open"] = _render_tabs_open
@@ -1460,13 +1479,26 @@ def parse(
             body, page_rel_str, body_line_offset=offset
         )
 
+    from md2site.ext_abbr import apply_abbreviations_to_tokens, extract_abbr_definitions
+
+    body, local_abbr_defs, abbr_diags = extract_abbr_definitions(
+        body, page_rel_str, line_offset=offset
+    )
+
     env: dict[str, Any] = {
         "headings": [],
         "heading_diagnostics": [],
         "block_diagnostics": [],
         "page_rel": page_rel_str,
+        "page_out_rel": page.out_rel.as_posix(),
     }
     tokens = engine.parse(body, env)
+    abbr_wrapped = False
+    if local_abbr_defs:
+        page.meta["_abbr_defs"] = local_abbr_defs
+        abbr_wrapped = apply_abbreviations_to_tokens(tokens, local_defs=local_abbr_defs)
+    else:
+        page.meta.pop("_abbr_defs", None)
     fm_tldr = page.meta.get("tldr")
     if (
         isinstance(fm_tldr, str)
@@ -1522,7 +1554,11 @@ def parse(
     page.tokens = tokens
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
-    if any(t.type == "step_open" for t in tokens):
+    if (
+        any(t.type == "step_open" for t in tokens)
+        or env.get("_md2s_needs_components_js")
+        or abbr_wrapped
+    ):
         page.needs.add("components-js")
         page.meta["_needs"] = sorted(page.needs)
 
@@ -1533,7 +1569,7 @@ def parse(
 
             page.tags = expand_tag_hierarchy((*page.tags, *inline_tags))
 
-    parse_diags: list[Diagnostic] = [*mdx_diags, *obs_comment_diags, *sanitize_diags]
+    parse_diags: list[Diagnostic] = [*mdx_diags, *obs_comment_diags, *sanitize_diags, *abbr_diags]
     if is_obsidian:
         from md2site.obsidian import UNSUPPORTED_QUERY_LANGS
 

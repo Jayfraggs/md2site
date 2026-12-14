@@ -46,3 +46,7 @@ copy_markdown
 steps
 compare
 timeline
+sortable_tables
+interactive_checklists
+abbr
+glossary

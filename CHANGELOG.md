@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bracketed spans (`[text]{.class #id}`), status badges (`.badge` with `neutral`/`info`/`success`/`warning`/`danger`/`accent`), and `::: tldr [Title]` / front-matter `tldr:` boxes.
 - Provenance page header (`src/md2site/pageheader.py`) rendering `status`, `owner`/`author`, `date`/`updated`, `branch`, `commit`, `pr`, `generated_by`, `generated_at`, `stale_after` (`MD2S026`), `sources`/`files_read` chips (`relative`/`editor`/`remote`/`auto`, `MD2S002`/`MD2S007` at exact front-matter lines), collapsible `prompt:` panel (`prompt_max_bytes`, `MD2S021`), and `copy_markdown` lazy `assets/md/<page>.html.js` payloads (enabled by default in `md2site init`).
 - Structure components (`src/md2site/ext_components.py`): `::: steps [open]` with `file:line` chips, print auto-expand, and `#step-` deep-link opening; `::: compare [Title]` with `{ .recommended }` and `.compare-pros`/`.compare-cons`; `::: timeline [Title]` with ISO `<time>` validation and severity levels; `MD2S025` misuse fallback.
+- Interactive tables, checklists, and abbreviations (`ext_tables.py`, `ext_tasks.py`, `ext_abbr.py`): `{ .sortable }` / `{ .filterable }` tables with `scope="col"` and `tables.sortable_max_rows`; `{ .interactive }` / `interactive_tasks` persistent checklists with `localStorage` (`site_id`), **Copy checked as Markdown**, and **Reset**; `*[ABBR]: Expansion` and site-wide `glossary` linear trie scanner (`MAX_GLOSSARY_TERMS = 5000`) with keyboard/touch popovers.
 
 ## [0.4.0] - 2026-12-13
 

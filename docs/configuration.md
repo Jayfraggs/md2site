@@ -133,6 +133,12 @@ order: 3
   "copy_prompt_in_markdown": false,
   "prompt_max_bytes": 65536,
   "build_date": "",
+  "site_id": "",
+  "interactive_tasks": "opt-in",
+  "glossary": "",
+  "tables": {
+    "sortable_max_rows": 5000
+  },
   "search": {
     "enabled": true,
     "body_chars": 6000,
@@ -219,5 +225,6 @@ order: 3
 - `csp`: Emit a strict per-page `<meta http-equiv="Content-Security-Policy">` tag (`false` default) hashing `md2site`'s inline theme and KaTeX macro blocks (`style-src` widens to `'self' 'unsafe-inline'` only on pages containing Mermaid diagrams). See [Security & Sanitization](./security.md#content-security-policy-csp-true).
 - `copy_markdown` / `copy_markdown_max_pages` / `copy_prompt_in_markdown`: Enable a per-page **Copy as Markdown** button lazily loading `assets/md/<page>.html.js` (`false` default for existing sites, `true` in `md2site init`; disabled above `2000` pages with an `info` notice; `copy_prompt_in_markdown: false` by default). See [Provenance & Copy as Markdown](./provenance.md).
 - `prompt_max_bytes` / `build_date`: Byte cap (`65536` default) for front-matter `prompt:` panels (`MD2S021` on truncation), and deterministic ISO `build_date` (falling back to `SOURCE_DATE_EPOCH`) for `stale_after` checks (`MD2S026`).
+- `site_id` / `interactive_tasks` / `glossary` / `tables`: Stable `site_id` namespace for `localStorage` (auto-hashed from `site_title` + `site_url` when empty), `interactive_tasks` mode (`"opt-in"` / `"all"` / `"off"`), `glossary` Markdown page path for site-wide `<abbr>` expansion, and `tables.sortable_max_rows` (`5000` default).
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

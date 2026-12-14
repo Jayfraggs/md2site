@@ -194,3 +194,14 @@ Use `::: compare [Title]` with headings of a consistent level (`### Option`) to 
 
 Use `::: timeline [Title]` with a list where items begin with `**label**` and optional trailing `{ .danger | .success | .warning | .info }` severity classes. Valid ISO dates/datetimes render as `<time datetime="...">`.
 
+## Sortable & Filterable Tables (`{ .sortable }`, `{ .filterable }`) {#sortable-tables}
+
+Attach `{ .sortable }` (and optionally `{ .filterable }`) after a GFM table to add `data-sortable="true"`, `<th scope="col">` as the first attribute on header cells, and client-side stable sorting (numbers/units, ISO dates, dotted versions, and locale-insensitive text) plus a debounced row filter (`tables.sortable_max_rows: 5000`).
+
+## Interactive Checklists (`{ .interactive }`) {#interactive-checklists}
+
+Attach `{ .interactive }` after a task list (or set `interactive_tasks: "all"` / `"off"` in config) to enable client-side checkbox persistence in `localStorage` under `md2site-tasks:<site_id>:<page>` with **Copy checked as Markdown** and **Reset** controls. Checkboxes stay `disabled` without JavaScript. Note: `localStorage` scoping on `file://` varies by browser, and state is stored per-browser rather than synced to a server.
+
+## Abbreviations (`*[ABBR]: Expansion`) & Site Glossary (`glossary`) {#abbreviations}
+
+Define page-local abbreviations anywhere outside code fences with `*[ABBR]: Expansion`. Whole-word, case-sensitive matches are wrapped in `<abbr title="Expansion">ABBR</abbr>` in paragraphs, lists, tables, and blockquotes (never inside headings, links, code, `<dt>`, or existing `<abbr>`/`<kbd>`). Set `"glossary": "glossary.md"` in config to apply `<dt>`/`<dd>` terms site-wide on the first occurrence per page (overridden by page-local definitions; opt out per page with `glossary: false` or wrap all occurrences with `glossary_all: true`).
