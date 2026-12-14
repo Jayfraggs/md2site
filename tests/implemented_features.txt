@@ -54,3 +54,7 @@ charts
 stats
 safe_svg
 svg_figure
+artifact_pages
+artifact_search
+artifact_links
+artifact_embed

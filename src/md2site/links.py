@@ -29,6 +29,9 @@ from md2site.diagnostics import (
     MD2S010,
     MD2S011,
     MD2S012,
+    MD2S021,
+    MD2S023,
+    MD2S027,
     Collector,
     suggest_match,
 )
@@ -1837,12 +1840,17 @@ def build_index(
 
     for page in sorted(site.pages, key=lambda p: p.rel.as_posix()):
         pages_by_rel[page.rel] = page
-        cached_anchors = page.meta.get("_cached_anchors") if not page.tokens else None
-        anchors_list = (
-            cached_anchors
-            if isinstance(cached_anchors, (list, tuple))
-            else extract_page_anchors(page, allow_html=site.config.allow_html)
-        )
+        if page.kind == "artifact":
+            anchors_list = [
+                (aid, "html_id") for aid in sorted(page.meta.get("_artifact_anchors", ()))
+            ]
+        else:
+            cached_anchors = page.meta.get("_cached_anchors") if not page.tokens else None
+            anchors_list = (
+                cached_anchors
+                if isinstance(cached_anchors, (list, tuple))
+                else extract_page_anchors(page, allow_html=site.config.allow_html)
+            )
         for anchor_id, source in anchors_list:
             anchor_index.add(page.rel, anchor_id, source)
         heading_ids[page.rel] = anchor_index.ids_for(page.rel)
@@ -2510,6 +2518,197 @@ def resolve_site_with_index(
                 if diag not in existing_diags:
                     collector.append(diag)
                     existing_diags.add(diag)
+
+        if page.kind == "artifact":
+            from urllib.parse import urlsplit as _urlsplit
+
+            from md2site.artifacts import artifact_raw_out_rel, effective_artifact_mode
+
+            if effective_artifact_mode(page.meta, config) == "embed":
+                raw_out = page.meta.get("_artifact_raw_out_rel") or artifact_raw_out_rel(
+                    page.out_rel
+                )
+                if raw_out not in {p.out_rel for p in site.pages}:
+                    asset_map[raw_out] = page.src
+                    page_assets[raw_out] = page.src
+                page.needs.add("components-js")
+                page.meta["_needs"] = sorted(page.needs)
+
+            if config.artifacts.trust or page.meta.get("_artifact_trust"):
+                collector.add(
+                    code=MD2S021,
+                    file=page_file,
+                    line=None,
+                    message="Artifact sandbox includes allow-same-origin; isolation is reduced",
+                    target="artifacts.trust",
+                )
+
+            if page.meta.get("_artifact_has_base"):
+                collector.add(
+                    code=MD2S027,
+                    file=page_file,
+                    line=page.meta.get("_artifact_base_line"),
+                    message="Artifact contains <base>; local link checks resolve relative to file",
+                    target="base",
+                )
+
+            remote_hosts: set[str] = set(page.meta.get("_artifact_remote_refresh_hosts", ()))
+            for alink in page.meta.get("_artifact_links", ()):
+                raw_t = alink.target.strip()
+                if not raw_t:
+                    continue
+                low_t = raw_t.lower()
+                if low_t.startswith(("javascript:", "data:", "mailto:", "tel:", "blob:", "about:")):
+                    continue
+                if low_t.startswith(("http://", "https://", "//")):
+                    if alink.kind == "resource":
+                        parsed_u = _urlsplit(
+                            raw_t if not raw_t.startswith("//") else f"https:{raw_t}"
+                        )
+                        if parsed_u.netloc:
+                            remote_hosts.add(parsed_u.netloc.lower())
+                    continue
+
+                if alink.kind == "nav":
+                    if raw_t.startswith("#"):
+                        frag = unquote(raw_t[1:])
+                        if frag and frag not in page.meta.get("_artifact_anchors", set()):
+                            collector.add(
+                                code=MD2S005,
+                                file=page_file,
+                                line=alink.line,
+                                message=f"Heading or anchor '#{frag}' not found in {page_file}",
+                                target=frag,
+                            )
+                        continue
+
+                    res = resolve_relative(
+                        page,
+                        raw_t,
+                        docs_dir=index.docs_dir,
+                        repo_root=index.repo_root,
+                        pages_by_rel=index.pages_by_rel,
+                        exists=index.exists,
+                        is_dir=index.is_dir,
+                        case_lookup=index.case_lookup,
+                        link_style=config.link_style,
+                        tables=index.clean_tables,
+                        include_broken_target=False,
+                        url_prefix=config.url_prefix,
+                        alias_table=index.aliases,
+                    )
+                    if res.kind == "page" and res.page is not None:
+                        if collect_graph:
+                            page_targets.add(res.page.rel)
+                        if res.fragment:
+                            _, valid_frag = _resolve_heading_fragment(
+                                res.page, res.fragment, index, is_wikilink=False
+                            )
+                            if not valid_frag:
+                                frag_dec = unquote(res.fragment)
+                                collector.add(
+                                    code=MD2S005,
+                                    file=page_file,
+                                    line=alink.line,
+                                    message=(
+                                        f"Heading or anchor '#{frag_dec}' not found in "
+                                        f"{res.page.rel.as_posix()}"
+                                    ),
+                                    target=frag_dec,
+                                )
+                    elif res.kind == "doc_asset" and res.target is not None:
+                        dest_rel = _rel_posix(res.target, index.docs_dir)
+                        _register_asset(
+                            res.target,
+                            dest_rel,
+                            asset_map,
+                            collector,
+                            page_file,
+                            alink.line,
+                            page_assets=page_assets,
+                        )
+                    elif res.kind == "repo_file" and res.target is not None:
+                        repo_rel = _rel_posix(res.target, index.repo_root)
+                        dest_rel = PurePosixPath("_external") / repo_rel
+                        _register_asset(
+                            res.target,
+                            dest_rel,
+                            asset_map,
+                            collector,
+                            page_file,
+                            alink.line,
+                            page_assets=page_assets,
+                        )
+                    elif res.kind == "broken":
+                        collector.add(
+                            code=res.broken_code or MD2S001,
+                            file=page_file,
+                            line=alink.line,
+                            message=f"Broken link target '{raw_t}'",
+                            target=raw_t,
+                        )
+                else:
+                    res = resolve_relative(
+                        page,
+                        raw_t,
+                        docs_dir=index.docs_dir,
+                        repo_root=index.repo_root,
+                        pages_by_rel=index.pages_by_rel,
+                        exists=index.exists,
+                        is_dir=index.is_dir,
+                        case_lookup=index.case_lookup,
+                        link_style=config.link_style,
+                        tables=index.clean_tables,
+                        include_broken_target=False,
+                        url_prefix=config.url_prefix,
+                        alias_table=index.aliases,
+                    )
+                    if res.kind == "doc_asset" and res.target is not None:
+                        dest_rel = _rel_posix(res.target, index.docs_dir)
+                        _register_asset(
+                            res.target,
+                            dest_rel,
+                            asset_map,
+                            collector,
+                            page_file,
+                            alink.line,
+                            page_assets=page_assets,
+                        )
+                    elif res.kind == "repo_file" and res.target is not None:
+                        repo_rel = _rel_posix(res.target, index.repo_root)
+                        dest_rel = PurePosixPath("_external") / repo_rel
+                        _register_asset(
+                            res.target,
+                            dest_rel,
+                            asset_map,
+                            collector,
+                            page_file,
+                            alink.line,
+                            page_assets=page_assets,
+                        )
+                    elif res.kind == "broken":
+                        collector.add(
+                            code=res.broken_code or MD2S002,
+                            file=page_file,
+                            line=alink.line,
+                            message=f"Missing artifact resource '{raw_t}'",
+                            target=raw_t,
+                        )
+
+            if remote_hosts:
+                hosts_sorted = sorted(remote_hosts)[:10]
+                collector.add(
+                    code=MD2S023,
+                    file=page_file,
+                    line=None,
+                    message=(f"Artifact references remote host(s): {', '.join(hosts_sorted)}"),
+                    target=hosts_sorted[0],
+                )
+
+            if collect_graph and page_targets:
+                for tgt in sorted(page_targets, key=lambda p: p.as_posix()):
+                    graph_edges.append((page.rel, tgt))
+            continue
 
         if obsidian_ctx is not None:
             from md2site.obsidian import expand_obsidian_embeds_in_tokens

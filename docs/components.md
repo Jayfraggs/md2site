@@ -31,10 +31,10 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`stats`](#stats) | `shipped` | `must` | `container` | no | 0.5.0 |
 | [`safe_svg`](#safe-svg) | `shipped` | `must` | `inline` | no | 0.5.0 |
 | [`svg_figure`](#svg-figure) | `shipped` | `must` | `inline` | yes | 0.5.0 |
-| [`artifact_pages`](#artifact-pages) | `planned` | `must` | `artifact` | no | 0.5.0 |
-| [`artifact_search`](#artifact-search) | `planned` | `must` | `artifact` | no | 0.5.0 |
-| [`artifact_links`](#artifact-links) | `planned` | `must` | `artifact` | no | 0.5.0 |
-| [`artifact_embed`](#artifact-embed) | `planned` | `must` | `artifact` | no | 0.5.0 |
+| [`artifact_pages`](#artifact-pages) | `shipped` | `must` | `artifact` | no | 0.5.0 |
+| [`artifact_search`](#artifact-search) | `shipped` | `must` | `artifact` | no | 0.5.0 |
+| [`artifact_links`](#artifact-links) | `shipped` | `must` | `artifact` | no | 0.5.0 |
+| [`artifact_embed`](#artifact-embed) | `shipped` | `must` | `artifact` | no | 0.5.0 |
 | [`gallery`](#gallery) | `planned` | `must` | `container` | no | 0.5.0 |
 | [`components`](#components) | `planned` | `must` | `umbrella` | no | 0.5.0 |
 
@@ -365,7 +365,7 @@ Example:
 
 ### artifact_pages {#artifact-pages}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `artifacts.paths globs or <meta name="md2site:artifact" content="true">`
 - **Rendered contract:** `HTML artifact discovered as a first-class Site page with nav, metadata,and raw copy.`
@@ -378,12 +378,12 @@ Example:
 ````markdown
 # Artifact Pages
 
-Placeholder example.
+HTML files with md2site:artifact meta are discovered automatically.
 ````
 
 ### artifact_search {#artifact-search}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `Automatic for discovered HTML artifact pages`
 - **Rendered contract:** `Artifact title, headings, and text indexed in assets/search-index*.js.`
@@ -396,12 +396,12 @@ Example:
 ````markdown
 # Artifact Search
 
-Placeholder example.
+Artifact headings and visible text are indexed.
 ````
 
 ### artifact_links {#artifact-links}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `Links and assets inside discovered HTML artifact pages`
 - **Rendered contract:** `Internal links, anchors, local assets, and remote resources checked(MD2S001/002/005/023).`
@@ -414,12 +414,12 @@ Example:
 ````markdown
 # Artifact Links
 
-Placeholder example.
+Links and local assets inside HTML artifacts are checked.
 ````
 
 ### artifact_embed {#artifact-embed}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `artifact` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `artifacts.mode: embed (default) or standalone`
 - **Rendered contract:** `<iframe class="artifact-frame" sandbox="allow-scripts ..."src="name.raw.html" title="TITLE"></iframe><a class="artifact-open"href="name.raw.html" target="_blank" rel="noopener">Open standalone</a>`
@@ -432,7 +432,7 @@ Example:
 ````markdown
 # Artifact Embed
 
-Placeholder example.
+Embedded artifacts render in a sandboxed iframe.
 ````
 
 ### gallery {#gallery}

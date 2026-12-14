@@ -66,7 +66,7 @@ def build_index(
     entries: list[dict[str, Any]] = []
 
     for page in sorted(site.pages, key=lambda p: p.out_rel.as_posix()):
-        if page.draft:
+        if page.draft or (page.kind == "artifact" and page.hidden):
             continue
         if page.meta.get("search") is False:
             continue

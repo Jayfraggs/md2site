@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% include "partials/breadcrumbs.html" %}
+  <article class="doc-article artifact-page">
+    <header class="artifact-header">
+      <h1>{{ page.title }}</h1>
+      {% if artifact_date or tag_chips %}
+      <div class="artifact-meta-row">
+        {% if artifact_date %}<time datetime="{{ artifact_date }}">{{ artifact_date }}</time>{% endif %}
+        {% if tag_chips %}
+        <ul class="tag-chips" aria-label="Tags">
+          {% for chip in tag_chips %}
+          <li><a class="tag-chip" href="{{ chip.href }}">{{ chip.label }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+      <div class="artifact-toolbar">
+        <a class="artifact-open" href="{{ artifact_raw_href }}" target="_blank" rel="noopener">Open standalone</a>
+        <button class="artifact-fullscreen" type="button" hidden>Fullscreen</button>
+        <button class="artifact-copy-link" type="button" hidden>Copy link</button>
+      </div>
+    </header>
+    {% if body_html %}
+    <div class="artifact-intro">{{ body_html }}</div>
+    {% endif %}
+    <iframe class="artifact-frame" sandbox="{{ artifact_sandbox }}" src="{{ artifact_raw_href }}" title="{{ page.title }}" allow="clipboard-write; fullscreen" loading="lazy" style="{{ artifact_style }}"></iframe>
+    <noscript><p>JavaScript is disabled or iframe is unavailable: <a href="{{ artifact_raw_href }}">Open standalone</a>.</p></noscript>
+  </article>
+  {% include "partials/prevnext.html" %}
+{% endblock %}
+
+{% block toc_aside %}
+  {% include "partials/toc.html" %}
+{% endblock %}

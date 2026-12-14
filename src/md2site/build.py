@@ -174,6 +174,18 @@ def _parse_single_page(
     list[Diagnostic],
     str | None,
 ]:
+    if page.kind == "artifact":
+        sidecar_body = page.meta.get("_artifact_sidecar_body")
+        if isinstance(sidecar_body, str) and sidecar_body.strip():
+            saved_headings = list(page.headings)
+            saved_text = page.text
+            saved_title = page.title
+            parse(page, sidecar_body, engine)
+            page.headings = saved_headings
+            page.title = saved_title
+            page.text = (page.text + " " + saved_text).strip() if page.text else saved_text
+        return [], None, [], None
+
     if page._body is not None:
         body_text = page._body
         body_offset = page._body_line_offset
@@ -484,7 +496,11 @@ def run_pipeline(
             parsed_tokens_ready.add(rel_str)
             if collect_info:
                 inc_deps_by_rel[rel_str] = inc_deps
-                anchors_by_rel[rel_str] = extract_page_anchors(page, allow_html=config.allow_html)
+                anchors_by_rel[rel_str] = (
+                    [(aid, "html_id") for aid in sorted(page.meta.get("_artifact_anchors", ()))]
+                    if page.kind == "artifact"
+                    else extract_page_anchors(page, allow_html=config.allow_html)
+                )
                 outgoing_refs_by_rel[rel_str] = extract_outgoing_refs(
                     page.tokens,
                     toc_marker=config.toc_marker,
@@ -1315,7 +1331,7 @@ def run_pipeline(
             if not p.draft and p.out_rel not in site.synthetic_out_rels
         }
         for p in site.pages:
-            if p.out_rel in site.synthetic_out_rels:
+            if p.out_rel in site.synthetic_out_rels or p.kind == "artifact":
                 continue
             body_str = raw_bodies.get(p.rel) if raw_bodies is not None else None
             if body_str is None and p.src.is_file():
@@ -1524,12 +1540,22 @@ def run_pipeline(
                     include_cache=include_cache,
                     tag_index=tag_index,
                 )
-            body_html = render(page, engine)
-            full_html = render_page(site, page, body_html, session=_get_session())
-            if _watch_mem is not None:
-                page.tokens.clear()
-                page._body = None
-            html_bytes = full_html.encode("utf-8")
+            if page.kind == "artifact":
+                from md2site.artifacts import effective_artifact_mode
+
+                if effective_artifact_mode(page.meta, config) == "standalone":
+                    html_bytes = page.src.read_bytes()
+                else:
+                    body_html = render(page, engine) if page.tokens else ""
+                    full_html = render_page(site, page, body_html, session=_get_session())
+                    html_bytes = full_html.encode("utf-8")
+            else:
+                body_html = render(page, engine)
+                full_html = render_page(site, page, body_html, session=_get_session())
+                if _watch_mem is not None:
+                    page.tokens.clear()
+                    page._body = None
+                html_bytes = full_html.encode("utf-8")
             out_s_miss = out_rel_str_by_rel[page.rel] if collect_info else page.out_rel.as_posix()
             dest_str = _out_dest_str(out_dir_str, out_s_miss)
             expected_rel_paths.append(out_s_miss)

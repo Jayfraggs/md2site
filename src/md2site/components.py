@@ -357,7 +357,7 @@ COMPONENTS: tuple[Component, ...] = (
         tier="must",
         kind="artifact",
         syntax='artifacts.paths globs or <meta name="md2site:artifact" content="true">',
-        example="# Artifact Pages\n\nPlaceholder example.",
+        example="# Artifact Pages\n\nHTML files with md2site:artifact meta are discovered automatically.",
         contract=(
             "HTML artifact discovered as a first-class Site page with nav, metadata,and raw copy."
         ),
@@ -366,28 +366,28 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Artifact metadata (title, description) populates page title and navigation.",
         search_text="included via artifact_search",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="artifact_search",
         tier="must",
         kind="artifact",
         syntax="Automatic for discovered HTML artifact pages",
-        example="# Artifact Search\n\nPlaceholder example.",
+        example="# Artifact Search\n\nArtifact headings and visible text are indexed.",
         contract="Artifact title, headings, and text indexed in assets/search-index*.js.",
         config_keys=("artifacts.enabled",),
         needs_js=False,
         a11y="Artifacts appear in search results alongside Markdown pages.",
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="artifact_links",
         tier="must",
         kind="artifact",
         syntax="Links and assets inside discovered HTML artifact pages",
-        example="# Artifact Links\n\nPlaceholder example.",
+        example="# Artifact Links\n\nLinks and local assets inside HTML artifacts are checked.",
         contract=(
             "Internal links, anchors, local assets, and remote resources checked"
             "(MD2S001/002/005/023)."
@@ -397,14 +397,14 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Broken links inside artifacts are surfaced in build diagnostics.",
         search_text="excluded",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="artifact_embed",
         tier="must",
         kind="artifact",
         syntax="artifacts.mode: embed (default) or standalone",
-        example="# Artifact Embed\n\nPlaceholder example.",
+        example="# Artifact Embed\n\nEmbedded artifacts render in a sandboxed iframe.",
         contract=(
             '<iframe class="artifact-frame" sandbox="allow-scripts ..."'
             'src="name.raw.html" title="TITLE"></iframe><a class="artifact-open"'
@@ -415,7 +415,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Iframe has descriptive title attribute; standalone link provides direct fallback.",
         search_text="included via artifact_search",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="gallery",

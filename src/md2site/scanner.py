@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from md2site.config import Config, ConfigError
-from md2site.diagnostics_catalog import MD2S009, MD2S016
+from md2site.diagnostics_catalog import MD2S008, MD2S009, MD2S016, MD2S027
 from md2site.frontmatter import split_front_matter
 from md2site.globs import CompiledGlob, compile_glob
 from md2site.model import Diagnostic, Page
@@ -199,6 +199,8 @@ def scan(
     diagnostics: list[Diagnostic] = []
 
     raw_entries: list[tuple[str, PurePosixPath, str, bool, tuple[int, int, int, int] | None]] = []
+    raw_html_entries: list[tuple[str, PurePosixPath, str, bool]] = []
+    plain_html_count = 0
     skipped_doc_exts: Counter[str] = Counter()
     need_non_md = scan_extra is not None
     non_md_rels: list[PurePosixPath] = []
@@ -210,7 +212,25 @@ def scan(
     excluded_nav_name = excluded_nav_file.name if excluded_nav_file is not None else ""
     want_stat = warm_cache is not None or collect_cache_info
 
+    artifact_enabled = config.artifacts.enabled
+    artifact_globs: tuple[CompiledGlob, ...] = ()
+    if artifact_enabled != False and config.artifacts.paths:  # noqa: E712
+        from md2site.artifacts import compile_artifact_globs
+
+        artifact_globs = compile_artifact_globs(config)
+
+    def _record_non_md(entry: os.DirEntry[str], entry_rel_str: str) -> None:
+        if not need_non_md:
+            return
+        non_md_rels.append(PurePosixPath(entry_rel_str))
+        try:
+            nst = entry.stat(follow_symlinks=True)
+            non_md_stats.append((entry_rel_str, int(nst.st_mtime_ns), int(nst.st_size)))
+        except OSError:
+            non_md_stats.append((entry_rel_str, 0, -1))
+
     def _walk(current_dir_str: str, rel_dir_str: str) -> None:
+        nonlocal plain_html_count
         with os.scandir(current_dir_str) as it:
             entries = sorted(it, key=lambda e: e.name)
 
@@ -249,21 +269,77 @@ def scan(
                     continue
                 dot_idx = name.rfind(".")
                 suffix = name[dot_idx:].lower() if dot_idx != -1 else ""
+                if suffix in (".html", ".htm"):
+                    if artifact_enabled is False:
+                        plain_html_count += 1
+                        _record_non_md(entry, entry_rel_str)
+                        continue
+                    try:
+                        fsize = entry.stat(follow_symlinks=True).st_size
+                    except OSError:
+                        _record_non_md(entry, entry_rel_str)
+                        continue
+                    if fsize > config.artifacts.max_bytes:
+                        diagnostics.append(
+                            Diagnostic(
+                                level="warning",
+                                code=MD2S027,
+                                file=entry_rel_str,
+                                line=None,
+                                message=(
+                                    f"HTML file {entry_rel_str} exceeds artifacts.max_bytes "
+                                    f"({config.artifacts.max_bytes}); treated as plain asset"
+                                ),
+                                target=entry_rel_str,
+                            )
+                        )
+                        _record_non_md(entry, entry_rel_str)
+                        continue
+                    if artifact_enabled == "auto":
+                        from md2site.artifacts import (
+                            MAX_ARTIFACT_HEAD_BYTES,
+                            decode_artifact_bytes,
+                            has_artifact_meta_marker,
+                            is_artifact_path_match,
+                        )
+
+                        rel_p = PurePosixPath(entry_rel_str)
+                        if not is_artifact_path_match(rel_p, artifact_globs):
+                            try:
+                                with open(e_path_str, "rb") as hfh:
+                                    head_bytes = hfh.read(MAX_ARTIFACT_HEAD_BYTES)
+                            except OSError:
+                                _record_non_md(entry, entry_rel_str)
+                                continue
+                            head_text, dec_err = decode_artifact_bytes(head_bytes)
+                            if dec_err is not None or head_text is None:
+                                diagnostics.append(
+                                    Diagnostic(
+                                        level="warning",
+                                        code=MD2S027,
+                                        file=entry_rel_str,
+                                        line=None,
+                                        message=f"{dec_err}; treated as plain asset",
+                                        target=entry_rel_str,
+                                    )
+                                )
+                                _record_non_md(entry, entry_rel_str)
+                                continue
+                            if not has_artifact_meta_marker(head_text):
+                                plain_html_count += 1
+                                _record_non_md(entry, entry_rel_str)
+                                continue
+                    raw_html_entries.append(
+                        (entry_rel_str, PurePosixPath(entry_rel_str), e_path_str, is_sym)
+                    )
+                    continue
                 if suffix not in allowed_exts:
                     if (
                         suffix in DOC_LIKE_SKIP_EXTENSIONS
                         or (config.obsidian and suffix == ".canvas")
                     ) and name.lower() not in _PASSTHROUGH_TXT_NAMES:
                         skipped_doc_exts[suffix] += 1
-                    if need_non_md:
-                        non_md_rels.append(PurePosixPath(entry_rel_str))
-                        try:
-                            nst = entry.stat(follow_symlinks=True)
-                            non_md_stats.append(
-                                (entry_rel_str, int(nst.st_mtime_ns), int(nst.st_size))
-                            )
-                        except OSError:
-                            non_md_stats.append((entry_rel_str, 0, -1))
+                    _record_non_md(entry, entry_rel_str)
                     continue
                 st_tuple: tuple[int, int, int, int] | None = None
                 if want_stat:
@@ -560,6 +636,182 @@ def scan(
         page._body = c["body"]
         page._body_line_offset = c["body_offset"]
         pages.append(page)
+
+    if raw_html_entries:
+        from md2site.artifacts import (
+            MAX_TOTAL_ARTIFACT_BYTES,
+            artifact_raw_out_rel,
+            decode_artifact_bytes,
+            effective_artifact_mode,
+            parse_artifact_html,
+        )
+
+        pages_by_rel = {p.rel: p for p in pages}
+        sidecar_rels_to_drop: set[PurePosixPath] = set()
+        existing_out_rels = {p.out_rel for p in pages} | {
+            (r.with_suffix(".html") if r.suffix.lower() == ".htm" else r)
+            for _, r, _, _ in raw_html_entries
+        }
+        total_art_bytes = 0
+        warned_total_bytes = False
+
+        for rel_str, rel, src_path_str, is_sym in raw_html_entries:
+            src_path = Path(src_path_str)
+            resolved_src = src_path.resolve() if is_sym else src_path
+            try:
+                raw_bytes = resolved_src.read_bytes()
+            except OSError as exc:
+                diagnostics.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S027,
+                        file=rel_str,
+                        line=None,
+                        message=f"Could not read HTML artifact ({exc}); treated as plain asset",
+                        target=rel_str,
+                    )
+                )
+                if scan_extra is not None:
+                    scan_extra["docs_non_md"].append(rel)
+                continue
+
+            total_art_bytes += len(raw_bytes)
+            if total_art_bytes > MAX_TOTAL_ARTIFACT_BYTES and not warned_total_bytes:
+                warned_total_bytes = True
+                diagnostics.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S027,
+                        file=rel_str,
+                        line=None,
+                        message="Total HTML artifact bytes exceed 50 MB threshold",
+                        target=rel_str,
+                    )
+                )
+
+            html_text, dec_err = decode_artifact_bytes(raw_bytes)
+            if dec_err is not None or html_text is None:
+                diagnostics.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S027,
+                        file=rel_str,
+                        line=None,
+                        message=f"{dec_err}; treated as plain asset",
+                        target=rel_str,
+                    )
+                )
+                if scan_extra is not None:
+                    scan_extra["docs_non_md"].append(rel)
+                continue
+
+            parsed = parse_artifact_html(html_text, resolved_src)
+            if parsed.error is not None:
+                diagnostics.append(
+                    Diagnostic(
+                        level="warning",
+                        code=MD2S027,
+                        file=rel_str,
+                        line=None,
+                        message=(
+                            f"HTML artifact parse failed ({parsed.error}); treated as plain asset"
+                        ),
+                        target=rel_str,
+                    )
+                )
+                if scan_extra is not None:
+                    scan_extra["docs_non_md"].append(rel)
+                continue
+
+            if parsed.draft and not include_drafts:
+                continue
+
+            out_rel = rel.with_suffix(".html") if rel.suffix.lower() == ".htm" else rel
+            art_meta: dict[str, Any] = {
+                "_artifact_mode": parsed.mode or config.artifacts.mode,
+                "_artifact_trust": parsed.trust,
+                "_artifact_anchors": parsed.anchors,
+                "_artifact_links": parsed.links,
+                "_artifact_has_base": parsed.has_base,
+                "_artifact_base_line": parsed.base_line,
+                "_artifact_remote_refresh_hosts": parsed.remote_refresh_hosts,
+                "_artifact_first_p": parsed.first_paragraph,
+            }
+            if parsed.description:
+                art_meta["description"] = parsed.description
+            if parsed.date:
+                art_meta["date"] = parsed.date
+            if parsed.status:
+                art_meta["status"] = parsed.status
+            if parsed.thumbnail:
+                art_meta["thumbnail"] = parsed.thumbnail
+
+            sidecar_rel = PurePosixPath(f"{rel.as_posix()}.md")
+            if sidecar_rel in pages_by_rel:
+                sidecar_page = pages_by_rel[sidecar_rel]
+                art_meta["_artifact_sidecar_body"] = sidecar_page._body or ""
+                art_meta["_artifact_sidecar_offset"] = sidecar_page._body_line_offset
+                sidecar_rels_to_drop.add(sidecar_rel)
+
+            if effective_artifact_mode(art_meta, config) == "embed":
+                raw_out = artifact_raw_out_rel(out_rel)
+                art_meta["_artifact_raw_out_rel"] = raw_out
+                if raw_out in existing_out_rels:
+                    diagnostics.append(
+                        Diagnostic(
+                            level="warning",
+                            code=MD2S008,
+                            file=rel_str,
+                            line=None,
+                            message=(
+                                f"Artifact raw copy '{raw_out.as_posix()}' collides with an "
+                                "existing output file"
+                            ),
+                            target=raw_out.as_posix(),
+                        )
+                    )
+                else:
+                    existing_out_rels.add(raw_out)
+
+            art_page = Page(
+                src=resolved_src,
+                rel=rel,
+                out_rel=out_rel,
+                title=parsed.title,
+                order=parsed.order,
+                hidden=parsed.hidden,
+                draft=parsed.draft,
+                aliases=parsed.aliases,
+                tags=parsed.tags,
+                meta=art_meta,
+                headings=parsed.headings,
+                text=parsed.text,
+                kind="artifact",
+            )
+            pages.append(art_page)
+
+        if sidecar_rels_to_drop:
+            pages = [p for p in pages if p.rel not in sidecar_rels_to_drop]
+        if scan_extra is not None:
+            scan_extra["docs_non_md"] = sorted(
+                scan_extra["docs_non_md"], key=lambda p: p.as_posix()
+            )
+
+    if plain_html_count > 0:
+        diagnostics.append(
+            Diagnostic(
+                level="info",
+                code=MD2S027,
+                file=".",
+                line=None,
+                message=(
+                    f"{plain_html_count} .html file(s) in docs are plain assets; "
+                    "mark with md2site:artifact or set artifacts.paths"
+                ),
+                target="artifacts",
+            )
+        )
+
     pages.sort(key=lambda p: p.rel.as_posix())
     return pages, diagnostics
 

@@ -632,3 +632,25 @@ def test_v05_svg_linearity() -> None:
     res_450k = sanitize_svg_fragment(svg_450k)
     assert res_450k.html
     assert time.perf_counter() - t2 < 0.5
+
+
+def test_v05_artifacts_linearity(tmp_path: Path) -> None:
+    from md2site.artifacts import has_artifact_meta_marker, parse_artifact_html
+
+    assert_linearish(has_artifact_meta_marker, lambda n: "<a " * max(1, n // 3))
+    assert_linearish(
+        lambda s: parse_artifact_html(s, tmp_path / "x.html"),
+        lambda n: "<!--" * max(1, n // 4),
+    )
+
+    # 200k+ elements capped cleanly
+    many_el = "<html><body>" + ("<p>x</p>" * 200_005) + "</body></html>"
+    t0 = time.perf_counter()
+    res_el = parse_artifact_html(many_el, tmp_path / "many.html")
+    assert res_el.error is not None
+    assert time.perf_counter() - t0 < 5.0
+
+    # 600-deep nesting bomb capped cleanly
+    deep = "<html><body>" + ("<div>" * 600) + "x" + ("</div>" * 600) + "</body></html>"
+    res_deep = parse_artifact_html(deep, tmp_path / "deep.html")
+    assert res_deep.error is not None

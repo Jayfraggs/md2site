@@ -60,3 +60,7 @@ Under `"html_policy": "sanitize"` — and unconditionally for `![alt](x.svg){ .i
 | **Attributes & CSS** | Geometry, presentation, `id`, `class`, `role`, `aria-*`, `xmlns`, `lang`, `transform`, validated `style` declarations (`var(--name)`, `currentColor`, `#hex`, `rgb()/hsl()`, lengths) | `on*` event handlers, `data-*`, `@import`, `expression()`, CSS escapes, `/*...*/`, `!important` |
 | **Caps & A11y** | `<= 5,000` elements, `<= 500 KB`, nesting `<= 64`; canonical case restored (`viewBox`, `gradientUnits`, …); decorative SVGs without `<title>`/`aria-label` get `aria-hidden="true"` | Over-cap SVGs dropped with `MD2S021`; all drops reported via `MD2S021` |
 
+## HTML Artifact Sandbox (`artifacts`)
+
+Embedded HTML artifact pages (`artifacts.mode: "embed"`) render `name.raw.html` inside an `<iframe class="artifact-frame">` whose `sandbox` attribute **excludes `allow-same-origin` by default**. Artifact scripts execute in an opaque origin and cannot read `top.document`, `parent.location`, `localStorage`, or `document.cookie`. Opting into `artifacts.trust: true` or `<meta name="md2site:trust" content="true">` adds `allow-same-origin` and emits an `MD2S021` info notice.
+

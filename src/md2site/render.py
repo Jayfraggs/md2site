@@ -1109,7 +1109,14 @@ def render_page(
     session: RenderSession | None = None,
 ) -> str:
     """Render a documentation page into a full standalone HTML document."""
-    if session is not None and session.page_template is not None and not strict:
+    if page.kind == "artifact":
+        env_obj = (
+            session.jinja_env
+            if (session is not None and session.jinja_env is not None and not strict)
+            else build_template_env(site.config, strict=strict)
+        )
+        template = env_obj.get_template("artifact.html")
+    elif session is not None and session.page_template is not None and not strict:
         template = session.page_template
     else:
         template = (
@@ -1232,6 +1239,22 @@ def render_page(
             "backlinks": backlinks,
         }
     )
+    if page.kind == "artifact":
+        from md2site.artifacts import artifact_raw_out_rel, build_artifact_iframe_attrs
+
+        raw_out = page.meta.get("_artifact_raw_out_rel") or artifact_raw_out_rel(page.out_rel)
+        raw_href = rel_url(page.out_rel, raw_out)
+        sandbox_attr, style_attr = build_artifact_iframe_attrs(
+            raw_href=raw_href,
+            title=page.title,
+            config=site.config,
+            page_trust=bool(page.meta.get("_artifact_trust")),
+        )
+        ctx["artifact_raw_href"] = raw_href
+        ctx["artifact_sandbox"] = sandbox_attr
+        ctx["artifact_style"] = style_attr
+        ctx["artifact_date"] = str(page.meta.get("date") or "")
+
     return str(template.render(**ctx))
 
 

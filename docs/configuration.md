@@ -148,6 +148,24 @@ order: 3
     "max_kb": 256,
     "trust": false
   },
+  "artifacts": {
+    "enabled": "auto",
+    "paths": [],
+    "mode": "embed",
+    "trust": false,
+    "sandbox": [
+      "allow-scripts",
+      "allow-popups",
+      "allow-popups-to-escape-sandbox",
+      "allow-forms",
+      "allow-downloads",
+      "allow-modals",
+      "allow-top-navigation-by-user-activation"
+    ],
+    "inject": [],
+    "max_bytes": 5000000,
+    "height": "80vh"
+  },
   "search": {
     "enabled": true,
     "body_chars": 6000,

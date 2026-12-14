@@ -238,6 +238,41 @@ class InlineSvgConfig:
     trust: bool = False
 
 
+DEFAULT_ARTIFACT_SANDBOX: tuple[str, ...] = (
+    "allow-scripts",
+    "allow-popups",
+    "allow-popups-to-escape-sandbox",
+    "allow-forms",
+    "allow-downloads",
+    "allow-modals",
+    "allow-top-navigation-by-user-activation",
+)
+KNOWN_ARTIFACT_SANDBOX_TOKENS: frozenset[str] = frozenset(
+    {
+        *DEFAULT_ARTIFACT_SANDBOX,
+        "allow-same-origin",
+        "allow-orientation-lock",
+        "allow-pointer-lock",
+        "allow-presentation",
+        "allow-top-navigation",
+    }
+)
+
+
+@dataclass(frozen=True)
+class ArtifactsConfig:
+    """Configuration for first-class HTML artifact pages."""
+
+    enabled: str | bool = "auto"
+    paths: tuple[str, ...] = ()
+    mode: str = "embed"
+    trust: bool = False
+    sandbox: tuple[str, ...] = DEFAULT_ARTIFACT_SANDBOX
+    inject: tuple[str, ...] = ()
+    max_bytes: int = 5_000_000
+    height: str = "80vh"
+
+
 @dataclass(frozen=True)
 class Config:
     """Resolved md2site configuration."""
@@ -320,6 +355,7 @@ class Config:
     tables: TablesConfig = field(default_factory=TablesConfig)
     charts: ChartsConfig = field(default_factory=ChartsConfig)
     inline_svg: InlineSvgConfig = field(default_factory=InlineSvgConfig)
+    artifacts: ArtifactsConfig = field(default_factory=ArtifactsConfig)
     config_path: Path | None = None
     warnings: tuple[str, ...] = ()
 
@@ -423,6 +459,16 @@ def default_config_dict() -> dict[str, Any]:
         "tables": {"sortable_max_rows": 5000},
         "charts": {"max_points": 5000, "max_per_page": 200},
         "inline_svg": {"enabled": True, "max_kb": 256, "trust": False},
+        "artifacts": {
+            "enabled": "auto",
+            "paths": [],
+            "mode": "embed",
+            "trust": False,
+            "sandbox": list(DEFAULT_ARTIFACT_SANDBOX),
+            "inject": [],
+            "max_bytes": 5_000_000,
+            "height": "80vh",
+        },
         "search": {
             "enabled": True,
             "body_chars": 6000,
@@ -852,6 +898,54 @@ def load_config(
         max_kb=inline_svg_max_kb,
         trust=inline_svg_trust,
     )
+    art_dict = merged["artifacts"]
+    if not isinstance(art_dict, dict):
+        raise ConfigError("Invalid value for 'artifacts': expected object")
+    art_enabled_raw = art_dict.get("enabled", "auto")
+    if isinstance(art_enabled_raw, bool):
+        art_enabled: str | bool = art_enabled_raw
+    elif isinstance(art_enabled_raw, str) and art_enabled_raw.strip().lower() == "auto":
+        art_enabled = "auto"
+    else:
+        raise ConfigError("Invalid value for 'artifacts.enabled': expected 'auto', true, or false")
+    art_paths_raw = art_dict.get("paths", [])
+    if not isinstance(art_paths_raw, list) or not all(isinstance(p, str) for p in art_paths_raw):
+        raise ConfigError("Invalid value for 'artifacts.paths': expected list of strings")
+    art_mode = _require_str(art_dict, "mode", "artifacts").strip().lower()
+    if art_mode not in ("embed", "standalone"):
+        raise ConfigError("Invalid value for 'artifacts.mode': expected 'embed' or 'standalone'")
+    art_trust = _require_bool(art_dict, "trust", "artifacts")
+    art_sandbox_raw = art_dict.get("sandbox", list(DEFAULT_ARTIFACT_SANDBOX))
+    if not isinstance(art_sandbox_raw, list) or not all(
+        isinstance(t, str) for t in art_sandbox_raw
+    ):
+        raise ConfigError("Invalid value for 'artifacts.sandbox': expected list of strings")
+    art_sandbox: list[str] = []
+    for tok in art_sandbox_raw:
+        tok_s = tok.strip()
+        if tok_s not in KNOWN_ARTIFACT_SANDBOX_TOKENS:
+            raise ConfigError(f"Unknown sandbox token in 'artifacts.sandbox': {tok_s!r}")
+        if tok_s not in art_sandbox:
+            art_sandbox.append(tok_s)
+    art_inject_raw = art_dict.get("inject", [])
+    if not isinstance(art_inject_raw, list) or not all(isinstance(x, str) for x in art_inject_raw):
+        raise ConfigError("Invalid value for 'artifacts.inject': expected list of strings")
+    art_max_bytes = _require_int(art_dict, "max_bytes", "artifacts")
+    if art_max_bytes < 1:
+        raise ConfigError("Invalid value for 'artifacts.max_bytes': must be >= 1")
+    art_height = _require_str(art_dict, "height", "artifacts").strip()
+    if not art_height:
+        raise ConfigError("Invalid value for 'artifacts.height': must be non-empty")
+    artifacts_cfg = ArtifactsConfig(
+        enabled=art_enabled,
+        paths=tuple(art_paths_raw),
+        mode=art_mode,
+        trust=art_trust,
+        sandbox=tuple(art_sandbox),
+        inject=tuple(art_inject_raw),
+        max_bytes=art_max_bytes,
+        height=art_height,
+    )
 
     search_dict = merged["search"]
     search_enabled = _require_bool(search_dict, "enabled", "search")
@@ -1238,6 +1332,7 @@ def load_config(
         tables=tables_cfg,
         charts=charts_cfg,
         inline_svg=inline_svg_cfg,
+        artifacts=artifacts_cfg,
         config_path=resolved_cfg_path,
         warnings=tuple(warnings),
     )
