@@ -11,7 +11,9 @@ Implemented in [`cli.py`](../src/md2site/cli.py).
 
 | Command | Synopsis | Purpose |
 |---|---|---|
-| `init` | `md2site init [PATH] [--force] [--with-skill]` | Create config, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` |
+| `init` | `md2site init [PATH] [--force] [--with-skill]` | Create config, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` + `RECIPES.md` |
+| `new` | `md2site new [TYPE] [PATH] [--title T] [--prompt TEXT \| --prompt-file F] [--sources a,b] [--status S] [--owner O] [--date D] [--force] [--list] [--json]` | Scaffold a page from a [template](./templates.md) inside `docs_dir` |
+| `components` | `md2site components [NAME] [--examples] [--json]` | List [components](./components.md), print examples, or inspect contracts |
 | `build` | `md2site build [PATH] [--config FILE] [--mode ...] [--out DIR] [--strict] [--json] [--quiet] [--drafts] [-v] [--baseline [FILE]] [--no-cache] [--jobs N\|auto]` | Build the static HTML site into `_site/` |
 | `clean` | `md2site clean [PATH] [--config FILE] [--out DIR] [--quiet]` | Remove built files, `.md2site-manifest.json`, and `.md2site-cache/` |
 | `check` | `md2site check [PATH] [--config FILE] [--strict] [--json] [--suggest-patch] [-v] [--baseline [FILE]] [--update-baseline [FILE]] [--external [--refresh] [--allow-private]]` | Validate links/references, propose diffs, check/update a baseline, or opt in to [external link checking](./checking-links.md) |

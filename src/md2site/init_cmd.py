@@ -51,8 +51,8 @@ def _find_git_root(start: Path) -> Path | None:
     return None
 
 
-def _read_packaged_skill() -> bytes:
-    skill_ref = importlib.resources.files("md2site").joinpath("skill", "SKILL.md")
+def _read_packaged_skill(filename: str = "SKILL.md") -> bytes:
+    skill_ref = importlib.resources.files("md2site").joinpath("skill", filename)
     return skill_ref.read_bytes()
 
 
@@ -84,19 +84,23 @@ def run_init(
 
     skill_path: Path | None = None
     skill_written = False
-    skill_bytes: bytes | None = None
+    skill_files: list[tuple[Path, bytes, str]] = []
     if with_skill:
-        skill_bytes = _read_packaged_skill()
         skill_base = git_root if git_root is not None else target_dir
-        skill_path = skill_base / ".claude" / "skills" / "md2site" / "SKILL.md"
-        if skill_path.exists() and not force:
-            try:
-                if skill_path.read_bytes() != skill_bytes:
-                    raise InitError(
-                        f"Refusing to overwrite modified skill file ({skill_path}); pass --force"
-                    )
-            except OSError as exc:
-                raise InitError(f"Unable to read existing skill file {skill_path}: {exc}") from exc
+        skill_dir = skill_base / ".claude" / "skills" / "md2site"
+        skill_path = skill_dir / "SKILL.md"
+        for fname in ("SKILL.md", "RECIPES.md"):
+            fbytes = _read_packaged_skill(fname)
+            fpath = skill_dir / fname
+            if fpath.exists() and not force:
+                try:
+                    if fpath.read_bytes() != fbytes:
+                        raise InitError(
+                            f"Refusing to overwrite modified skill file ({fpath}); pass --force"
+                        )
+                except OSError as exc:
+                    raise InitError(f"Unable to read existing skill file {fpath}: {exc}") from exc
+            skill_files.append((fpath, fbytes, fname))
 
     cfg_dict = default_config_dict()
     cfg_dict["copy_markdown"] = True
@@ -105,16 +109,18 @@ def run_init(
     custom_css_path.write_text(_CUSTOM_CSS_STUB, encoding="utf-8")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    if with_skill and skill_path is not None and skill_bytes is not None:
-        if skill_path.exists() and not force:
-            notices.append(f"SKILL.md already up to date at {skill_path}")
-        else:
-            skill_path.parent.mkdir(parents=True, exist_ok=True)
-            if not skill_path.exists() or skill_path.read_bytes() != skill_bytes:
-                skill_path.write_bytes(skill_bytes)
-                skill_written = True
+    if with_skill and skill_files:
+        for fpath, fbytes, fname in skill_files:
+            if fpath.exists() and not force:
+                notices.append(f"{fname} already up to date at {fpath}")
             else:
-                notices.append(f"SKILL.md already up to date at {skill_path}")
+                fpath.parent.mkdir(parents=True, exist_ok=True)
+                if not fpath.exists() or fpath.read_bytes() != fbytes:
+                    fpath.write_bytes(fbytes)
+                    if fname == "SKILL.md":
+                        skill_written = True
+                else:
+                    notices.append(f"{fname} already up to date at {fpath}")
         if git_root is None:
             notices.append("Outside a git repository; installed SKILL.md under target directory.")
 

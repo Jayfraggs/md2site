@@ -9,13 +9,14 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 
 ## Agent Loop
 
-1. Edit `.md` / `.markdown` files under `docs/` (never hand-edit or commit `_site/`).
+1. Scaffold new pages with `md2site new <type> <path>` (see [RECIPES.md](./RECIPES.md) for shapes and component syntax) and edit `.md`/`.html` files under `docs/` (never hand-edit or commit `_site/`).
 2. Run `md2site check --json --suggest-patch` (or `md2site fix` to preview diffs).
 3. Apply safe link fixes with `md2site fix --write`, or inspect any code via `md2site explain <CODE>`.
 4. Run `md2site build` (emits HTML, `llms.txt`, optional `llms-full.txt`, and stripped `<page>.md` copies).
 
 ## Writing Docs & Supported Syntax
 
+- **Shapes & components:** Run `md2site new --list --json` and `md2site components --json` or read [RECIPES.md](./RECIPES.md).
 - **Links:** Prefer relative `.md` links (`./setup.md#install`). Clean links (`/guide/quick-start`, `.html`, `/guide/`) also resolve under default `"link_style": "auto"`; qualify ambiguous `foo.md` vs `foo/index.md` cleanly.
 - **Wikilinks & files:** `[[Note]]`, `[[Note#Heading|Label]]`, `![[img.png]]`; link repo files relatively (`../src/app.py#L42`).
 - **Blocks & math:** Callouts (`> [!NOTE]`, `!!! note`, `??? tip`, `::: warning`), tabs (`=== "Label"`), TeX math (`$...$`, `$$...$$`, ```` ```math ````), heading IDs (`## Setup {#cfg}`), `[TOC]`, code meta (`title="x" {1-3} showLineNumbers`).
@@ -55,8 +56,10 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 
 ## Commands
 
-- `md2site init [PATH] [--with-skill]` — scaffold config, `custom.css`, `.gitignore`, and optional `SKILL.md`
-- `md2site check [PATH] [--json] [--suggest-patch] [--external [--refresh] [--allow-private]]` — validate links/anchors/front matter (and opt-in `http(s)` links) and propose unified diffs
+- `md2site init [PATH] [--with-skill]` — scaffold config, `custom.css`, `.gitignore`, and optional `SKILL.md` + `RECIPES.md`
+- `md2site new <TYPE> <PATH> [--title T] [--sources a,b] [--prompt TEXT]` — create a page from a template (`--list [--json]`)
+- `md2site components [NAME] [--examples] [--json]` — inspect component syntax, contracts, and template usage
+- `md2site check [PATH] [--json] [--suggest-patch] [--external [--refresh] [--allow-private]]` — validate links/references/components and propose unified diffs
 - `md2site fix [PATH] [--write] [--force] [--external]` — dry-run or apply high-confidence link fixes (including safe same-domain/HTTPS-upgrade 301/308 redirects) cleanly and re-check
 - `md2site explain <CODE|--list> [--json]` — print catalog explanation, example, and fix for any code
 - `md2site build [PATH] [--strict] [--drafts]` — emit HTML + `llms.txt` / `llms-full.txt` / stripped `.md` copies

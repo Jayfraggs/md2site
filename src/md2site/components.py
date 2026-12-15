@@ -69,21 +69,27 @@ COMPONENTS: tuple[Component, ...] = (
             "front-matter: status, owner, date, updated, branch, commit, pr,"
             "generated_by, generated_at, stale_after"
         ),
-        example="# Page Title\n\nBody text.",
+        example=(
+            "---\ntitle: Service Overview\nstatus: active\nowner: '@platform'\n---\n\n"
+            "# Service Overview\n\nBody text."
+        ),
         contract='<div class="page-meta-box"><dl class="page-meta">...</dl></div>',
         config_keys=("build_date", "remote_repo_url"),
         needs_js=False,
         a11y="Uses semantic <dl>/<dt>/<dd> definition list and <time datetime>.",
         search_text="status, owner, and tags indexed in meta shard",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="source_chips",
         tier="must",
         kind="frontmatter",
         syntax="front-matter: sources: [path:line-line]",
-        example="# Page Title\n\nBody text.",
+        example=(
+            "---\ntitle: Sources Demo\nsources: []\n---\n\n"
+            "# Sources Demo\n\nAdd `sources: [src/app.py:10-25]` in front matter."
+        ),
         contract=(
             '<ul class="file-chips"><li><a class="file-chip"href="...">path:line</a></li></ul>'
         ),
@@ -92,14 +98,17 @@ COMPONENTS: tuple[Component, ...] = (
         a11y='Unordered list of links; missing files render unlinked with data-missing="true".',
         search_text="excluded",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="prompt_panel",
         tier="must",
         kind="frontmatter",
         syntax="front-matter: prompt: | ... (optional prompt_open: true)",
-        example="# Page Title\n\nBody text.",
+        example=(
+            "---\ntitle: Prompt Demo\nprompt: |\n  Explain the build pipeline.\n---\n\n"
+            "# Prompt Demo\n\nBody text."
+        ),
         contract=(
             '<details class="prompt-panel"><summary>The prompt</summary><pre'
             'class="prompt-text">...</pre><button class="copy-prompt" type="button"'
@@ -112,7 +121,7 @@ COMPONENTS: tuple[Component, ...] = (
         ),
         search_text="excluded",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="copy_markdown",
@@ -133,7 +142,10 @@ COMPONENTS: tuple[Component, ...] = (
         tier="must",
         kind="container",
         syntax="::: steps [open]\\n1. **Step title** `path:line`\\n   Body...\\n:::",
-        example="# Steps\n\nPlaceholder example.",
+        example=(
+            "::: steps open\n1. **Prepare inputs**\n   Validate configuration.\n"
+            "2. **Run build**\n   Emit static HTML.\n:::"
+        ),
         contract=(
             '<ol class="steps"><li class="step"><details'
             'class="step-details"><summary><span class="step-num">1</span> <span'
@@ -144,14 +156,17 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Ordered list of native <details>/<summary> disclosures; open in print.",
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="compare",
         tier="must",
         kind="container",
         syntax="::: compare [Title]\\n### Option A {.recommended}\\n...\\n:::",
-        example="# Compare\n\nPlaceholder example.",
+        example=(
+            "::: compare Options\n### Option A {.recommended}\n- Fast and simple.\n\n"
+            "### Option B\n- More configurable.\n:::"
+        ),
         contract=(
             '<div class="compare" data-columns="N"><section'
             'class="compare-option">...</section></div>'
@@ -163,14 +178,17 @@ COMPONENTS: tuple[Component, ...] = (
         ),
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="timeline",
         tier="must",
         kind="container",
         syntax="::: timeline [Title]\\n- **2026-12-01** Event {.success}\\n:::",
-        example="# Timeline\n\nPlaceholder example.",
+        example=(
+            "::: timeline Release History\n- **2026-12-01** Initial draft {.info}\n"
+            "- **2026-12-10** Production rollout {.success}\n:::"
+        ),
         contract=(
             '<div class="timeline-wrap"><ol class="timeline"><li'
             'class="timeline-item"><span class="timeline-when">...</span><div'
@@ -181,7 +199,7 @@ COMPONENTS: tuple[Component, ...] = (
         a11y="Ordered list <ol>; ISO dates render as <time datetime>.",
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="cards",
@@ -208,7 +226,7 @@ COMPONENTS: tuple[Component, ...] = (
         tier="must",
         kind="table",
         syntax="Markdown table followed by {.sortable} or {.sortable .filterable}",
-        example="| Name | Value |\n|---|---|\n| A | 1 |",
+        example="| Name | Value |\n|---|---|\n| Alpha | 10 |\n| Beta | 2 |\n{.sortable}",
         contract=(
             '<table class="sortable" data-sortable="true"><thead><tr><th'
             'scope="col">...</th></tr></thead>...</table>'
@@ -221,14 +239,14 @@ COMPONENTS: tuple[Component, ...] = (
         ),
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="interactive_checklists",
         tier="must",
         kind="list",
         syntax="- [ ] Task item\\n\\n{.interactive}",
-        example="- [ ] First item\n- [x] Done item",
+        example="- [ ] First item\n- [x] Done item\n\n{.interactive}",
         contract=(
             '<ul class="contains-task-list interactive"'
             'data-interactive-tasks="true">...<input type="checkbox" disabled'
@@ -241,14 +259,14 @@ COMPONENTS: tuple[Component, ...] = (
         ),
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="abbr",
         tier="must",
         kind="inline",
         syntax="*[ABBR]: Expansion",
-        example="# Abbreviations\n\nPlaceholder example.",
+        example="*[SSG]: Static Site Generator\n\nAn SSG compiles Markdown to HTML.",
         contract='<abbr title="Expansion">ABBR</abbr>',
         config_keys=(),
         needs_js=True,
@@ -258,14 +276,14 @@ COMPONENTS: tuple[Component, ...] = (
         ),
         search_text="included (term text)",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="glossary",
         tier="must",
         kind="meta",
         syntax="config: glossary: glossary.md (definition list on that page)",
-        example="# Glossary\n\nPlaceholder example.",
+        example="Term\n:   Definition of the term.",
         contract='<abbr title="Definition">Term</abbr> (first occurrence per page)',
         config_keys=("glossary",),
         needs_js=True,
@@ -275,7 +293,7 @@ COMPONENTS: tuple[Component, ...] = (
         ),
         search_text="included",
         since="0.5.0",
-        status="planned",
+        status="shipped",
     ),
     Component(
         name="charts",

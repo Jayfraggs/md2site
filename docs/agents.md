@@ -9,13 +9,13 @@ order: 7
 
 ## Option 1: Install the Bundled Agent Skill
 
-Run once in your repository to install [SKILL.md](../src/md2site/skill/SKILL.md) into `.claude/skills/md2site/SKILL.md`:
+Run once in your repository to install [SKILL.md](../src/md2site/skill/SKILL.md) and [RECIPES.md](../src/md2site/skill/RECIPES.md) into `.claude/skills/md2site/`:
 
 ```bash
 md2site init docs --with-skill
 ```
 
-Pass `--force` to update an existing `md2site.config.json` and `SKILL.md`.
+Pass `--force` to update an existing `md2site.config.json`, `SKILL.md`, and `RECIPES.md`.
 
 ## Option 2: `AGENTS.md` / `CLAUDE.md` Snippet
 
@@ -23,11 +23,11 @@ For projects or tools that do not load skills, copy this block into `AGENTS.md` 
 
 ```markdown
 ## Documentation (`md2site`)
-- Markdown files under `docs/` are the single source of truth; never hand-edit or commit `_site/`.
-- After creating or editing any `.md` file, run `md2site check docs --json --suggest-patch`.
-- Apply high-confidence link fixes with `md2site fix docs --write`, or inspect any code via `md2site explain <CODE>`.
-- Run `md2site build docs` when finished (emits HTML, `llms.txt`, `llms-full.txt`, and stripped `<page>.md` copies).
-- Prefer relative `.md` links (or clean links under `link_style: "auto"`) between doc pages and relative paths (`#L42`) to repo files.
+- Source of truth is `docs/`; never hand-edit or commit `_site/`.
+- Scaffold pages with `md2site new` (`md2site new --list --json`; syntax in `md2site components --json`).
+- After edits, run `md2site check docs --json --suggest-patch` and `md2site fix docs --write`.
+- Inspect any diagnostic with `md2site explain <CODE>`; finish with `md2site build docs --strict`.
+- Prefer relative `.md` links (or clean links under `link_style: "auto"`) and `#L42` repo links.
 ```
 
 ## Option 3: Post-Edit Hook (`md2site hook`)

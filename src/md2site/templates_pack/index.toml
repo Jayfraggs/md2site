@@ -1,0 +1,111 @@
+# Single source of truth for md2site `new` templates, docs/templates.md, and skill/RECIPES.md.
+
+[[templates]]
+name = "explainer"
+file = "explainer.md"
+ext = ".md"
+default_status = "draft"
+default_title = "TODO: System or Feature Explainer"
+summary = "Walk through how a system, module, or workflow works with sources and steps."
+when = "Explaining architecture, code flows, or onboarding concepts with grounded source files."
+components = ["tldr", "page_header", "source_chips", "prompt_panel", "steps"]
+
+[[templates]]
+name = "plan"
+file = "plan.md"
+ext = ".md"
+default_status = "proposed"
+default_title = "TODO: Implementation Plan"
+summary = "Compare options, record key decisions, flag risks with badges, and track an interactive checklist."
+when = "Planning a feature, refactor, or migration where options, trade-offs, and tasks matter."
+components = ["tldr", "page_header", "compare", "badges", "interactive_checklists"]
+
+[[templates]]
+name = "pr-writeup"
+file = "pr-writeup.md"
+ext = ".md"
+default_status = "ready"
+default_title = "TODO: Pull Request Writeup"
+summary = "Summarize a pull request with risk badges, a walkthrough, test plan, and changed files."
+when = "Documenting a pull request or large diff for reviewers with file chips and verification steps."
+components = ["tldr", "page_header", "source_chips", "badges", "steps", "interactive_checklists"]
+
+[[templates]]
+name = "code-review"
+file = "code-review.md"
+ext = ".md"
+default_status = "in-review"
+default_title = "TODO: Code Review Notes"
+summary = "Report review stats, findings with Blocking/Nit badges, per-file notes, and a merge checklist."
+when = "Summarizing a code review or audit with actionable findings and severity badges."
+components = ["page_header", "stats", "badges", "interactive_checklists"]
+
+[[templates]]
+name = "incident"
+file = "incident.md"
+ext = ".md"
+default_status = "resolved"
+default_title = "TODO: Incident Postmortem"
+summary = "Document an incident with a timeline, impact stats, root-cause steps, and follow-up tasks."
+when = "Writing a postmortem, outage report, or debugging timeline with remediation items."
+components = ["tldr", "page_header", "timeline", "stats", "steps", "interactive_checklists"]
+
+[[templates]]
+name = "status"
+file = "status.md"
+ext = ".md"
+default_status = "on-track"
+default_title = "TODO: Weekly Status Report"
+summary = "Share project metrics, a trend chart, highlights, risks with badges, and next steps."
+when = "Reporting weekly or milestone progress, benchmark trends, or release readiness."
+components = ["page_header", "stats", "charts", "badges"]
+
+[[templates]]
+name = "decision"
+file = "decision.md"
+ext = ".md"
+default_status = "proposed"
+default_title = "TODO: Architecture Decision Record"
+summary = "Record an ADR with status header, context, option comparison, decision, and consequences."
+when = "Capturing a durable architectural or technical decision and why alternatives were rejected."
+components = ["page_header", "compare", "badges"]
+
+[[templates]]
+name = "comparison"
+file = "comparison.md"
+ext = ".md"
+default_status = "draft"
+default_title = "TODO: Options Comparison"
+summary = "Evaluate alternatives side-by-side using compare cards, a sortable matrix, and a recommendation."
+when = "Evaluating libraries, vendors, schemas, or designs across multiple criteria."
+components = ["tldr", "page_header", "compare", "sortable_tables"]
+
+[[templates]]
+name = "runbook"
+file = "runbook.md"
+ext = ".md"
+default_status = "active"
+default_title = "TODO: Operational Runbook"
+summary = "Provide copyable step-by-step procedures, preflight checklists, and rollback instructions."
+when = "Writing deployment, recovery, on-call, or maintenance procedures."
+components = ["tldr", "page_header", "steps", "interactive_checklists", "badges"]
+
+[[templates]]
+name = "html-artifact"
+file = "html-artifact.html"
+ext = ".html"
+default_status = "ready"
+default_title = "TODO: Interactive HTML Artifact"
+summary = "Self-contained offline HTML artifact with light/dark theme tokens, landmarks, and export fallback."
+when = "Building an interactive widget, calculator, or standalone visualization embedded via md2site."
+components = ["artifact_pages", "artifact_embed", "artifact_search"]
+
+[[templates]]
+name = "gallery"
+file = "gallery.md"
+ext = ".md"
+default_status = "active"
+default_title = "TODO: Artifact & Page Gallery"
+summary = "Index page that automatically groups and renders sibling pages and artifacts as cards."
+when = "Creating a landing or index page for a folder of reports, ADRs, or HTML artifacts."
+components = ["tldr", "page_header", "gallery"]

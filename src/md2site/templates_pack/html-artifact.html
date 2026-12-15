@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="md2site:artifact" content="true">
+  <meta name="description" content="TODO: Short summary of {{title}} for search and gallery cards.">
+  <meta name="keywords" content="artifact, interactive">
+  <title>{{title}}</title>
+  <!-- Sandbox & offline rules: keep CSS/JS inline or relative (no MD2S023 remote URLs);
+       runs in sandboxed iframe (allow-scripts; avoid localStorage unless md2site:trust). -->
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f6f8fa;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --accent: #0969da;
+      --accent-fg: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --accent: #4493f8;
+        --accent-fg: #0d1117;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 1.5rem;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+    }
+    header, main, footer { max-width: 52rem; margin: 0 auto; }
+    header { border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; margin-bottom: 1rem; }
+    .meta { color: var(--muted); font-size: 0.875rem; margin: 0.25rem 0 0; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 6px;
+      padding: 0.45rem 0.85rem;
+      font: inherit;
+      font-weight: 600;
+    }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #export-status { color: var(--muted); font-size: 0.875rem; }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 1.5rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{title}}</h1>
+    <p class="meta">Owner: {{owner}} · Date: {{date}} · Status: {{status}}</p>
+  </header>
+  <main>
+    <section class="panel" aria-labelledby="artifact-heading">
+      <h2 id="artifact-heading">TODO: Interactive View</h2>
+      <p id="artifact-summary">TODO: Replace this section with your self-contained interactive UI.</p>
+      <div class="actions">
+        <button type="button" id="copy-export">Copy summary</button>
+        <span id="export-status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+  </main>
+  <footer>Self-contained offline artifact generated for md2site.</footer>
+  <script>
+    (function () {
+      var btn = document.getElementById("copy-export");
+      var status = document.getElementById("export-status");
+      var summary = document.getElementById("artifact-summary");
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+      }
+      btn.addEventListener("click", function () {
+        var text = summary ? summary.textContent : document.title;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            status.textContent = "Copied to clipboard.";
+          }, function () {
+            status.textContent = fallbackCopy(text) ? "Copied to clipboard." : "Copy unavailable in this context.";
+          });
+        } else {
+          status.textContent = fallbackCopy(text) ? "Copied to clipboard." : "Copy unavailable in this context.";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

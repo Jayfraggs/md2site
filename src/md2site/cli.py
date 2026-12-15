@@ -331,7 +331,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
 
-    # md2site components [NAME] [--json]
+    # md2site components [NAME] [--examples] [--json]
     components_parser = subparsers.add_parser(
         "components",
         help="List md2site components or inspect a single component contract.",
@@ -343,6 +343,89 @@ def build_parser() -> argparse.ArgumentParser:
         help="Component name to inspect (e.g. badges, tldr, page_header).",
     )
     components_parser.add_argument(
+        "--examples",
+        action="store_true",
+        help="Print runnable Markdown example snippets.",
+    )
+    components_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit machine-readable JSON output.",
+    )
+
+    # md2site new [TYPE] [PATH] [--title T] [--prompt-file F | --prompt TEXT] ...
+    new_parser = subparsers.add_parser(
+        "new",
+        help="Create a new page from a built-in or user-defined template.",
+    )
+    new_parser.add_argument(
+        "type",
+        nargs="?",
+        default=None,
+        help="Template type (use --list to see all available templates).",
+    )
+    new_parser.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Output file path inside docs_dir.",
+    )
+    new_parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default=None,
+        help="Path to md2site.config.json.",
+    )
+    new_parser.add_argument(
+        "--title",
+        default=None,
+        help="Page title.",
+    )
+    prompt_group = new_parser.add_mutually_exclusive_group()
+    prompt_group.add_argument(
+        "--prompt-file",
+        metavar="FILE",
+        default=None,
+        help="Read prompt text from a file.",
+    )
+    prompt_group.add_argument(
+        "--prompt",
+        default=None,
+        help="Inline prompt text for front matter.",
+    )
+    new_parser.add_argument(
+        "--sources",
+        default=None,
+        help="Comma-separated list of source file paths.",
+    )
+    new_parser.add_argument(
+        "--status",
+        default=None,
+        help="Initial status badge/header value.",
+    )
+    new_parser.add_argument(
+        "--owner",
+        default=None,
+        help="Page owner.",
+    )
+    new_parser.add_argument(
+        "--date",
+        default=None,
+        help="Override date (YYYY-MM-DD or 'today'; defaults to SOURCE_DATE_EPOCH).",
+    )
+    new_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing target file.",
+    )
+    new_parser.add_argument(
+        "--list",
+        action="store_true",
+        dest="list_templates",
+        help="List all available templates.",
+    )
+    new_parser.add_argument(
         "--json",
         action="store_true",
         dest="json_output",
@@ -857,14 +940,29 @@ def _handle_components(args: argparse.Namespace) -> int:
         COMPONENTS_BY_NAME,
         component_to_dict,
     )
+    from md2site.newcmd import component_template_usage
+
+    usage = component_template_usage()
 
     if args.name is None:
         if args.json_output:
+            comps_payload = []
+            for c in COMPONENTS:
+                d = component_to_dict(c)
+                d["template_usage"] = usage.get(c.name, [])
+                comps_payload.append(d)
             payload = {
                 "version": 1,
-                "components": [component_to_dict(c) for c in COMPONENTS],
+                "components": comps_payload,
             }
             print(json.dumps(payload, indent=2), file=sys.stdout)
+            return 0
+        if getattr(args, "examples", False):
+            for idx, comp in enumerate(COMPONENTS):
+                if idx > 0:
+                    print("", file=sys.stdout)
+                print(f"## {comp.name}", file=sys.stdout)
+                print(comp.example, file=sys.stdout)
             return 0
         for comp in COMPONENTS:
             js_note = " (js)" if comp.needs_js else ""
@@ -885,17 +983,25 @@ def _handle_components(args: argparse.Namespace) -> int:
         return 2
 
     if args.json_output:
-        payload = {"version": 1, "component": component_to_dict(comp)}
+        d = component_to_dict(comp)
+        d["template_usage"] = usage.get(comp.name, [])
+        payload = {"version": 1, "component": d}
         print(json.dumps(payload, indent=2), file=sys.stdout)
         return 0
 
+    if getattr(args, "examples", False):
+        print(comp.example, file=sys.stdout)
+        return 0
+
     cfg = ", ".join(comp.config_keys) if comp.config_keys else "none"
+    used_by = ", ".join(usage.get(comp.name, [])) or "none"
     lines = [
         f"{comp.name} ({comp.status}, tier={comp.tier}, kind={comp.kind}, since={comp.since})",
         f"Syntax:      {comp.syntax}",
         f"Contract:    {comp.contract}",
         f"Config keys: {cfg}",
         f"Needs JS:    {'yes' if comp.needs_js else 'no'}",
+        f"Templates:   {used_by}",
         f"A11y:        {comp.a11y}",
         f"Search text: {comp.search_text}",
         "",
@@ -903,6 +1009,116 @@ def _handle_components(args: argparse.Namespace) -> int:
         comp.example,
     ]
     print("\n".join(lines), file=sys.stdout)
+    return 0
+
+
+def _resolve_new_dirs(config_file: str | None) -> tuple[Path, Path | None]:
+    cwd = Path.cwd().resolve()
+    if config_file is not None:
+        cfg = load_config(".", config_file=config_file)
+        return cfg.docs_dir, cfg.repo_root
+    if (cwd / "md2site.config.json").is_file():
+        cfg = load_config(cwd)
+        return cfg.docs_dir, cfg.repo_root
+    if (cwd / "docs" / "md2site.config.json").is_file():
+        cfg = load_config(cwd / "docs")
+        return cfg.docs_dir, cfg.repo_root
+    git_root: Path | None = None
+    for candidate in (cwd, *cwd.parents):
+        if (candidate / ".git").exists():
+            git_root = candidate
+            break
+    if (cwd / "docs").is_dir():
+        return (cwd / "docs").resolve(), git_root or cwd
+    return cwd, git_root or cwd
+
+
+def _handle_new(args: argparse.Namespace) -> int:
+    import json
+
+    from md2site.newcmd import (
+        NewError,
+        discover_templates,
+        run_new,
+        template_to_dict,
+    )
+
+    try:
+        docs_dir, repo_root = _resolve_new_dirs(args.config)
+        templates, notices = discover_templates(repo_root)
+    except (ConfigError, NewError, OSError) as exc:
+        print(f"md2site new: {exc}", file=sys.stderr)
+        return 2
+
+    if args.list_templates:
+        if args.json_output:
+            payload = {
+                "version": 1,
+                "templates": [template_to_dict(t) for t in templates],
+                "notices": notices,
+            }
+            print(json.dumps(payload, indent=2), file=sys.stdout)
+            return 0
+        for note in notices:
+            print(f"info: {note}", file=sys.stderr)
+        for t in templates:
+            tag = " [user]" if t.source == "user" else ""
+            print(f"{t.name:<16} {t.summary}{tag}", file=sys.stdout)
+        return 0
+
+    if not args.type or not args.path:
+        print(
+            "md2site new: TYPE and PATH are required (or pass --list to list templates).",
+            file=sys.stderr,
+        )
+        return 2
+
+    # Allow repo-root-relative paths like "docs/guide/foo.md" when cwd is above docs_dir.
+    raw_path = args.path
+    candidate_cwd = Path.cwd() / raw_path
+    try:
+        if not Path(raw_path).is_absolute() and candidate_cwd.resolve().is_relative_to(
+            docs_dir.resolve()
+        ):
+            raw_path = str(candidate_cwd.resolve().relative_to(docs_dir.resolve()))
+    except OSError:
+        pass
+
+    try:
+        res = run_new(
+            args.type,
+            raw_path,
+            docs_dir=docs_dir,
+            repo_root=repo_root,
+            title=args.title,
+            prompt_text=args.prompt,
+            prompt_file=args.prompt_file,
+            sources_raw=args.sources,
+            status=args.status,
+            owner=args.owner,
+            date=args.date,
+            force=args.force,
+        )
+    except (NewError, OSError) as exc:
+        print(f"md2site new: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json_output:
+        payload = {
+            "version": 1,
+            "path": res.path.as_posix(),
+            "template": res.template,
+            "source": res.source,
+            "next_command": res.next_command,
+            "notices": list(res.notices),
+        }
+        print(json.dumps(payload, indent=2), file=sys.stdout)
+        return 0
+
+    for note in res.notices:
+        print(f"info: {note}", file=sys.stderr)
+    print(f"Created {res.path}", file=sys.stdout)
+    print(f"Next:   {res.next_command}", file=sys.stdout)
     return 0
 
 
@@ -1106,6 +1322,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_explain(args)
     if args.command == "components":
         return _handle_components(args)
+    if args.command == "new":
+        return _handle_new(args)
     if args.command == "fix":
         return _handle_fix(args)
     if args.command == "graph":

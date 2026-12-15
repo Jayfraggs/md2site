@@ -15,18 +15,18 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 |---|---|---|---|---|---|
 | [`badges`](#badges) | `shipped` | `must` | `inline` | no | 0.5.0 |
 | [`tldr`](#tldr) | `shipped` | `must` | `container` | no | 0.5.0 |
-| [`page_header`](#page-header) | `planned` | `must` | `frontmatter` | no | 0.5.0 |
-| [`source_chips`](#source-chips) | `planned` | `must` | `frontmatter` | no | 0.5.0 |
-| [`prompt_panel`](#prompt-panel) | `planned` | `must` | `frontmatter` | yes | 0.5.0 |
+| [`page_header`](#page-header) | `shipped` | `must` | `frontmatter` | no | 0.5.0 |
+| [`source_chips`](#source-chips) | `shipped` | `must` | `frontmatter` | no | 0.5.0 |
+| [`prompt_panel`](#prompt-panel) | `shipped` | `must` | `frontmatter` | yes | 0.5.0 |
 | [`copy_markdown`](#copy-markdown) | `shipped` | `must` | `meta` | yes | 0.5.0 |
-| [`steps`](#steps) | `planned` | `must` | `container` | no | 0.5.0 |
-| [`compare`](#compare) | `planned` | `must` | `container` | no | 0.5.0 |
-| [`timeline`](#timeline) | `planned` | `must` | `container` | no | 0.5.0 |
+| [`steps`](#steps) | `shipped` | `must` | `container` | no | 0.5.0 |
+| [`compare`](#compare) | `shipped` | `must` | `container` | no | 0.5.0 |
+| [`timeline`](#timeline) | `shipped` | `must` | `container` | no | 0.5.0 |
 | [`cards`](#cards) | `shipped` | `must` | `container` | no | 0.5.0 |
-| [`sortable_tables`](#sortable-tables) | `planned` | `must` | `table` | yes | 0.5.0 |
-| [`interactive_checklists`](#interactive-checklists) | `planned` | `must` | `list` | yes | 0.5.0 |
-| [`abbr`](#abbr) | `planned` | `must` | `inline` | yes | 0.5.0 |
-| [`glossary`](#glossary) | `planned` | `must` | `meta` | yes | 0.5.0 |
+| [`sortable_tables`](#sortable-tables) | `shipped` | `must` | `table` | yes | 0.5.0 |
+| [`interactive_checklists`](#interactive-checklists) | `shipped` | `must` | `list` | yes | 0.5.0 |
+| [`abbr`](#abbr) | `shipped` | `must` | `inline` | yes | 0.5.0 |
+| [`glossary`](#glossary) | `shipped` | `must` | `meta` | yes | 0.5.0 |
 | [`charts`](#charts) | `shipped` | `must` | `fence` | no | 0.5.0 |
 | [`stats`](#stats) | `shipped` | `must` | `container` | no | 0.5.0 |
 | [`safe_svg`](#safe-svg) | `shipped` | `must` | `inline` | no | 0.5.0 |
@@ -76,7 +76,7 @@ Key takeaway in one paragraph.
 
 ### page_header {#page-header}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `front-matter: status, owner, date, updated, branch, commit, pr,generated_by, generated_at, stale_after`
 - **Rendered contract:** `<div class="page-meta-box"><dl class="page-meta">...</dl></div>`
@@ -87,14 +87,20 @@ Key takeaway in one paragraph.
 Example:
 
 ````markdown
-# Page Title
+---
+title: Service Overview
+status: active
+owner: '@platform'
+---
+
+# Service Overview
 
 Body text.
 ````
 
 ### source_chips {#source-chips}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `front-matter: sources: [path:line-line]`
 - **Rendered contract:** `<ul class="file-chips"><li><a class="file-chip"href="...">path:line</a></li></ul>`
@@ -105,14 +111,19 @@ Body text.
 Example:
 
 ````markdown
-# Page Title
+---
+title: Sources Demo
+sources: []
+---
 
-Body text.
+# Sources Demo
+
+Add `sources: [src/app.py:10-25]` in front matter.
 ````
 
 ### prompt_panel {#prompt-panel}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `true` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `frontmatter` · **Needs JS:** `true` · **Since:** `0.5.0`
 
 - **Syntax:** `front-matter: prompt: | ... (optional prompt_open: true)`
 - **Rendered contract:** `<details class="prompt-panel"><summary>The prompt</summary><preclass="prompt-text">...</pre><button class="copy-prompt" type="button"hidden>Copy prompt</button></details>`
@@ -123,7 +134,13 @@ Body text.
 Example:
 
 ````markdown
-# Page Title
+---
+title: Prompt Demo
+prompt: |
+  Explain the build pipeline.
+---
+
+# Prompt Demo
 
 Body text.
 ````
@@ -148,7 +165,7 @@ Body text.
 
 ### steps {#steps}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `::: steps [open]\n1. **Step title** `path:line`\n   Body...\n:::`
 - **Rendered contract:** `<ol class="steps"><li class="step"><detailsclass="step-details"><summary><span class="step-num">1</span> <spanclass="step-title">TITLE</span></summary>...</details></li></ol>`
@@ -159,14 +176,17 @@ Body text.
 Example:
 
 ````markdown
-# Steps
-
-Placeholder example.
+::: steps open
+1. **Prepare inputs**
+   Validate configuration.
+2. **Run build**
+   Emit static HTML.
+:::
 ````
 
 ### compare {#compare}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `::: compare [Title]\n### Option A {.recommended}\n...\n:::`
 - **Rendered contract:** `<div class="compare" data-columns="N"><sectionclass="compare-option">...</section></div>`
@@ -177,14 +197,18 @@ Placeholder example.
 Example:
 
 ````markdown
-# Compare
+::: compare Options
+### Option A {.recommended}
+- Fast and simple.
 
-Placeholder example.
+### Option B
+- More configurable.
+:::
 ````
 
 ### timeline {#timeline}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.5.0`
 
 - **Syntax:** `::: timeline [Title]\n- **2026-12-01** Event {.success}\n:::`
 - **Rendered contract:** `<div class="timeline-wrap"><ol class="timeline"><liclass="timeline-item"><span class="timeline-when">...</span><divclass="timeline-body">...</div></li></ol></div>`
@@ -195,9 +219,10 @@ Placeholder example.
 Example:
 
 ````markdown
-# Timeline
-
-Placeholder example.
+::: timeline Release History
+- **2026-12-01** Initial draft {.info}
+- **2026-12-10** Production rollout {.success}
+:::
 ````
 
 ### cards {#cards}
@@ -226,7 +251,7 @@ Example:
 
 ### sortable_tables {#sortable-tables}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `table` · **Needs JS:** `true` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `table` · **Needs JS:** `true` · **Since:** `0.5.0`
 
 - **Syntax:** `Markdown table followed by {.sortable} or {.sortable .filterable}`
 - **Rendered contract:** `<table class="sortable" data-sortable="true"><thead><tr><thscope="col">...</th></tr></thead>...</table>`
@@ -239,12 +264,14 @@ Example:
 ````markdown
 | Name | Value |
 |---|---|
-| A | 1 |
+| Alpha | 10 |
+| Beta | 2 |
+{.sortable}
 ````
 
 ### interactive_checklists {#interactive-checklists}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `list` · **Needs JS:** `true` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `list` · **Needs JS:** `true` · **Since:** `0.5.0`
 
 - **Syntax:** `- [ ] Task item\n\n{.interactive}`
 - **Rendered contract:** `<ul class="contains-task-list interactive"data-interactive-tasks="true">...<input type="checkbox" disableddata-task-id="...">...</ul>`
@@ -257,11 +284,13 @@ Example:
 ````markdown
 - [ ] First item
 - [x] Done item
+
+{.interactive}
 ````
 
 ### abbr {#abbr}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `true` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `inline` · **Needs JS:** `true` · **Since:** `0.5.0`
 
 - **Syntax:** `*[ABBR]: Expansion`
 - **Rendered contract:** `<abbr title="Expansion">ABBR</abbr>`
@@ -272,14 +301,14 @@ Example:
 Example:
 
 ````markdown
-# Abbreviations
+*[SSG]: Static Site Generator
 
-Placeholder example.
+An SSG compiles Markdown to HTML.
 ````
 
 ### glossary {#glossary}
 
-**Status:** `planned` · **Tier:** `must` · **Kind:** `meta` · **Needs JS:** `true` · **Since:** `0.5.0`
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `meta` · **Needs JS:** `true` · **Since:** `0.5.0`
 
 - **Syntax:** `config: glossary: glossary.md (definition list on that page)`
 - **Rendered contract:** `<abbr title="Definition">Term</abbr> (first occurrence per page)`
@@ -290,9 +319,8 @@ Placeholder example.
 Example:
 
 ````markdown
-# Glossary
-
-Placeholder example.
+Term
+:   Definition of the term.
 ````
 
 ### charts {#charts}
