@@ -171,18 +171,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         rec: Recorder = self.server.rec  # type: ignore[attr-defined]
         path = urlsplit(self.path).path
         n = rec.enter(method, path, {k.lower(): v for k, v in self.headers.items()})
+        self._left_early = False
         try:
             self._route(method, path, n, rec)
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
             pass
         finally:
-            rec.leave()
+            if not self._left_early:
+                rec.leave()
 
     def _route(self, method: str, path: str, n: int, rec: Recorder) -> None:  # noqa: C901
         send = self._send
         if path in ("/200", "/dup", "/guide") or path.startswith("/ok/"):
             if path.startswith("/ok/slow"):
                 time.sleep(0.15)
+                rec.leave()
+                self._left_early = True
             send(method, 200, body=b"ok")
         elif path == "/204":
             send(method, 204)
