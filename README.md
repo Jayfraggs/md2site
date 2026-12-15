@@ -122,8 +122,10 @@ md2site watch docs --open
 | **Navigation & Scale** | Auto directory tree, explicit `nav` overrides, `SUMMARY.md` / `mkdocs.yml` / `_sidebar.md` import (`nav_from`), auto-windowed sidebar above 150 pages (`nav_mode`), breadcrumbs, Prev/Next, `tags/`, backlinks |
 | **Links & Vaults** | Clean extensionless/`.html`/dotted links (`link_style: "auto"`), `url_prefix`, `link_map`, `link_ignore`, `[[Wikilinks]]`, opt-in Obsidian parity (`obsidian: true` transclusions, `^blockid`, nested `#tags`, foldable callouts), `check --external` |
 | **Markdown & Media** | Pygments syntax highlighting (`title`, `{lines}`, copy button), GitHub alerts, `!!!` admonitions, `:::` containers, `=== "Tab"` tabs, `==mark==`, `~sub~`, `^sup^`, `:emoji:`, `{#id}` & safe `attr_lists`, `[TOC]`, `{{#include}}` / `--8<--`, bounded `.mdx`, vendored `mermaid@12.3.0` & `katex@0.19.1` |
+| **Components & Templates** | Status `[badges]{.badge}`, `::: tldr`, `::: steps`, `::: compare`, `::: timeline`, `::: stats`, `::: cards`, `::: gallery`, build-time `chart` SVGs (`bar`/`hbar`/`line`/`sparkline`), `{.sortable}`/`{.filterable}` tables, `{.interactive}` checklists, `abbr`/glossary, and `md2site new` (11 built-in + `.md2site/templates/` user templates) |
+| **Provenance & Artifacts** | Page header (`status`, `owner`, `date`, `branch`, `commit`, `pr`, `stale_after`), `sources` file chips, collapsible `prompt:` panel, `copy_markdown`, safe inline SVG (`svgsafe` + `{.inline}` figure), and first-class HTML artifacts (`embed` sandboxed `<iframe>` or `standalone`) |
 | **Search & Reader UX** | Offline `search-index.js` (`Ctrl/Cmd+K` or `/`) with stemming, fuzzy matching, CJK bigrams, query operators (`"phrase"`, `-neg`, `tag:`, `title:`, `in:`), auto-sharding (>400 KB), WCAG AA light/dark tokens, `<dialog>` lightbox, mobile drawer, print CSS |
-| **Security & Customization** | `html_policy: "sanitize"` strict allowlist, opt-in SHA-256 `csp: true`, `head_html` / `body_end_html`, `extra_css` / `extra_js`, `StrictUndefined` `templates_dir` overrides (zero runtime Python plugins) |
+| **Security & Customization** | `html_policy: "sanitize"` strict allowlist (HTML + SVG), opt-in SHA-256 `csp: true`, `head_html` / `body_end_html`, `extra_css` / `extra_js`, `StrictUndefined` `templates_dir` overrides (zero runtime Python plugins) |
 | **SEO & Publishing** | `site_url` canonical/OG/Twitter tags, per-page `<html lang>` + auto `dir="rtl"`, `404.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`, HTML/Netlify redirects, `CNAME` / `.well-known/**` passthrough |
 
 ---
@@ -132,7 +134,9 @@ md2site watch docs --open
 
 | Command | Arguments & flags | Description |
 |---|---|---|
-| `init` | `[PATH] [--force] [--with-skill]` | Create `md2site.config.json`, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` |
+| `init` | `[PATH] [--force] [--with-skill]` | Create `md2site.config.json`, `custom.css`, `_site/`, `.gitignore` entry, and optional `SKILL.md` + `RECIPES.md` |
+| `new` | `[TYPE] [PATH] [--title T] [--prompt TEXT \| --prompt-file F] [--sources a,b] [--status S] [--owner O] [--date D] [--force] [--list] [--json]` | Scaffold a validated page or HTML artifact from a built-in or user template |
+| `components` | `[NAME] [--examples] [--json]` | List v0.5 components, print runnable examples, or inspect contracts and `template_usage` |
 | `build` | `[PATH] [--config FILE] [--mode relative\|editor\|remote\|auto] [--out DIR] [--strict] [--baseline FILE] [--no-cache] [--jobs N\|auto] [--json] [--quiet] [--drafts]` | Build the static HTML documentation site |
 | `check` | `[PATH] [--config FILE] [--strict] [--baseline FILE] [--update-baseline] [--external [--refresh] [--allow-private]] [--json] [--suggest-patch]` | Validate local (and optional external) links without writing HTML |
 | `fix` | `[PATH] [--config FILE] [--write] [--force] [--external] [--json]` | Dry-run or apply high-confidence link & permanent-redirect fixes inside `docs_dir` |
@@ -147,9 +151,27 @@ md2site watch docs --open
 
 ## For AI Agents
 
-- Install the agent skill via `md2site init docs --with-skill` (copies [SKILL.md](src/md2site/skill/SKILL.md) to `.claude/skills/md2site/SKILL.md`) or wire `md2site hook` as a `PostToolUse` hook — see [docs/agents.md](docs/agents.md).
-- Typical repair loop: edit Markdown → `md2site check --json --suggest-patch` → `md2site fix --write` (or `md2site explain MD2S012`) → `md2site build`.
+- Install the agent skill via `md2site init docs --with-skill` (copies [SKILL.md](src/md2site/skill/SKILL.md) and [RECIPES.md](src/md2site/skill/RECIPES.md) to `.claude/skills/md2site/`) or wire `md2site hook` as a `PostToolUse` hook — see [docs/agents.md](docs/agents.md).
+- Typical repair loop: `md2site new <type> <path>` → edit Markdown → `md2site check --json --suggest-patch` → `md2site fix --write` (or `md2site explain MD2S012`) → `md2site build`.
 - Every build emits `llms.txt` (`llmstxt.org`), optional `llms-full.txt`, and front-matter-stripped `<page>.md` copies.
+
+### Writing pages agents can hand you
+
+Pick a shape with `md2site new <type> <path> --sources ... --prompt ...` so every deliverable starts with valid components, provenance chips, and zero broken links:
+
+| What you want | Template | Key components |
+|---|---|---|
+| Architecture or feature walkthrough | `explainer` | `tldr`, `page_header`, `source_chips`, `prompt_panel`, `steps` |
+| Implementation or migration plan | `plan` | `tldr`, `compare`, `badges`, `interactive_checklists` |
+| Pull request summary for reviewers | `pr-writeup` | `tldr`, `source_chips`, `badges`, `steps`, `interactive_checklists` |
+| Code review or audit notes | `code-review` | `stats`, `badges`, `interactive_checklists` |
+| Incident postmortem | `incident` | `tldr`, `timeline`, `stats`, `steps`, `interactive_checklists` |
+| Weekly/milestone status report | `status` | `stats`, `charts`, `badges` |
+| Architecture decision record (ADR) | `decision` | `page_header`, `compare`, `badges` |
+| Side-by-side options evaluation | `comparison` | `tldr`, `compare`, `sortable_tables` |
+| Operational or on-call runbook | `runbook` | `tldr`, `steps`, `interactive_checklists`, `badges` |
+| Interactive self-contained HTML widget | `html-artifact` | `artifact_pages`, `artifact_embed`, `artifact_search` |
+| Index landing page for a folder | `gallery` | `tldr`, `page_header`, `gallery` |
 
 ---
 

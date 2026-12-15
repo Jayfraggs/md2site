@@ -5,12 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-15
 
 ### Added
 
-- Single-source-of-truth component catalog (`src/md2site/components.py`), `md2site components [NAME] [--json]` CLI with `docs/schema/components-output.schema.json`, generated `docs/components.md`, and diagnostics `MD2S023`–`MD2S027` in `diagnostics_catalog.py`.
-- Conditional `assets/components.js` loading (`Page.needs`) with `window.md2site.copyText` and `window.md2site.onReady`, plus semantic light/dark CSS tokens (`--badge-*`, `--surface-raised`, `--tldr-*`, `--chart-1..8`) verified against WCAG 2.1 AA contrast.
+- Single-source-of-truth component catalog (`src/md2site/components.py`), `md2site components [NAME] [--examples] [--json]` CLI with `docs/schema/components-output.schema.json` and `template_usage`, generated `docs/components.md`, and diagnostics `MD2S023`–`MD2S027` in `diagnostics_catalog.py`.
+- Conditional `assets/components.js` loading (`Page.needs`, `14,211` bytes <= 14 KB cap) with `window.md2site.copyText` and `window.md2site.onReady`, plus semantic light/dark CSS tokens (`--badge-*`, `--surface-raised`, `--tldr-*`, `--chart-1..8`) verified against WCAG 2.1 AA contrast.
 - Bracketed spans (`[text]{.class #id}`), status badges (`.badge` with `neutral`/`info`/`success`/`warning`/`danger`/`accent`), and `::: tldr [Title]` / front-matter `tldr:` boxes.
 - Provenance page header (`src/md2site/pageheader.py`) rendering `status`, `owner`/`author`, `date`/`updated`, `branch`, `commit`, `pr`, `generated_by`, `generated_at`, `stale_after` (`MD2S026`), `sources`/`files_read` chips (`relative`/`editor`/`remote`/`auto`, `MD2S002`/`MD2S007` at exact front-matter lines), collapsible `prompt:` panel (`prompt_max_bytes`, `MD2S021`), and `copy_markdown` lazy `assets/md/<page>.html.js` payloads (enabled by default in `md2site init`).
 - Structure components (`src/md2site/ext_components.py`): `::: steps [open]` with `file:line` chips, print auto-expand, and `#step-` deep-link opening; `::: compare [Title]` with `{ .recommended }` and `.compare-pros`/`.compare-cons`; `::: timeline [Title]` with ISO `<time>` validation and severity levels; `MD2S025` misuse fallback.
@@ -19,6 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Safe inline SVG sanitizer (`svgsafe.py`) under `html_policy: sanitize` (allowlisted elements/attributes/styles, canonical attribute case restoration, 5,000-element / 500 KB / 64-depth caps, `aria-hidden="true"` for decorative SVGs, `MD2S021` diagnostics) and `![alt](x.svg){ .inline }` `<figure class="svg-figure">` embedding with **Copy SVG** in `components.js`.
 - First-class HTML artifact pages (`artifacts.py`, `templates/artifact.html`): discovery (`auto` / `true` / `false`, `MD2S027`), `<meta name="md2site:*">` + optional `.html.md` sidecar, search indexing, internal/resource link checking (`MD2S001`/`MD2S002`/`MD2S005`/`MD2S023`), `embed` sandboxed `<iframe>` (opaque origin by default, `name.raw.html`, hash forwarding, fullscreen/copy-link) and `standalone` mode.
 - Cards and generated galleries (`ext_components.py`, `ext_gallery.py`): `::: cards [cols=N]` responsive grids (with non-link cards and nested-link flattening) and `::: gallery from=DIR` grouped by `tag`/`folder`/`status`/`none` with jump navigation, Unicode tag merging, `500`-card cap, graph inbound links, and `docs/galleries.md`.
+- `md2site new TYPE PATH` (`newcmd.py`) with 11 packaged templates (`templates_pack/`), `.md2site/templates/*.md` user overrides (<= 64 KB), YAML/HTML-safe single-pass `{{var}}` substitution, `SOURCE_DATE_EPOCH` determinism, generated `docs/templates.md` and `skill/RECIPES.md` (installed alongside `SKILL.md` by `init --with-skill`).
+
+### Migration Notes
+
+- **HTML discovery (`artifacts.enabled: "auto"`):** `.html` files outside `artifacts.paths` without `<meta name="md2site:artifact" content="true">` remain untouched in output, and now emit one `MD2S027` `info` diagnostic.
+- **`md2site init`:** Newly initialized configs set `"copy_markdown": true` by default (existing sites are unaffected unless opted in).
+- **SVG under `html_policy: "sanitize"`:** Allowlisted inline `<svg>` elements now survive sanitization instead of being stripped.
+
+### Known Limitations & v0.6 Backlog
+
+- **Known limitations:** Interactive `components.js` features (`sortable`, `filterable`, `interactive` checklists, copy buttons) require JavaScript (all fall back to readable static HTML when JS is disabled); `md2site-cli` keeps 5 runtime dependencies (`markdown-it-py`, `mdit-py-plugins`, `pygments`, `jinja2`, `watchdog`).
+- **Ranked v0.6 backlog:** (1) Slide-deck mode; (2) Sandboxed widget API with export helper; (3) Annotation/feedback loop; (4) Quiz and reply-assembler blocks; (5) Per-line code annotations; (6) Mermaid click-through; (7) Generated design-system page; (8) Bundle + dated collections + Atom feed; (9) Artifact auto-resize and thumbnails.
 
 ## [0.4.0] - 2026-12-13
 
