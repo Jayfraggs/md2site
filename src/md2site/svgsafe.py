@@ -200,7 +200,7 @@ _DANGEROUS_CSS_SUBSTRS = (
     "vbscript:",
 )
 _TRANSFORM_RE = re.compile(
-    r"^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\(\s*[0-9eE.,+\-\s]+\)\s*)+$"
+    r"^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\(\s*[0-9eE.,+\-\s]+\))+\s*$"
 )
 
 

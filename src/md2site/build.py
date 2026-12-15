@@ -61,7 +61,12 @@ from md2site.links import (
     extract_page_anchors,
     resolve_site_with_index,
 )
-from md2site.llms import _llms_url, build_llms_outputs, is_llms_eligible
+from md2site.llms import (
+    _llms_url,
+    build_llms_outputs,
+    is_llms_eligible,
+    rewrite_markdown_for_llms,
+)
 from md2site.markdown import make_engine, parse, render
 from md2site.model import AssetCopy, Diagnostic, Page, Site
 from md2site.nav import breadcrumbs as compute_breadcrumbs
@@ -1321,7 +1326,6 @@ def run_pipeline(
     root_index_rel = PurePosixPath("index.html")
 
     if copy_markdown_active:
-        from md2site.llms import rewrite_markdown_for_llms
         from md2site.search import _safe_js_json
 
         cm_index = site_index if site_index is not None else build_index(site.pages)

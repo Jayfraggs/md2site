@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -12,6 +13,8 @@ import pytest
 from md2site import (
     aliases,
     attrs,
+    chartmath,
+    ext_components,
     foreign,
     frontmatter,
     globs,
@@ -20,9 +23,12 @@ from md2site import (
     markdown,
     mdx,
     nav,
+    newcmd,
+    pageheader,
     paths,
     render,
     scanner,
+    svgsafe,
     titles,
 )
 from md2site.config import Config
@@ -175,6 +181,70 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
     "titles.py:_H1_RE": [
         (titles._H1_RE.match, lambda n: "# " + ("a " * max(1, n // 2)) + ("#" * 100) + (" " * 100)),
         (titles._H1_RE.match, lambda n: "# " + ("a#" * max(1, n // 2))),
+    ],
+    "artifacts.py:cleaned": [
+        (lambda s: re.sub(r"[-_]+", " ", s), lambda n: ("-_" * max(1, n // 2)) + "a"),
+    ],
+    "artifacts.py:m": [
+        (
+            re.compile(r"url\s*=\s*['\"]?([^'\"\s;]+)", re.IGNORECASE).search,
+            lambda n: "url" + (" " * n) + "!" * 10,
+        ),
+    ],
+    "chartmath.py:_DECIMAL_RE": [
+        (chartmath._DECIMAL_RE.match, lambda n: ("1" * n) + "." + ("2" * n) + "e!"),
+    ],
+    "ext_components.py:_CHIP_ENTRY_RE": [
+        (ext_components._CHIP_ENTRY_RE.match, lambda n: ("a/" * max(1, n // 2)) + ":12-!"),
+    ],
+    "ext_components.py:_ISO_DATE_RE": [
+        (ext_components._ISO_DATE_RE.match, lambda n: "2026-12-15 " + ("a" * n)),
+    ],
+    "ext_components.py:_PROS_CONS_RE": [
+        (ext_components._PROS_CONS_RE.match, lambda n: "pros" + ("!" * n)),
+    ],
+    "newcmd.py:_VAR_PATTERN": [
+        (lambda s: newcmd._VAR_PATTERN.sub("x", s), lambda n: ("{{" * max(1, n // 2)) + "title"),
+    ],
+    "pageheader.py:_ISO_DATE_PREFIX_RE": [
+        (pageheader._ISO_DATE_PREFIX_RE.match, lambda n: "2026-12-15T12:00:00" + ("Z" * n)),
+    ],
+    "pageheader.py:_LINE_RANGE_RE": [
+        (pageheader._LINE_RANGE_RE.match, lambda n: ("a:" * max(1, n // 2)) + "123-!"),
+    ],
+    "svgsafe.py:_ARIA_ATTR_RE": [
+        (svgsafe._ARIA_ATTR_RE.match, lambda n: "aria-" + ("a-" * max(1, n // 2)) + "!"),
+    ],
+    "svgsafe.py:_FUNC_COLOR_RE": [
+        (svgsafe._FUNC_COLOR_RE.match, lambda n: "rgba(" + ("1," * max(1, n // 2)) + "!"),
+    ],
+    "svgsafe.py:_HEX_COLOR_RE": [
+        (svgsafe._HEX_COLOR_RE.match, lambda n: "#" + ("a" * n) + "!"),
+    ],
+    "svgsafe.py:_IDENT_VAL_RE": [
+        (svgsafe._IDENT_VAL_RE.match, lambda n: "a" + ("b-" * max(1, n // 2)) + "!"),
+    ],
+    "svgsafe.py:_LENGTH_OR_NUM_RE": [
+        (svgsafe._LENGTH_OR_NUM_RE.match, lambda n: ("1" * n) + "." + ("2" * n) + "rem!"),
+    ],
+    "svgsafe.py:_LOCAL_REF_RE": [
+        (svgsafe._LOCAL_REF_RE.match, lambda n: "#a" + (".b" * max(1, n // 2)) + "!"),
+    ],
+    "svgsafe.py:_TRANSFORM_RE": [
+        (
+            svgsafe._TRANSFORM_RE.match,
+            lambda n: "translate(1, 2)" + (" " * n) + "!",
+        ),
+        (
+            svgsafe._TRANSFORM_RE.match,
+            lambda n: ("translate(1)" * max(1, n // 12)) + "!",
+        ),
+    ],
+    "svgsafe.py:_URL_LOCAL_RE": [
+        (svgsafe._URL_LOCAL_RE.match, lambda n: "url(" + (" " * n) + "#id!)"),
+    ],
+    "svgsafe.py:_VAR_RE": [
+        (svgsafe._VAR_RE.match, lambda n: "var(" + (" " * n) + "--a!)"),
     ],
 }
 
