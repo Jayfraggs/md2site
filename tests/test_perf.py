@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import warnings
 from pathlib import Path
 
@@ -9,6 +11,17 @@ import pytest
 
 from md2site.build import run_pipeline
 from md2site.config import Config
+
+
+def _under_coverage() -> bool:
+    if sys.gettrace() is not None or bool(os.environ.get("COV_CORE_SOURCE")):
+        return True
+    cov_mod = sys.modules.get("coverage")
+    if cov_mod is not None:
+        cov_cls = getattr(cov_mod, "Coverage", None)
+        if cov_cls is not None and cov_cls.current() is not None:
+            return True
+    return False
 
 
 @pytest.mark.perf
@@ -56,7 +69,8 @@ def test_100_page_cold_build_under_perf_budget(tmp_path: Path) -> None:
             f"100-page cold build took {elapsed_s:.3f}s (target < 1.5s)",
             stacklevel=1,
         )
-    assert elapsed_s < 5.0, f"100-page cold build too slow: {elapsed_s:.3f}s"
+    limit_s = 15.0 if _under_coverage() else 5.0
+    assert elapsed_s < limit_s, f"100-page cold build too slow: {elapsed_s:.3f}s"
 
 
 @pytest.mark.perf
@@ -83,6 +97,7 @@ def test_large_file_with_oversized_code_fence_stays_fast(tmp_path: Path) -> None
     print(
         f"\nLarge page (~1.5 MB w/ 550 KB code fence): {result.duration_ms} ms ({elapsed_s:.3f}s)"
     )
-    assert elapsed_s < 5.0, f"Large page build too slow: {elapsed_s:.3f}s"
+    limit_s = 15.0 if _under_coverage() else 5.0
+    assert elapsed_s < limit_s, f"Large page build too slow: {elapsed_s:.3f}s"
     html_out = (docs / "_site" / "large.html").read_text(encoding="utf-8")
     assert '<div class="code-block" data-lang="json"><pre><code>' in html_out
