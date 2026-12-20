@@ -1,8 +1,7 @@
 # md2site — Final Audit (Prompt 61)
 
 **Date:** 2026-12-20
-**Status:** **GO for `1.0.0rc1`** (Jay selected **`1.0.0`** with the SemVer stability promise in [stability.md](stability.md)).
-**No final tag or PyPI release has been cut.**
+**Status:** **Released as `1.0.0`** (SemVer stability promise in [stability.md](stability.md); GitHub Actions green on `v1.0.0rc1`; maintenance mode).
 
 ## Traceability Matrix (`PRD_final_delta.md`)
 

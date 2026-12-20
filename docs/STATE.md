@@ -1,7 +1,7 @@
 # Project State Snapshot
 
 - **Date:** 2026-12-20
-- **Package version in `src/md2site/__init__.py`:** `1.0.0rc1` (target final release: `1.0.0`)
+- **Package version in `src/md2site/__init__.py`:** `1.0.0` (released; maintenance mode)
 - **Runtime dependencies (exact 5):** `markdown-it-py>=3,<5`, `mdit-py-plugins>=0.4,<1`, `pygments>=2.17,<3`, `jinja2>=3.1,<4`, `watchdog>=4,<7`
 - **Public Python API:** `md2site.__all__ = ["__version__", "main"]`
 - **Docs pages:** 42+ pages, building strictly with `0 errors, 0 warnings`
