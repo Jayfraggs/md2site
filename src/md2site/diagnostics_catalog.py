@@ -47,6 +47,10 @@ MD2S024 = "MD2S024"
 MD2S025 = "MD2S025"
 MD2S026 = "MD2S026"
 MD2S027 = "MD2S027"
+MD2S028 = "MD2S028"
+MD2S029 = "MD2S029"
+MD2S030 = "MD2S030"
+MD2S031 = "MD2S031"
 
 CATALOG: tuple[DiagnosticSpec, ...] = (
     DiagnosticSpec(
@@ -468,6 +472,74 @@ CATALOG: tuple[DiagnosticSpec, ...] = (
         ),
         fixable=False,
         since="0.5.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S028,
+        title="Low theme token contrast",
+        level="info",
+        summary="Theme token pair is below its required WCAG contrast ratio",
+        cause=(
+            "A theme token foreground/background pair (from `theme.*`, `custom.css`, "
+            "`extra_css`, or `design_system.pairs`) falls below the required WCAG contrast "
+            "ratio (4.5:1 for text, 3.0:1 for graphics/borders)."
+        ),
+        example="text-primary/bg-primary in dark mode: 3.12:1 < 4.50:1",
+        fix=(
+            "Use the suggested passing colour from the diagnostic message, or adjust "
+            "`design_system.contrast_policy` (`off` / `info` / `warn`)."
+        ),
+        fixable=False,
+        since="0.6.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S029,
+        title="Widget error",
+        level="warning",
+        summary="Invalid widget parameter, height, source size, or whole-document body",
+        cause=(
+            "A ```widget fence has an unknown/invalid parameter, height outside 120-1200 px, "
+            "missing or oversized `src`, or a full HTML document instead of an HTML fragment."
+        ),
+        example="```widget height=9999 unknown=1",
+        fix=(
+            "Fix the fence attributes and keep the widget body an HTML fragment within "
+            "`widgets.max_source_kb`; use an HTML artifact page for full documents."
+        ),
+        fixable=False,
+        since="0.6.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S030,
+        title="Interactive feature disabled or advisory",
+        level="info",
+        summary="Widget rendered as code or unsupported API / unresolvable token noticed",
+        cause=(
+            "Widgets are disabled by `widgets.enabled`, `html_policy` (`sanitize`/`escape`), "
+            "or `csp: true`; or widget code/CSS uses an unsupported API (`localStorage`, "
+            "`fetch`, `<form>` without `permissions=forms`, remote URL) or unresolvable "
+            "CSS `var()`."
+        ),
+        example="fetch('/api') inside a ```widget block under html_policy: sanitize",
+        fix=(
+            "Use the `md2site` widget SDK (`setState`/`export`) instead of storage/network APIs, "
+            "or enable `html_policy: allow` if widgets are intentionally trusted."
+        ),
+        fixable=False,
+        since="0.6.0",
+    ),
+    DiagnosticSpec(
+        code=MD2S031,
+        title="Deprecated configuration key or value",
+        level="info",
+        summary="Deprecated configuration key or value is still accepted",
+        cause=(
+            "A configuration key or value in `md2site.config.json` is deprecated and will be "
+            "removed in a future major release."
+        ),
+        example='{"allow_html": true} (replaced by html_policy)',
+        fix="Replace the deprecated key or value with the replacement named in the diagnostic.",
+        fixable=False,
+        since="0.6.0",
     ),
 )
 

@@ -1,0 +1,127 @@
+{
+ "name": "code_annotations",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "html",
+     "feature": "code_markers",
+     "page": "markers.md",
+     "scope": "article",
+     "id": "markers-removed-and-kinds-set",
+     "count": {
+      "data-kind=\"add\"": 2,
+      "data-kind=\"remove\"": 2,
+      "data-kind=\"warning\"": 1,
+      "data-kind=\"error\"": 1,
+      "data-kind=\"focus\"": 1,
+      "data-kind=\"highlight\"": 2,
+      "class=\"hll\"": 2
+     },
+     "not_contains": [
+      "[!code highlight]",
+      "[!code --]",
+      "[!code warning]",
+      "[!code error]",
+      "[!code focus]"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "code_markers",
+     "page": "markers.md",
+     "scope": "article",
+     "id": "strings-and-escapes-untouched",
+     "count": {
+      "[!code ++]": 2
+     },
+     "contains": [
+      "plain string stays"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "code_markers",
+     "page": "markers.md",
+     "scope": "article",
+     "id": "unknown-kind-literal",
+     "contains": [
+      "[!code nonsense]"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "code_markers",
+     "id": "unknown-kind-warns",
+     "only_files": [
+      "markers.md"
+     ],
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S025",
+       "file": "markers.md",
+       "line": 27
+      }
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "code_notes",
+     "page": "numbered.md",
+     "scope": "article",
+     "id": "numbered-annotations",
+     "count": {
+      "class=\"code-note-ref\"": 3,
+      "class=\"code-notes\"": 1,
+      "class=\"code-annotated\"": 1
+     },
+     "regex": [
+      "data-note=\"1\"",
+      "data-note=\"2\"",
+      "data-note=\"3\"",
+      "<ol class=\"code-notes\"[^>]*>(?:(?!</ol>).)*<li[^>]*>(?:(?!</ol>).)*Config object\\."
+     ],
+     "contains": [
+      "plain comment",
+      "<strong>bold</strong>"
+     ],
+     "not_contains": [
+      "(1)",
+      "(2)",
+      "(3)"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "code_notes",
+     "page": "numbered.md",
+     "scope": "article",
+     "id": "no-list-means-literal",
+     "contains": [
+      "see (1) for details"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "code_notes",
+     "id": "note-count-mismatch",
+     "only_files": [
+      "numbered_bad.md"
+     ],
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S025",
+       "file": "numbered_bad.md",
+       "line": 5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

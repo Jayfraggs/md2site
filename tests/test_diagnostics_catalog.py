@@ -25,9 +25,9 @@ _QUOTED_CODE_RE = re.compile(r"""["']MD2S\d{3}["']""")
 
 
 def test_catalog_completeness_and_single_source_of_truth() -> None:
-    expected_codes = [f"MD2S{i:03d}" for i in range(1, 28)]
+    expected_codes = [f"MD2S{i:03d}" for i in range(1, 32)]
     assert list(ALL_CODES) == expected_codes
-    assert len(CATALOG) == 27
+    assert len(CATALOG) == 31
 
     for spec in CATALOG:
         assert spec.title.strip()
@@ -37,7 +37,7 @@ def test_catalog_completeness_and_single_source_of_truth() -> None:
         assert spec.example.strip()
         assert spec.fix.strip()
         assert isinstance(spec.fixable, bool)
-        assert spec.since in ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0")
+        assert spec.since in ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0")
 
     # Every MD2Sxxx code mentioned in src/md2site/*.py must exist in CATALOG_BY_CODE,
     # and string literals "MD2Sxxx" may ONLY appear in diagnostics_catalog.py.

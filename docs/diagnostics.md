@@ -40,6 +40,10 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 | [`MD2S025`](#md2s025) | Component misuse | `warning` | no | 0.5.0 |
 | [`MD2S026`](#md2s026) | Stale page | `info` | no | 0.5.0 |
 | [`MD2S027`](#md2s027) | HTML asset or skipped artifact | `info` | no | 0.5.0 |
+| [`MD2S028`](#md2s028) | Low theme token contrast | `info` | no | 0.6.0 |
+| [`MD2S029`](#md2s029) | Widget error | `warning` | no | 0.6.0 |
+| [`MD2S030`](#md2s030) | Interactive feature disabled or advisory | `info` | no | 0.6.0 |
+| [`MD2S031`](#md2s031) | Deprecated configuration key or value | `info` | no | 0.6.0 |
 
 ## Details
 
@@ -258,3 +262,35 @@ Run `md2site explain <CODE>` for terminal help or `md2site check --suggest-patch
 - **Cause:** One or more `.html` files in `docs/` were not selected as artifact pages (kept as plain assets), or a selected artifact was skipped because it exceeded `artifacts.max_bytes` or failed parsing.
 - **Example:** `docs/plain.html (not under artifacts.paths and no md2site:artifact meta)`
 - **Fix:** Add the path to `artifacts.paths` or `<meta name="md2site:artifact" content="true">`.
+
+### MD2S028 {#md2s028}
+
+**Low theme token contrast** (`info`, since `0.6.0`, auto-fixable: `false`)
+
+- **Cause:** A theme token foreground/background pair (from `theme.*`, `custom.css`, `extra_css`, or `design_system.pairs`) falls below the required WCAG contrast ratio (4.5:1 for text, 3.0:1 for graphics/borders).
+- **Example:** `text-primary/bg-primary in dark mode: 3.12:1 < 4.50:1`
+- **Fix:** Use the suggested passing colour from the diagnostic message, or adjust `design_system.contrast_policy` (`off` / `info` / `warn`).
+
+### MD2S029 {#md2s029}
+
+**Widget error** (`warning`, since `0.6.0`, auto-fixable: `false`)
+
+- **Cause:** A ```widget fence has an unknown/invalid parameter, height outside 120-1200 px, missing or oversized `src`, or a full HTML document instead of an HTML fragment.
+- **Example:** ````widget height=9999 unknown=1`
+- **Fix:** Fix the fence attributes and keep the widget body an HTML fragment within `widgets.max_source_kb`; use an HTML artifact page for full documents.
+
+### MD2S030 {#md2s030}
+
+**Interactive feature disabled or advisory** (`info`, since `0.6.0`, auto-fixable: `false`)
+
+- **Cause:** Widgets are disabled by `widgets.enabled`, `html_policy` (`sanitize`/`escape`), or `csp: true`; or widget code/CSS uses an unsupported API (`localStorage`, `fetch`, `<form>` without `permissions=forms`, remote URL) or unresolvable CSS `var()`.
+- **Example:** `fetch('/api') inside a ```widget block under html_policy: sanitize`
+- **Fix:** Use the `md2site` widget SDK (`setState`/`export`) instead of storage/network APIs, or enable `html_policy: allow` if widgets are intentionally trusted.
+
+### MD2S031 {#md2s031}
+
+**Deprecated configuration key or value** (`info`, since `0.6.0`, auto-fixable: `false`)
+
+- **Cause:** A configuration key or value in `md2site.config.json` is deprecated and will be removed in a future major release.
+- **Example:** `{"allow_html": true} (replaced by html_policy)`
+- **Fix:** Replace the deprecated key or value with the replacement named in the diagnostic.

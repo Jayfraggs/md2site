@@ -1,0 +1,141 @@
+{
+ "name": "design_system",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "custom-theme",
+   "config": {
+    "theme": {
+     "accent_color": "#0e7490",
+     "accent_color_dark": "#67e8f9"
+    }
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "design_system",
+     "page": "design.md",
+     "scope": "article",
+     "id": "structure",
+     "contains": [
+      "class=\"design-system\"",
+      "id=\"ds-colors\"",
+      "id=\"ds-typography\"",
+      "id=\"ds-spacing\"",
+      "id=\"ds-components\""
+     ],
+     "regex": [
+      "<figure class=\"ds-swatch\" data-token=\"--accent\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "design_system",
+     "page": "design.md",
+     "scope": "article",
+     "id": "reflects-actual-theme",
+     "contains": [
+      "#0e7490",
+      "#67e8f9",
+      "#475569"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "design_system",
+     "page": "design.md",
+     "scope": "article",
+     "id": "contrast-table",
+     "regex": [
+      "<table class=\"ds-contrast\"",
+      "class=\"ds-ratio\"[^>]*>\\d+\\.\\d\\d:1<",
+      "data-pass=\"true\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "design_system",
+     "page": "design.md",
+     "scope": "article",
+     "id": "typography-scale",
+     "contains": [
+      "system-ui"
+     ],
+     "regex": [
+      "class=\"ds-type-sample\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "design_system",
+     "page": "design.md",
+     "scope": "article",
+     "id": "component-specimens-light-and-dark",
+     "regex": [
+      "class=\"ds-specimen\"[^>]*data-component=\"callouts\"",
+      "class=\"ds-specimen\"[^>]*data-component=\"tabs\"",
+      "class=\"ds-specimen\"[^>]*data-component=\"code-block\"",
+      "data-theme=\"light\"",
+      "data-theme=\"dark\""
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "design_tokens",
+     "id": "token-exports",
+     "exists": [
+      "assets/design-tokens.json",
+      "assets/design-tokens.css"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "design_tokens",
+     "page": "assets/design-tokens.json",
+     "scope": "page",
+     "id": "dtcg-format",
+     "contains": [
+      "\"$value\"",
+      "\"$type\": \"color\"",
+      "#0e7490"
+     ]
+    },
+    {
+     "type": "link",
+     "feature": "design_tokens",
+     "page": "design.md",
+     "text": "Download tokens (JSON)",
+     "target": "assets/design-tokens.json"
+    },
+    {
+     "type": "diagnostics",
+     "feature": "design_system",
+     "id": "clean-theme-no-warnings",
+     "exact": true,
+     "expect": []
+    }
+   ]
+  },
+  {
+   "id": "bad-contrast",
+   "config": {
+    "theme": {
+     "light": {
+      "text_primary": "#cccccc"
+     }
+    },
+    "design_system": {
+     "contrast_policy": "warn"
+    }
+   },
+   "cases": [
+    {
+     "type": "diagnostics",
+     "feature": "theme_contrast_lint",
+     "id": "low-contrast-token-flagged",
+     "contains_code": "MD2S028"
+    }
+   ]
+  }
+ ]
+}

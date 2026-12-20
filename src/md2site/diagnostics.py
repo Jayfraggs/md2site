@@ -90,6 +90,18 @@ from md2site.diagnostics_catalog import (
 from md2site.diagnostics_catalog import (
     MD2S027 as MD2S027,
 )
+from md2site.diagnostics_catalog import (
+    MD2S028 as MD2S028,
+)
+from md2site.diagnostics_catalog import (
+    MD2S029 as MD2S029,
+)
+from md2site.diagnostics_catalog import (
+    MD2S030 as MD2S030,
+)
+from md2site.diagnostics_catalog import (
+    MD2S031 as MD2S031,
+)
 from md2site.model import Diagnostic
 
 

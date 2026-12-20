@@ -53,6 +53,10 @@ Keep Markdown as the single source of truth, catch broken references early, and 
 | `MD2S025` | Component misuse | Match the component's documented Markdown structure (see `md2site components`). |
 | `MD2S026` | Stale page | Review and refresh the page content, then update `generated_at`. |
 | `MD2S027` | HTML asset or skipped artifact | Add the path to `artifacts.paths` or `<meta name="md2site:artifact" content="true">`. |
+| `MD2S028` | Low theme token contrast | Use the suggested passing colour from the diagnostic message, or adjust `design_system.contrast_policy` (`off` / `info` / `warn`). |
+| `MD2S029` | Widget error | Fix the fence attributes and keep the widget body an HTML fragment within `widgets.max_source_kb`; use an HTML artifact page for full documents. |
+| `MD2S030` | Interactive feature disabled or advisory | Use the `md2site` widget SDK (`setState`/`export`) instead of storage/network APIs, or enable `html_policy: allow` if widgets are intentionally trusted. |
+| `MD2S031` | Deprecated configuration key or value | Replace the deprecated key or value with the replacement named in the diagnostic. |
 
 ## Commands
 

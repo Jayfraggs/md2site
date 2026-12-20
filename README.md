@@ -200,7 +200,7 @@ Pick a shape with `md2site new <type> <path> --sources ... --prompt ...` so ever
 </details>
 
 <details>
-<summary>View all 27 diagnostic codes (MD2S001–MD2S027)</summary>
+<summary>View all 31 diagnostic codes (MD2S001–MD2S031)</summary>
 
 | Code | Meaning | Fixable | Since |
 |---|---|---|---|
@@ -231,6 +231,10 @@ Pick a shape with `md2site new <type> <path> --sources ... --prompt ...` so ever
 | `MD2S025` | component block structure or content is invalid | no | 0.5.0 |
 | `MD2S026` | page exceeds its stale_after age relative to build_date | no | 0.5.0 |
 | `MD2S027` | HTML file kept as plain asset or artifact skipped | no | 0.5.0 |
+| `MD2S028` | Theme token pair is below its required WCAG contrast ratio | no | 0.6.0 |
+| `MD2S029` | Invalid widget parameter, height, source size, or whole-document body | no | 0.6.0 |
+| `MD2S030` | Widget rendered as code or unsupported API / unresolvable token noticed | no | 0.6.0 |
+| `MD2S031` | Deprecated configuration key or value is still accepted | no | 0.6.0 |
 
 </details>
 
