@@ -234,6 +234,19 @@ class DesignSystemConfig:
 
 
 @dataclass(frozen=True)
+class WidgetsConfig:
+    """Configuration for experimental sandboxed ``widget`` fenced blocks."""
+
+    enabled: str | bool = "auto"
+    max_per_page: int = 20
+    max_source_kb: int = 128
+    state_max_kb: int = 32
+    export_max_kb: int = 256
+    height_min: int = 120
+    height_max: int = 1200
+
+
+@dataclass(frozen=True)
 class CodeNotationConfig:
     """Configuration for per-line code annotation markers and numbered notes."""
 
@@ -384,6 +397,7 @@ class Config:
     tables: TablesConfig = field(default_factory=TablesConfig)
     code_notation: CodeNotationConfig = field(default_factory=CodeNotationConfig)
     design_system: DesignSystemConfig = field(default_factory=DesignSystemConfig)
+    widgets: WidgetsConfig = field(default_factory=WidgetsConfig)
     charts: ChartsConfig = field(default_factory=ChartsConfig)
     inline_svg: InlineSvgConfig = field(default_factory=InlineSvgConfig)
     artifacts: ArtifactsConfig = field(default_factory=ArtifactsConfig)
@@ -492,6 +506,15 @@ def default_config_dict() -> dict[str, Any]:
         "tables": {"sortable_max_rows": 5000},
         "code_notation": {"markers": True, "notes": True},
         "design_system": {"contrast_policy": "info", "export": False, "pairs": []},
+        "widgets": {
+            "enabled": "auto",
+            "max_per_page": 20,
+            "max_source_kb": 128,
+            "state_max_kb": 32,
+            "export_max_kb": 256,
+            "height_min": 120,
+            "height_max": 1200,
+        },
         "charts": {"max_points": 5000, "max_per_page": 200},
         "inline_svg": {"enabled": True, "max_kb": 256, "trust": False},
         "artifacts": {
@@ -950,6 +973,37 @@ def load_config(
         contrast_policy=ds_policy,
         export=ds_export,
         pairs=tuple(parsed_pairs),
+    )
+    widgets_dict = merged["widgets"]
+    if not isinstance(widgets_dict, dict):
+        raise ConfigError("Invalid value for 'widgets': expected object")
+    w_enabled = widgets_dict.get("enabled", "auto")
+    if isinstance(w_enabled, bool):
+        widgets_enabled: str | bool = w_enabled
+    elif isinstance(w_enabled, str) and w_enabled == "auto":
+        widgets_enabled = "auto"
+    else:
+        raise ConfigError(
+            f"Invalid value for 'widgets.enabled': {w_enabled!r} (expected 'auto', true, or false)"
+        )
+    w_max_per_page = _require_int(widgets_dict, "max_per_page", "widgets")
+    w_max_source_kb = _require_int(widgets_dict, "max_source_kb", "widgets")
+    w_state_max_kb = _require_int(widgets_dict, "state_max_kb", "widgets")
+    w_export_max_kb = _require_int(widgets_dict, "export_max_kb", "widgets")
+    w_height_min = _require_int(widgets_dict, "height_min", "widgets")
+    w_height_max = _require_int(widgets_dict, "height_max", "widgets")
+    if w_height_min < 1 or w_height_max < w_height_min:
+        raise ConfigError(
+            "Invalid values for 'widgets.height_min'/'height_max': expected 1 <= min <= max"
+        )
+    widgets_cfg = WidgetsConfig(
+        enabled=widgets_enabled,
+        max_per_page=max(0, w_max_per_page),
+        max_source_kb=max(1, w_max_source_kb),
+        state_max_kb=max(1, w_state_max_kb),
+        export_max_kb=max(1, w_export_max_kb),
+        height_min=w_height_min,
+        height_max=w_height_max,
     )
     charts_dict = merged["charts"]
     if not isinstance(charts_dict, dict):
@@ -1426,6 +1480,7 @@ def load_config(
         tables=tables_cfg,
         code_notation=code_notation_cfg,
         design_system=design_system_cfg,
+        widgets=widgets_cfg,
         charts=charts_cfg,
         inline_svg=inline_svg_cfg,
         artifacts=artifacts_cfg,

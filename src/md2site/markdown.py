@@ -1384,6 +1384,16 @@ def _extract_plain_text(tokens: Sequence[Token]) -> str:
             if chart_txt:
                 chunks.append(chart_txt)
             continue
+        if token.type == "fence":
+            info_parts = (token.info or "").strip().split(None, 1)
+            if info_parts and info_parts[0] == "widget" and len(info_parts) > 1:
+                from md2site.widgets import parse_widget_info
+
+                w_params, _ = parse_widget_info(info_parts[1])
+                w_title = " ".join(str(w_params.get("title", "")).split())
+                if w_title:
+                    chunks.append(w_title)
+            continue
         if token.type != "inline":
             continue
         if token.children:

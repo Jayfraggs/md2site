@@ -2270,6 +2270,10 @@ def resolve_site_with_index(
     expand_galleries(site)
     if engine is not None and expand_design_systems(site, engine):
         site._has_design_system = True  # type: ignore[attr-defined]
+    if engine is not None:
+        from md2site.widgets import expand_widgets
+
+        expand_widgets(site, engine)
     if pages is None and site.config.design_system.contrast_policy != "off":
         from md2site.contrast import lint_theme_contrast
         from md2site.tokens import collect_tokens
