@@ -28,6 +28,7 @@ User-defined templates in `.md2site/templates/*.md` (≤ 64 KB, with `template: 
 | [`runbook`](#runbook) | Writing deployment, recovery, on-call, or maintenance procedures. | [`tldr`](./components.md#tldr), [`page_header`](./components.md#page-header), [`steps`](./components.md#steps), [`interactive_checklists`](./components.md#interactive-checklists), [`badges`](./components.md#badges) |
 | [`html-artifact`](#html-artifact) | Building an interactive widget, calculator, or standalone visualization embedded via md2site. | [`artifact_pages`](./components.md#artifact-pages), [`artifact_embed`](./components.md#artifact-embed), [`artifact_search`](./components.md#artifact-search) |
 | [`gallery`](#gallery) | Creating a landing or index page for a folder of reports, ADRs, or HTML artifacts. | [`tldr`](./components.md#tldr), [`page_header`](./components.md#page-header), [`gallery`](./components.md#gallery) |
+| [`design-system`](#design-system) | Documenting a site's effective theme tokens, WCAG contrast, and visual components. | [`tldr`](./components.md#tldr), [`design_system`](./components.md#design-system) |
 
 ## Template Details
 
@@ -161,4 +162,16 @@ Index page that automatically groups and renders sibling pages and artifacts as 
 
 ```bash
 md2site new gallery docs/gallery.md
+```
+
+### design-system {#design-system}
+
+Generated living style guide with light/dark swatches, contrast matrix, type scale, and specimens.
+
+- **When to use:** Documenting a site's effective theme tokens, WCAG contrast, and visual components.
+- **Components:** [`tldr`](./components.md#tldr), [`design_system`](./components.md#design-system)
+- **Default status:** `active`
+
+```bash
+md2site new design-system docs/design-system.md
 ```

@@ -2264,9 +2264,18 @@ def resolve_site_with_index(
     tag_index: object | None = None,
 ) -> SiteIndex:
     """Resolve links on ``pages`` (all ``site.pages`` if omitted) reusing ``index``."""
+    from md2site.ext_designsystem import expand_design_systems
     from md2site.ext_gallery import expand_galleries
 
     expand_galleries(site)
+    if engine is not None and expand_design_systems(site, engine):
+        site._has_design_system = True  # type: ignore[attr-defined]
+    if pages is None and site.config.design_system.contrast_policy != "off":
+        from md2site.contrast import lint_theme_contrast
+        from md2site.tokens import collect_tokens
+
+        ds_bundle = collect_tokens(site.config)
+        site.diagnostics.extend(lint_theme_contrast(ds_bundle, site.config))
     if index is None:
         index = build_index(site)
     collector = Collector(site.diagnostics)

@@ -1321,6 +1321,25 @@ def run_pipeline(
         *(p.as_posix() for p in static_expected),
         *(a.dest_rel.as_posix() for a in site.assets),
     ]
+    if getattr(site, "_has_design_system", False) or config.design_system.export:
+        from md2site.tokens import collect_tokens, export_tokens_css, export_tokens_dtcg_json
+
+        tok_bundle = collect_tokens(config)
+        tok_json = export_tokens_dtcg_json(tok_bundle).encode("utf-8")
+        tok_css = export_tokens_css(tok_bundle).encode("utf-8")
+        for rel_str, payload in (
+            ("assets/design-tokens.json", tok_json),
+            ("assets/design-tokens.css", tok_css),
+        ):
+            dest = out_dir / rel_str
+            expected_rel_paths.append(rel_str)
+            if write_if_changed(dest, payload):
+                written.append(dest)
+            else:
+                skipped += 1
+            st_tok = stat_file_tuple(dest)
+            if st_tok is not None:
+                new_file_stats[rel_str] = (st_tok, sha256_bytes(payload))
     has_root_index = False
     created_dirs: set[str] = {out_dir_str}
     root_index_rel = PurePosixPath("index.html")

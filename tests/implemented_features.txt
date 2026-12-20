@@ -66,3 +66,6 @@ code_notes
 mermaid_links
 mermaid_notes
 mermaid_click_safety
+design_system
+design_tokens
+theme_contrast_lint

@@ -36,6 +36,7 @@ _EXPECTED_TEMPLATES = (
     "runbook",
     "html-artifact",
     "gallery",
+    "design-system",
 )
 
 

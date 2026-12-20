@@ -41,6 +41,7 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`code_notes`](#code-notes) | `shipped` | `must` | `fence` | yes | 0.6.0 |
 | [`mermaid_links`](#mermaid-links) | `shipped` | `must` | `fence` | yes | 0.6.0 |
 | [`mermaid_notes`](#mermaid-notes) | `shipped` | `must` | `fence` | yes | 0.6.0 |
+| [`design_system`](#design-system) | `shipped` | `must` | `container` | no | 0.6.0 |
 
 ## Details
 
@@ -587,4 +588,21 @@ flowchart LR
 
 A
 :   Start node.
+````
+
+### design_system {#design-system}
+
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `container` · **Needs JS:** `false` · **Since:** `0.6.0`
+
+- **Syntax:** `::: design-system [all|colors|typography|spacing|components] ... :::`
+- **Rendered contract:** `<div class="design-system" data-sections="colors,typography,spacing,components">...</div>`
+- **Config keys:** `design_system.contrast_policy`, `design_system.export`, `design_system.pairs`
+- **Accessibility:** Text values accompany every swatch; contrast matrix uses text Pass AA / Fail.
+- **Search text:** section headings and descriptions included
+
+Example:
+
+````markdown
+::: design-system all
+:::
 ````

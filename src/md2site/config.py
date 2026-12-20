@@ -221,6 +221,18 @@ class TablesConfig:
     sortable_max_rows: int = 5000
 
 
+CONTRAST_POLICIES = frozenset({"off", "info", "warn"})
+
+
+@dataclass(frozen=True)
+class DesignSystemConfig:
+    """Configuration for design-system page, token export, and contrast linting."""
+
+    contrast_policy: str = "info"
+    export: bool = False
+    pairs: tuple[tuple[str, str, float], ...] = ()
+
+
 @dataclass(frozen=True)
 class CodeNotationConfig:
     """Configuration for per-line code annotation markers and numbered notes."""
@@ -371,6 +383,7 @@ class Config:
     glossary: str = ""
     tables: TablesConfig = field(default_factory=TablesConfig)
     code_notation: CodeNotationConfig = field(default_factory=CodeNotationConfig)
+    design_system: DesignSystemConfig = field(default_factory=DesignSystemConfig)
     charts: ChartsConfig = field(default_factory=ChartsConfig)
     inline_svg: InlineSvgConfig = field(default_factory=InlineSvgConfig)
     artifacts: ArtifactsConfig = field(default_factory=ArtifactsConfig)
@@ -478,6 +491,7 @@ def default_config_dict() -> dict[str, Any]:
         "glossary": "",
         "tables": {"sortable_max_rows": 5000},
         "code_notation": {"markers": True, "notes": True},
+        "design_system": {"contrast_policy": "info", "export": False, "pairs": []},
         "charts": {"max_points": 5000, "max_per_page": 200},
         "inline_svg": {"enabled": True, "max_kb": 256, "trust": False},
         "artifacts": {
@@ -901,6 +915,41 @@ def load_config(
     code_notation_cfg = CodeNotationConfig(
         markers=_require_bool(code_notation_dict, "markers", "code_notation"),
         notes=_require_bool(code_notation_dict, "notes", "code_notation"),
+    )
+    ds_dict = merged["design_system"]
+    if not isinstance(ds_dict, dict):
+        raise ConfigError("Invalid value for 'design_system': expected object")
+    ds_policy = _require_str(ds_dict, "contrast_policy", "design_system")
+    if ds_policy not in CONTRAST_POLICIES:
+        allowed_p = ", ".join(sorted(CONTRAST_POLICIES))
+        raise ConfigError(
+            f"Invalid value for 'design_system.contrast_policy': {ds_policy!r} "
+            f"(expected one of: {allowed_p})"
+        )
+    ds_export = _require_bool(ds_dict, "export", "design_system")
+    raw_pairs = ds_dict.get("pairs", [])
+    if not isinstance(raw_pairs, list):
+        raise ConfigError("Invalid value for 'design_system.pairs': expected list")
+    parsed_pairs: list[tuple[str, str, float]] = []
+    for p_idx, item in enumerate(raw_pairs):
+        if not isinstance(item, dict):
+            raise ConfigError(f"Invalid entry in 'design_system.pairs[{p_idx}]': expected object")
+        fg = item.get("fg")
+        bg = item.get("bg")
+        min_r = item.get("min", 4.5)
+        if not isinstance(fg, str) or not fg.strip() or not isinstance(bg, str) or not bg.strip():
+            raise ConfigError(
+                f"Invalid entry in 'design_system.pairs[{p_idx}]': 'fg' and 'bg' must be strings"
+            )
+        if isinstance(min_r, bool) or not isinstance(min_r, (int, float)) or min_r <= 0:
+            raise ConfigError(
+                f"Invalid entry in 'design_system.pairs[{p_idx}]': 'min' must be a positive number"
+            )
+        parsed_pairs.append((fg.strip(), bg.strip(), float(min_r)))
+    design_system_cfg = DesignSystemConfig(
+        contrast_policy=ds_policy,
+        export=ds_export,
+        pairs=tuple(parsed_pairs),
     )
     charts_dict = merged["charts"]
     if not isinstance(charts_dict, dict):
@@ -1376,6 +1425,7 @@ def load_config(
         glossary=glossary_path,
         tables=tables_cfg,
         code_notation=code_notation_cfg,
+        design_system=design_system_cfg,
         charts=charts_cfg,
         inline_svg=inline_svg_cfg,
         artifacts=artifacts_cfg,

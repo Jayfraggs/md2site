@@ -144,6 +144,11 @@ order: 3
     "markers": true,
     "notes": true
   },
+  "design_system": {
+    "contrast_policy": "info",
+    "export": false,
+    "pairs": []
+  },
   "charts": {
     "max_points": 5000,
     "max_per_page": 200
@@ -264,5 +269,6 @@ order: 3
 - `site_id` / `interactive_tasks` / `glossary` / `tables`: Stable `site_id` namespace for `localStorage` (auto-hashed from `site_title` + `site_url` when empty), `interactive_tasks` mode (`"opt-in"` / `"all"` / `"off"`), `glossary` Markdown page path for site-wide `<abbr>` expansion, and `tables.sortable_max_rows` (`5000` default).
 - `code_notation`: `{"markers": true, "notes": true}` enabling per-line `[!code ...]` markers and `(N)` numbered note annotations on code fences (see [Markdown Extensions](./markdown-extensions.md#code-annotations)).
 - `mermaid_interactive`: `true` (default) enabling build-time Mermaid `click` link resolution and `mermaid notes` definition lists while keeping `securityLevel: "strict"` (see [Search & Mermaid](./search-and-mermaid.md)).
+- `design_system`: `{"contrast_policy": "info", "export": false, "pairs": []}` controlling `MD2S028` contrast linting (`off`/`info`/`warn`), unconditional `assets/design-tokens.{json,css}` exports, and extra `{fg, bg, min}` pairs (see [Design System](./design-system.md)).
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

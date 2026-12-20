@@ -496,7 +496,7 @@ def _container_rule(state: StateBlock, startLine: int, endLine: int, silent: boo
         state.line = next_line + (1 if auto_closed else 0)
         return True
 
-    if orig_low in ("steps", "compare", "timeline", "stats", "cards", "gallery"):
+    if orig_low in ("steps", "compare", "timeline", "stats", "cards", "gallery", "design-system"):
         tok_open = state.push("component_container_open", "div", 1)
         tok_open.markup = ":" * marker_count
         tok_open.block = True

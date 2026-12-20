@@ -109,3 +109,13 @@ default_title = "TODO: Artifact & Page Gallery"
 summary = "Index page that automatically groups and renders sibling pages and artifacts as cards."
 when = "Creating a landing or index page for a folder of reports, ADRs, or HTML artifacts."
 components = ["tldr", "page_header", "gallery"]
+
+[[templates]]
+name = "design-system"
+file = "design-system.md"
+ext = ".md"
+default_status = "active"
+default_title = "Design System"
+summary = "Generated living style guide with light/dark swatches, contrast matrix, type scale, and specimens."
+when = "Documenting a site's effective theme tokens, WCAG contrast, and visual components."
+components = ["tldr", "design_system"]

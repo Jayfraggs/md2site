@@ -17,6 +17,7 @@ Generated from `templates_pack/index.toml` and `components.py`. Use `md2site new
 | Writing deployment, recovery, on-call, or maintenance procedures. | `runbook` | `tldr`, `page_header`, `steps`, `interactive_checklists`, `badges` |
 | Building an interactive widget, calculator, or standalone visualization embedded via md2site. | `html-artifact` | `artifact_pages`, `artifact_embed`, `artifact_search` |
 | Creating a landing or index page for a folder of reports, ADRs, or HTML artifacts. | `gallery` | `tldr`, `page_header`, `gallery` |
+| Documenting a site's effective theme tokens, WCAG contrast, and visual components. | `design-system` | `tldr`, `design_system` |
 
 ## Component Cheat-Sheet
 
@@ -48,6 +49,7 @@ Generated from `templates_pack/index.toml` and `components.py`. Use `md2site new
 - **`code_notes`** (fence): `Trailing comment (N) (1-99) immediately followed by an ordered list`
 - **`mermaid_links`** (fence): `click NODE_ID "target.md#anchor" ["tooltip"] [_self|_blank]`
 - **`mermaid_notes`** (fence): ````mermaid notes followed immediately by a definition list`
+- **`design_system`** (container): `::: design-system [all|colors|typography|spacing|components] ... :::`
 
 ## Conventions That Make Pages Good
 

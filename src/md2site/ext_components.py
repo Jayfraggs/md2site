@@ -978,6 +978,12 @@ def components_core_rule(state: Any) -> None:
                 gal_tok.meta = {"params": title, "line": c_line}
                 gal_tok.map = tok.map
                 out.append(gal_tok)
+            elif kind == "design-system":
+                ds_tok = Token("design_system_block", "div", 0)
+                ds_tok.block = True
+                ds_tok.meta = {"params": title, "line": c_line}
+                ds_tok.map = tok.map
+                out.append(ds_tok)
             else:
                 out.extend(inner)
             i = close_idx + 1

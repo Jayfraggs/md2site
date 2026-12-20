@@ -32,6 +32,7 @@ from md2site import (
     scanner,
     svgsafe,
     titles,
+    tokens,
 )
 from md2site.config import Config
 from md2site.markdown import make_engine
@@ -183,6 +184,33 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
     "titles.py:_H1_RE": [
         (titles._H1_RE.match, lambda n: "# " + ("a " * max(1, n // 2)) + ("#" * 100) + (" " * 100)),
         (titles._H1_RE.match, lambda n: "# " + ("a#" * max(1, n // 2))),
+    ],
+    "tokens.py:_BLOCK_COMMENT_RE": [
+        (
+            lambda s: tokens._BLOCK_COMMENT_RE.sub("", s),
+            lambda n: "/*" + ("a" * n) + "*/",
+        ),
+    ],
+    "tokens.py:_COLOR_FUNC_RE": [
+        (tokens._COLOR_FUNC_RE.match, lambda n: "rgba(" + ("1," * max(1, n // 2)) + "!"),
+    ],
+    "tokens.py:_DECL_RE": [
+        (tokens._DECL_RE.finditer, lambda n: "--a:" + ("b" * n) + ";"),
+    ],
+    "tokens.py:_DIMENSION_RE": [
+        (tokens._DIMENSION_RE.match, lambda n: ("1" * n) + "." + ("2" * n) + "rem!"),
+    ],
+    "tokens.py:_HEX_RE": [
+        (tokens._HEX_RE.match, lambda n: "#" + ("a" * n) + "!"),
+    ],
+    "tokens.py:_RULE_RE": [
+        (tokens._RULE_RE.finditer, lambda n: ":root{" + ("--a:1;" * max(1, n // 6)) + "}"),
+    ],
+    "tokens.py:_VAR_CALL_RE": [
+        (
+            lambda s: tokens._VAR_CALL_RE.sub("x", s),
+            lambda n: "var(--a," + ("b" * n) + ")",
+        ),
     ],
     "artifacts.py:cleaned": [
         (lambda s: re.sub(r"[-_]+", " ", s), lambda n: ("-_" * max(1, n // 2)) + "a"),

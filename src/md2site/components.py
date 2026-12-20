@@ -543,6 +543,27 @@ COMPONENTS: tuple[Component, ...] = (
         since="0.6.0",
         status="shipped",
     ),
+    Component(
+        name="design_system",
+        tier="must",
+        kind="container",
+        syntax="::: design-system [all|colors|typography|spacing|components] ... :::",
+        example="::: design-system all\n:::",
+        contract=(
+            '<div class="design-system" data-sections="colors,typography,spacing,components">'
+            "...</div>"
+        ),
+        config_keys=(
+            "design_system.contrast_policy",
+            "design_system.export",
+            "design_system.pairs",
+        ),
+        needs_js=False,
+        a11y="Text values accompany every swatch; contrast matrix uses text Pass AA / Fail.",
+        search_text="section headings and descriptions included",
+        since="0.6.0",
+        status="shipped",
+    ),
 )
 
 COMPONENTS_BY_NAME: dict[str, Component] = {c.name: c for c in COMPONENTS}

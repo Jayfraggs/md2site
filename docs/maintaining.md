@@ -23,9 +23,13 @@ Subsystem notes for future maintainers: how each piece works, how to test it, sh
 - **Upgrading vendored Mermaid:** Re-run the `mapMermaidNode` id-mapping corpus test in `tests/test_mermaid_ext.py` against the new version's generated SVG node IDs (`flowchart-ID-0`, `state-ID-0`, `classId-ID-0`, `entity-ID-0`).
 - **Pinned assets:** `mermaid.min.js` `12.3.0` (`src/md2site/static/vendor/mermaid.min.js`).
 
-## Design system
+## Design system (`tokens.py`, `contrast.py`, `ext_designsystem.py`)
 
-- **How it works:** *(Added in Prompt 57.)*
+- **How it works:** `tokens.py` merges built-in `md2site.css` tokens, `theme.*` config, and `:root` / `[data-theme="dark"]` declarations from `custom.css` and local `extra_css` via a bounded declaration scanner (5 MB cap, `var()` resolution with cycle detection). `contrast.py` computes WCAG 2.x ratios and HSL lightness suggestions, emitting `MD2S028` per `design_system.contrast_policy`. `ext_designsystem.py` expands `::: design-system` and triggers `assets/design-tokens.{json,css}` exports.
+- **Why a scanner, not a CSS engine:** Avoids adding a runtime CSS parser dependency while supporting `:root`, `[data-theme="light"]`, and `[data-theme="dark"]` reliably and linearly.
+- **How to add a contrast pair:** Append a `ContrastPair(name, fg_token, bg_token, min_ratio)` to `DEFAULT_CONTRAST_PAIRS` in `src/md2site/contrast.py` (or add `{fg, bg, min}` in `design_system.pairs`).
+- **How to test:** `.venv/bin/pytest tests/test_design_system.py -q` and `.venv/bin/python md2site-final-prompt-pack/fixtures/run_manifest.py tests/fixtures/design_system`.
+- **Pinned assets:** None.
 
 ## Sandboxed widgets
 

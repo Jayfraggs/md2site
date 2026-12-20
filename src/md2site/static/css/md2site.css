@@ -1850,3 +1850,28 @@ button.code-note-ref:focus-visible { outline: 2px solid var(--accent); outline-o
 .diagram-notes { margin: 0.5rem 0 1rem; }
 @media print { .diagram-notes-panel { display: none; } }
 
+/* Design system page */
+.design-system { margin: 1rem 0; }
+.ds-section { margin: 2rem 0; }
+.ds-downloads { font-size: 0.92rem; }
+.ds-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.85rem; margin: 0.75rem 0 1.25rem; }
+.ds-swatch { margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-raised); }
+.ds-chip { display: grid; grid-template-columns: 1fr 1fr; height: 3.5rem; border-bottom: 1px solid var(--border); }
+.ds-chip-half { display: block; width: 100%; height: 100%; }
+.ds-swatch figcaption { padding: 0.55rem 0.65rem; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.ds-val { color: var(--text-muted); }
+.ds-desc { color: var(--text-muted); font-size: 0.78rem; }
+.ds-contrast { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+.ds-contrast caption { text-align: left; font-weight: 600; margin-bottom: 0.4rem; }
+.ds-contrast th, .ds-contrast td { padding: 0.45rem 0.6rem; border: 1px solid var(--border); text-align: left; }
+.ds-type-sample { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+.ds-type-sample h1, .ds-type-sample h2, .ds-type-sample h3, .ds-type-sample h4, .ds-type-sample h5, .ds-type-sample h6, .ds-type-sample p { margin: 0; }
+.ds-level { font-size: 0.75rem; font-family: var(--font-mono); color: var(--text-muted); text-transform: uppercase; }
+.ds-scale { display: flex; flex-direction: column; gap: 0.45rem; }
+.ds-scale-item { display: flex; justify-content: space-between; padding: 0.4rem 0.65rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised); }
+.ds-specimen { margin: 1.25rem 0; }
+.ds-specimen-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.85rem; }
+.ds-specimen-pane { position: relative; padding: 1.75rem 1rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); }
+.ds-specimen-pane[data-theme="light"] { color-scheme: light; --bg-primary: #ffffff; --bg-sidebar: #f8fafc; --text-primary: #0f172a; --text-muted: #475569; --border: #e2e8f0; --bg-code: #f1f5f9; --surface-raised: #f8fafc; --tldr-bg: #f0f9ff; --tldr-border: #0284c7; }
+.ds-pane-label { position: absolute; top: 0.35rem; right: 0.6rem; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.04em; }
+

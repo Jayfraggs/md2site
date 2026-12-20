@@ -432,6 +432,37 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
 
+    # md2site tokens [PATH] [--config FILE] [--format json|css|md] [--out FILE]
+    tokens_parser = subparsers.add_parser(
+        "tokens",
+        help="Export effective light/dark design tokens as DTCG JSON, CSS, or Markdown.",
+    )
+    tokens_parser.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Target docs directory (default: .).",
+    )
+    tokens_parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default=None,
+        help="Path to md2site.config.json.",
+    )
+    tokens_parser.add_argument(
+        "--format",
+        dest="token_format",
+        choices=("json", "css", "md"),
+        default="json",
+        help="Output format (default: json).",
+    )
+    tokens_parser.add_argument(
+        "--out",
+        metavar="FILE",
+        default=None,
+        help="Write output to FILE instead of stdout.",
+    )
+
     # md2site graph [PATH] [--config FILE] [--orphans] [--dead-ends] [--top N] [--json] [--dot]
     graph_parser = subparsers.add_parser(
         "graph",
@@ -1298,6 +1329,43 @@ def _handle_clean(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_tokens(args: argparse.Namespace) -> int:
+    from md2site.tokens import (
+        collect_tokens,
+        export_tokens_css,
+        export_tokens_dtcg_json,
+        export_tokens_markdown,
+    )
+
+    try:
+        cfg = _load_cli_config(args.path, config_file=args.config)
+    except (ConfigError, OSError) as exc:
+        print(f"md2site tokens: {exc}", file=sys.stderr)
+        return 2
+
+    bundle = collect_tokens(cfg)
+    fmt = args.token_format
+    if fmt == "css":
+        output = export_tokens_css(bundle)
+    elif fmt == "md":
+        output = export_tokens_markdown(bundle)
+    else:
+        output = export_tokens_dtcg_json(bundle)
+
+    if args.out is not None:
+        out_path = Path(args.out)
+        try:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(output, encoding="utf-8")
+        except OSError as exc:
+            print(f"md2site tokens: failed to write {out_path}: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    print(output, end="", file=sys.stdout)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a process exit code."""
     parser = build_parser()
@@ -1324,6 +1392,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_components(args)
     if args.command == "new":
         return _handle_new(args)
+    if args.command == "tokens":
+        return _handle_tokens(args)
     if args.command == "fix":
         return _handle_fix(args)
     if args.command == "graph":
