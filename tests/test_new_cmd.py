@@ -37,6 +37,7 @@ _EXPECTED_TEMPLATES = (
     "html-artifact",
     "gallery",
     "design-system",
+    "widget-page",
 )
 
 

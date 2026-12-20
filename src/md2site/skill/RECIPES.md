@@ -18,6 +18,7 @@ Generated from `templates_pack/index.toml` and `components.py`. Use `md2site new
 | Building an interactive widget, calculator, or standalone visualization embedded via md2site. | `html-artifact` | `artifact_pages`, `artifact_embed`, `artifact_search` |
 | Creating a landing or index page for a folder of reports, ADRs, or HTML artifacts. | `gallery` | `tldr`, `page_header`, `gallery` |
 | Documenting a site's effective theme tokens, WCAG contrast, and visual components. | `design-system` | `tldr`, `design_system` |
+| Embedding a small interactive mini-app inside a documentation page without external assets. | `widget-page` | `tldr`, `widgets` |
 
 ## Component Cheat-Sheet
 

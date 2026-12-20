@@ -6,6 +6,15 @@ Sandboxed widgets let you embed small interactive mini-apps directly inside a Ma
 
 See the [Widget Threat Model](threat-model.md) for assets, capabilities denied, defense mechanisms, and residual risks.
 
+## Widgets vs HTML Artifacts
+
+| Need | Use |
+|---|---|
+| Small interactive control inside a Markdown doc (≤ 128 KB fragment) | `widget` fence (`md2site new widget-page PATH`) |
+| Theme-synced state persistence & host-owned Copy/Download toolbar | `widget` fence (`state=true export=markdown`) |
+| Full standalone HTML document (`<!doctype html>`, custom layout/libraries) | HTML artifact (`md2site new html-artifact PATH`) |
+| Site with strict `csp: true` or `html_policy: "sanitize"`/`"escape"` | HTML artifact or static Markdown (widgets auto-disable with `MD2S030`) |
+
 ## Hello Widget
 
 ```widget title="Hello widget" height=120

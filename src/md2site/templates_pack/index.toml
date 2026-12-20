@@ -119,3 +119,13 @@ default_title = "Design System"
 summary = "Generated living style guide with light/dark swatches, contrast matrix, type scale, and specimens."
 when = "Documenting a site's effective theme tokens, WCAG contrast, and visual components."
 components = ["tldr", "design_system"]
+
+[[templates]]
+name = "widget-page"
+file = "widget-page.md"
+ext = ".md"
+default_status = "active"
+default_title = "TODO: Interactive Widget"
+summary = "Page containing an experimental sandboxed widget skeleton with slider, state, export, and a11y."
+when = "Embedding a small interactive mini-app inside a documentation page without external assets."
+components = ["tldr", "widgets"]

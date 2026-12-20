@@ -29,6 +29,7 @@ User-defined templates in `.md2site/templates/*.md` (≤ 64 KB, with `template: 
 | [`html-artifact`](#html-artifact) | Building an interactive widget, calculator, or standalone visualization embedded via md2site. | [`artifact_pages`](./components.md#artifact-pages), [`artifact_embed`](./components.md#artifact-embed), [`artifact_search`](./components.md#artifact-search) |
 | [`gallery`](#gallery) | Creating a landing or index page for a folder of reports, ADRs, or HTML artifacts. | [`tldr`](./components.md#tldr), [`page_header`](./components.md#page-header), [`gallery`](./components.md#gallery) |
 | [`design-system`](#design-system) | Documenting a site's effective theme tokens, WCAG contrast, and visual components. | [`tldr`](./components.md#tldr), [`design_system`](./components.md#design-system) |
+| [`widget-page`](#widget-page) | Embedding a small interactive mini-app inside a documentation page without external assets. | [`tldr`](./components.md#tldr), [`widgets`](./components.md#widgets) |
 
 ## Template Details
 
@@ -174,4 +175,16 @@ Generated living style guide with light/dark swatches, contrast matrix, type sca
 
 ```bash
 md2site new design-system docs/design-system.md
+```
+
+### widget-page {#widget-page}
+
+Page containing an experimental sandboxed widget skeleton with slider, state, export, and a11y.
+
+- **When to use:** Embedding a small interactive mini-app inside a documentation page without external assets.
+- **Components:** [`tldr`](./components.md#tldr), [`widgets`](./components.md#widgets)
+- **Default status:** `active`
+
+```bash
+md2site new widget-page docs/widget-page.md
 ```
