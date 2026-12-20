@@ -74,6 +74,7 @@ order: 3
   "allow_html": true,
   "html_policy": "allow",
   "mermaid": true,
+  "mermaid_interactive": true,
   "linkify": true,
   "inline_extras": true,
   "emoji": true,
@@ -262,5 +263,6 @@ order: 3
 - `prompt_max_bytes` / `build_date`: Byte cap (`65536` default) for front-matter `prompt:` panels (`MD2S021` on truncation), and deterministic ISO `build_date` (falling back to `SOURCE_DATE_EPOCH`) for `stale_after` checks (`MD2S026`).
 - `site_id` / `interactive_tasks` / `glossary` / `tables`: Stable `site_id` namespace for `localStorage` (auto-hashed from `site_title` + `site_url` when empty), `interactive_tasks` mode (`"opt-in"` / `"all"` / `"off"`), `glossary` Markdown page path for site-wide `<abbr>` expansion, and `tables.sortable_max_rows` (`5000` default).
 - `code_notation`: `{"markers": true, "notes": true}` enabling per-line `[!code ...]` markers and `(N)` numbered note annotations on code fences (see [Markdown Extensions](./markdown-extensions.md#code-annotations)).
+- `mermaid_interactive`: `true` (default) enabling build-time Mermaid `click` link resolution and `mermaid notes` definition lists while keeping `securityLevel: "strict"` (see [Search & Mermaid](./search-and-mermaid.md)).
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

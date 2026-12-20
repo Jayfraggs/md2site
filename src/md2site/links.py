@@ -2787,6 +2787,149 @@ def resolve_site_with_index(
         for token in page.tokens:
             if token.map is not None:
                 fallback_line = token.map[0] + 1
+            if token.type == "fence" and token.meta and token.meta.get("mermaid_click_entries"):
+                from md2site.mermaid_ext import encode_data_links
+
+                resolved_links: dict[str, dict[str, str]] = {}
+                for entry in token.meta["mermaid_click_entries"]:
+                    raw_href = entry.target
+                    mapped_href = (
+                        _match_link_map(raw_href, page, config.link_map)
+                        if config.link_map
+                        else None
+                    )
+                    if mapped_href is not None:
+                        resolved_links[entry.node_id] = {
+                            "href": mapped_href,
+                            "title": entry.tooltip,
+                            "target": entry.link_target,
+                        }
+                        continue
+                    rkind, _rscheme = classify_with_scheme(raw_href)
+                    if rkind in ("external", "external_scheme", "mailto_tel"):
+                        resolved_links[entry.node_id] = {
+                            "href": raw_href,
+                            "title": entry.tooltip,
+                            "target": entry.link_target,
+                        }
+                    elif rkind == "scheme_ignored":
+                        continue
+                    elif rkind == "anchor":
+                        raw_frag = raw_href.strip()[1:]
+                        if not raw_frag:
+                            resolved_links[entry.node_id] = {
+                                "href": "#",
+                                "title": entry.tooltip,
+                                "target": entry.link_target,
+                            }
+                        else:
+                            rid, valid = _resolve_heading_fragment(
+                                page, raw_frag, index, is_wikilink=False
+                            )
+                            if valid and rid is not None:
+                                resolved_links[entry.node_id] = {
+                                    "href": f"#{quote(rid, safe=frag_safe)}",
+                                    "title": entry.tooltip,
+                                    "target": entry.link_target,
+                                }
+                            else:
+                                collector.add(
+                                    code=MD2S005,
+                                    file=page_file,
+                                    line=entry.line,
+                                    message=_format_anchor_missing_msg(
+                                        index, page.rel, raw_frag, same_page=True
+                                    ),
+                                    target=f"#{raw_frag}",
+                                    suggestion=index.suggest_heading(page.rel, unquote(raw_frag)),
+                                )
+                    elif ignore_globs and _match_link_ignore(raw_href, page, ignore_globs):
+                        resolved_links[entry.node_id] = {
+                            "href": raw_href,
+                            "title": entry.tooltip,
+                            "target": entry.link_target,
+                        }
+                    else:
+                        res = resolve_relative(
+                            page,
+                            raw_href,
+                            docs_dir=index.docs_dir,
+                            repo_root=index.repo_root,
+                            pages_by_rel=index.pages_by_rel,
+                            exists=index.exists,
+                            is_dir=index.is_dir,
+                            case_lookup=index.case_lookup,
+                            link_style=config.link_style,
+                            tables=index.clean_tables,
+                            include_broken_target=False,
+                            url_prefix=config.url_prefix,
+                            alias_table=index.aliases,
+                        )
+                        if res.kind == "page" and res.page is not None:
+                            url = rel_url(page.out_rel, res.page.out_rel)
+                            if collect_graph:
+                                page_targets.add(res.page.rel)
+                            if res.query:
+                                url += f"?{res.query}"
+                            if res.fragment:
+                                rid, valid = _resolve_heading_fragment(
+                                    res.page, res.fragment, index, is_wikilink=False
+                                )
+                                if valid and rid is not None:
+                                    url += f"#{quote(rid, safe=frag_safe)}"
+                                else:
+                                    collector.add(
+                                        code=MD2S005,
+                                        file=page_file,
+                                        line=entry.line,
+                                        message=_format_anchor_missing_msg(
+                                            index, res.page.rel, res.fragment, same_page=False
+                                        ),
+                                        target=raw_href,
+                                        suggestion=index.suggest_heading(
+                                            res.page.rel, unquote(res.fragment)
+                                        ),
+                                    )
+                                    url = ""
+                            if url:
+                                resolved_links[entry.node_id] = {
+                                    "href": url,
+                                    "title": entry.tooltip,
+                                    "target": entry.link_target,
+                                }
+                        elif res.kind == "asset" and res.dest_rel is not None and res.abs_path:
+                            page_assets[res.dest_rel] = res.abs_path
+                            asset_map[res.dest_rel] = res.abs_path
+                            resolved_links[entry.node_id] = {
+                                "href": rel_url(page.out_rel, res.dest_rel),
+                                "title": entry.tooltip,
+                                "target": entry.link_target,
+                            }
+                        else:
+                            is_md = (
+                                raw_href.split("#", 1)[0]
+                                .split("?", 1)[0]
+                                .lower()
+                                .endswith((".md", ".markdown", ".mdx"))
+                            )
+                            collector.add(
+                                code=MD2S001 if is_md else MD2S002,
+                                file=page_file,
+                                line=entry.line,
+                                message=(
+                                    f"Broken Mermaid click target '{raw_href}' "
+                                    f"for node {entry.node_id!r}"
+                                ),
+                                target=raw_href,
+                                suggestion=(
+                                    index.suggest_path(page, raw_href)
+                                    if hasattr(index, "suggest_path")
+                                    else None
+                                ),
+                            )
+                if resolved_links:
+                    token.meta["mermaid_data_links"] = encode_data_links(resolved_links)
+                continue
             if token.type != "inline" or not token.children:
                 continue
 

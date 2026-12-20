@@ -904,7 +904,17 @@ def _make_fence_renderer(
             m_cls = (
                 f"mermaid {html.escape(extra_cls_str, quote=True)}" if extra_cls_str else "mermaid"
             )
-            return f'<pre class="{m_cls}"{id_attr} data-src="{escaped}">{escaped}</pre>\n'
+            extra_m_attrs = ""
+            m_links = (token.meta or {}).get("mermaid_data_links")
+            if m_links:
+                extra_m_attrs += f' data-links="{html.escape(str(m_links), quote=True)}"'
+            m_notes = (token.meta or {}).get("mermaid_notes_id")
+            if m_notes:
+                extra_m_attrs += f' data-notes="{html.escape(str(m_notes), quote=True)}"'
+            return (
+                f'<pre class="{m_cls}"{id_attr}{extra_m_attrs} data-src="{escaped}">'
+                f"{escaped}</pre>\n"
+            )
 
         if math_enabled and lang_lower == "math" and not (token.meta or {}).get("math_over_limit"):
             escaped_tex = html.escape(token.content.rstrip("\n"), quote=False)
@@ -1033,6 +1043,7 @@ def make_engine(config: Config) -> MarkdownIt:
             "html": html_policy != "escape",
             "md2site_html_policy": html_policy,
             "md2site_mermaid": config.mermaid,
+            "md2site_mermaid_interactive": config.mermaid_interactive,
             "md2site_math": config.math.enabled,
             "md2site_max_front_matter_bytes": config.max_front_matter_bytes,
             "md2site_frontmatter_parser": config.frontmatter.parser,
@@ -1609,6 +1620,18 @@ def parse(
             trusted_mdx_tags=mdx_trusted_tags,
         )
 
+    mermaid_diags: list[Diagnostic] = []
+    if has_mermaid and bool(engine.options.get("md2site_mermaid_interactive", True)):
+        from md2site.mermaid_ext import transform_mermaid_tokens
+
+        mermaid_diags = transform_mermaid_tokens(
+            tokens,
+            file_rel=page_rel_str,
+            mermaid_enabled=True,
+            mermaid_interactive=True,
+            parse_fence_info=parse_fence_info,
+        )
+
     codenote_diags: list[Diagnostic] = []
     codenotes_needs_js = False
     markers_enabled = bool(engine.options.get("md2site_code_notation_markers", True))
@@ -1649,6 +1672,7 @@ def parse(
         *obs_comment_diags,
         *sanitize_diags,
         *abbr_diags,
+        *mermaid_diags,
         *codenote_diags,
     ]
     if is_obsidian:

@@ -39,6 +39,8 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`components`](#components) | `shipped` | `must` | `umbrella` | no | 0.5.0 |
 | [`code_markers`](#code-markers) | `shipped` | `must` | `fence` | no | 0.6.0 |
 | [`code_notes`](#code-notes) | `shipped` | `must` | `fence` | yes | 0.6.0 |
+| [`mermaid_links`](#mermaid-links) | `shipped` | `must` | `fence` | yes | 0.6.0 |
+| [`mermaid_notes`](#mermaid-notes) | `shipped` | `must` | `fence` | yes | 0.6.0 |
 
 ## Details
 
@@ -543,4 +545,46 @@ const retries = 3; // (1)
 ```
 
 1. Maximum retry attempts.
+````
+
+### mermaid_links {#mermaid-links}
+
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `true` · **Since:** `0.6.0`
+
+- **Syntax:** `click NODE_ID "target.md#anchor" ["tooltip"] [_self|_blank]`
+- **Rendered contract:** `<pre class="mermaid" data-links="{...}" data-src="...">...</pre>`
+- **Config keys:** `mermaid`, `mermaid_interactive`
+- **Accessibility:** Rendered nodes get role="link", tabindex="0", <title> tooltip, and focus ring.
+- **Search text:** excluded
+
+Example:
+
+````markdown
+```mermaid
+flowchart LR
+  A[Start] --> B[End]
+  click A "#mermaid_links"
+```
+````
+
+### mermaid_notes {#mermaid-notes}
+
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `true` · **Since:** `0.6.0`
+
+- **Syntax:** ````mermaid notes followed immediately by a definition list`
+- **Rendered contract:** `<pre class="mermaid" data-notes="mn-..." data-src="...">...</pre><dl class="diagram-notes" id="mn-...">...</dl>`
+- **Config keys:** `mermaid`, `mermaid_interactive`
+- **Accessibility:** Definition list stays visible without JS/in print; JS adds region panel.
+- **Search text:** definition list text included
+
+Example:
+
+````markdown
+```mermaid notes
+flowchart LR
+  A[Start] --> B[End]
+```
+
+A
+:   Start node.
 ````

@@ -23,6 +23,7 @@ from md2site import (
     links,
     markdown,
     mdx,
+    mermaid_ext,
     nav,
     newcmd,
     pageheader,
@@ -215,6 +216,21 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
     ],
     "ext_components.py:_PROS_CONS_RE": [
         (ext_components._PROS_CONS_RE.match, lambda n: "pros" + ("!" * n)),
+    ],
+    "mermaid_ext.py:_CLICK_LINE_RE": [
+        (mermaid_ext._CLICK_LINE_RE.match, lambda n: (" " * n) + 'click A "x"'),
+    ],
+    "mermaid_ext.py:_CONTROL_WS_RE": [
+        (lambda s: mermaid_ext._CONTROL_WS_RE.sub("", s), lambda n: " \t\r" * max(1, n // 3)),
+    ],
+    "mermaid_ext.py:_EDGE_SPLIT_RE": [
+        (mermaid_ext._EDGE_SPLIT_RE.split, lambda n: "A-->" * max(1, n // 4)),
+    ],
+    "mermaid_ext.py:_NODE_ID_RE": [
+        (mermaid_ext._NODE_ID_RE.match, lambda n: "a" + ("b_1." * max(1, n // 4)) + "!"),
+    ],
+    "mermaid_ext.py:s": [
+        (lambda s: re.sub(r"\|[^|]*\|", "", s), lambda n: "|" + ("a" * n) + "|"),
     ],
     "newcmd.py:_VAR_PATTERN": [
         (lambda s: newcmd._VAR_PATTERN.sub("x", s), lambda n: ("{{" * max(1, n // 2)) + "title"),

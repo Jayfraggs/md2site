@@ -512,6 +512,37 @@ COMPONENTS: tuple[Component, ...] = (
         since="0.6.0",
         status="shipped",
     ),
+    Component(
+        name="mermaid_links",
+        tier="must",
+        kind="fence",
+        syntax='click NODE_ID "target.md#anchor" ["tooltip"] [_self|_blank]',
+        example='```mermaid\nflowchart LR\n  A[Start] --> B[End]\n  click A "#mermaid_links"\n```',
+        contract='<pre class="mermaid" data-links="{...}" data-src="...">...</pre>',
+        config_keys=("mermaid", "mermaid_interactive"),
+        needs_js=True,
+        a11y='Rendered nodes get role="link", tabindex="0", <title> tooltip, and focus ring.',
+        search_text="excluded",
+        since="0.6.0",
+        status="shipped",
+    ),
+    Component(
+        name="mermaid_notes",
+        tier="must",
+        kind="fence",
+        syntax="```mermaid notes followed immediately by a definition list",
+        example="```mermaid notes\nflowchart LR\n  A[Start] --> B[End]\n```\n\nA\n:   Start node.",
+        contract=(
+            '<pre class="mermaid" data-notes="mn-..." data-src="...">...</pre>'
+            '<dl class="diagram-notes" id="mn-...">...</dl>'
+        ),
+        config_keys=("mermaid", "mermaid_interactive"),
+        needs_js=True,
+        a11y="Definition list stays visible without JS/in print; JS adds region panel.",
+        search_text="definition list text included",
+        since="0.6.0",
+        status="shipped",
+    ),
 )
 
 COMPONENTS_BY_NAME: dict[str, Component] = {c.name: c for c in COMPONENTS}

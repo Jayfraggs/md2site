@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Per-line code annotations (`src/md2site/ext_codenotes.py`, `code_notation: {"markers": true, "notes": true}`): `[!code highlight|++|--|warning|error|focus[:N]]` markers via Pygments comment tokens (with bounded quote-aware fallback for lexers missing or over `max_highlight_bytes`), `[\!code ...]` escaping, numbered `(1)`–`(99)` note callouts paired with a trailing ordered list, progressive-enhancement popovers in `components.js`, `app.js` `extractCodeCopyText` skipping `remove` lines/markers/line numbers, and `MD2S028`–`MD2S031` diagnostic catalog definitions + `docs/maintaining.md`.
+- Mermaid click-through and diagram notes (`src/md2site/mermaid_ext.py`, `mermaid_interactive: true`): build-time `click` directive parsing and link resolution via `links.py` (`data-links` sorted-key JSON), rejection of `call` callbacks and `javascript:`/`data:`/`vbscript:` targets (`MD2S025`), `mermaid notes` definition-list pairing (`data-notes` + `class="diagram-notes"`), and safe runtime wiring in `mermaid-init.js` keeping `securityLevel: "strict"`.
 
 ## [0.5.0] - 2026-12-15
 

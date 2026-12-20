@@ -320,6 +320,7 @@ class Config:
     allow_html: bool = True
     html_policy: str = "allow"
     mermaid: bool = True
+    mermaid_interactive: bool = True
     linkify: bool = True
     inline_extras: bool = True
     emoji: bool = True
@@ -432,6 +433,7 @@ def default_config_dict() -> dict[str, Any]:
         "allow_html": True,
         "html_policy": "allow",
         "mermaid": True,
+        "mermaid_interactive": True,
         "linkify": True,
         "inline_extras": True,
         "emoji": True,
@@ -828,6 +830,7 @@ def load_config(
         html_policy = html_policy_raw
         allow_html = allow_html_raw
     mermaid = _require_bool(merged, "mermaid")
+    mermaid_interactive = _require_bool(merged, "mermaid_interactive")
     linkify = _require_bool(merged, "linkify")
     inline_extras = _require_bool(merged, "inline_extras")
     emoji = _require_bool(merged, "emoji")
@@ -1334,6 +1337,7 @@ def load_config(
         allow_html=allow_html,
         html_policy=html_policy,
         mermaid=mermaid,
+        mermaid_interactive=mermaid_interactive,
         linkify=linkify,
         inline_extras=inline_extras,
         emoji=emoji,

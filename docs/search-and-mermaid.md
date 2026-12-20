@@ -46,3 +46,24 @@ Both scorers (`static/js/search-core.js` and the reference `tests/search_ref.py`
 - Only pages with Mermaid diagrams include the vendor script and [`mermaid-init.js`](../src/md2site/static/js/mermaid-init.js).
 - Diagrams initialize with `securityLevel: "strict"` and automatically re-render when `app.js` dispatches `md2site:themechange`.
 - If a diagram fails to parse, the source stays visible with a `"Diagram failed to render"` note.
+
+## Interactive Diagrams (`click` & `notes`) {#mermaid-interactive}
+
+With `"mermaid_interactive": true` (default), `md2site` parses `click` directives at build time, removes them before Mermaid sees them (keeping `securityLevel: "strict"`), validates targets through the normal link resolver (`MD2S001`/`MD2S002`/`MD2S005`), and emits `data-links` JSON on `<pre class="mermaid">`.
+
+- Supported: `click ID "target.md#heading" ["Tooltip"] [_self|_blank|_parent|_top]` and `click ID href "target" …`.
+- Rejected (`MD2S025`): `click ID call fn(...)`, bare callback identifiers, and `javascript:`/`data:`/`vbscript:` schemes.
+- **Diagram notes:** Add `notes` to the fence info string (` ```mermaid notes `) and immediately follow it with a definition list (`<dt>` = node id or exact label, `<dd>` = Markdown explanation). Unmatched terms emit `MD2S025` when the conservative `flowchart`/`graph` extractor is confident.
+
+Live example:
+
+```mermaid notes
+flowchart LR
+  Scan[Scan Markdown] --> Build[Build Site]
+  Build --> Check[Check Links]
+  click Scan "./architecture.md" "Architecture overview"
+  click Check "./checking-links.md" "Link checking"
+```
+
+Build
+:   Two-pass deterministic compiler emitting offline-ready HTML.
