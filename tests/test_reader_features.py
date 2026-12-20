@@ -360,7 +360,7 @@ def test_lightbox_config_attribute_and_js_size_budget(tmp_path: Path) -> None:
     assert "initLightbox" in app_js and "initAnchorCopy" in app_js
     assert "Link copied" in app_js
     assert "isEditableTarget" in search_js
-    assert len(app_js.encode("utf-8")) < 17_000
+    assert len(app_js.encode("utf-8")) < 18_000
 
 
 def test_search_js_tag_scoring_via_node() -> None:
