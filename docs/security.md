@@ -64,3 +64,8 @@ Under `"html_policy": "sanitize"` — and unconditionally for `![alt](x.svg){ .i
 
 Embedded HTML artifact pages (`artifacts.mode: "embed"`) render `name.raw.html` inside an `<iframe class="artifact-frame">` whose `sandbox` attribute **excludes `allow-same-origin` by default**. Artifact scripts execute in an opaque origin and cannot read `top.document`, `parent.location`, `localStorage`, or `document.cookie`. Opting into `artifacts.trust: true` or `<meta name="md2site:trust" content="true">` adds `allow-same-origin` and emits an `MD2S021` info notice.
 
+## Sandboxed Widgets (Experimental)
+
+Inline `widget` fenced code blocks run inside an opaque-origin `<iframe class="widget-frame" sandbox="allow-scripts">` with a strict inner CSP (`default-src 'none'; connect-src 'none'`), feature-policy denials, and a validated `postMessage` bridge. See [Widget Threat Model](threat-model.md) for assets, capabilities denied, defense mechanisms, and residual risks, and [Widgets](widgets.md) for authoring and SDK docs.
+
+
