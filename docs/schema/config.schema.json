@@ -1,0 +1,812 @@
+{
+  "$id": "https://github.com/Jayfraggs/md2site/docs/schema/config.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "allow_html": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "deprecated"
+    },
+    "artifacts": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "default": "auto",
+          "type": "string"
+        },
+        "height": {
+          "default": "80vh",
+          "type": "string"
+        },
+        "inject": {
+          "default": [],
+          "type": "array"
+        },
+        "max_bytes": {
+          "default": 5000000,
+          "type": "integer"
+        },
+        "mode": {
+          "default": "embed",
+          "type": "string"
+        },
+        "paths": {
+          "default": [],
+          "type": "array"
+        },
+        "sandbox": {
+          "default": [
+            "allow-scripts",
+            "allow-popups",
+            "allow-popups-to-escape-sandbox",
+            "allow-forms",
+            "allow-downloads",
+            "allow-modals",
+            "allow-top-navigation-by-user-activation"
+          ],
+          "type": "array"
+        },
+        "trust": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "attr_allowlist": {
+      "default": [
+        "id",
+        "class",
+        "title",
+        "lang",
+        "dir",
+        "width",
+        "height",
+        "loading",
+        "decoding",
+        "align",
+        "target",
+        "rel",
+        "data-*",
+        "aria-*"
+      ],
+      "type": "array",
+      "x-md2site-stability": "stable"
+    },
+    "attr_lists": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "autolink_code_paths": {
+      "default": false,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "backlinks": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "baseline": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "body_end_html": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "build_date": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "cache": {
+      "additionalProperties": true,
+      "properties": {
+        "dir": {
+          "default": ".md2site-cache",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "charts": {
+      "additionalProperties": true,
+      "properties": {
+        "max_per_page": {
+          "default": 200,
+          "type": "integer"
+        },
+        "max_points": {
+          "default": 5000,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "code_notation": {
+      "additionalProperties": true,
+      "properties": {
+        "markers": {
+          "default": true,
+          "type": "boolean"
+        },
+        "notes": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "copy_markdown": {
+      "default": false,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "copy_markdown_max_pages": {
+      "default": 2000,
+      "type": "integer",
+      "x-md2site-stability": "stable"
+    },
+    "copy_prompt_in_markdown": {
+      "default": false,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "csp": {
+      "default": false,
+      "type": "boolean",
+      "x-md2site-stability": "experimental"
+    },
+    "description": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "design_system": {
+      "additionalProperties": true,
+      "properties": {
+        "contrast_policy": {
+          "default": "info",
+          "enum": [
+            "info",
+            "off",
+            "warn"
+          ],
+          "type": "string"
+        },
+        "export": {
+          "default": false,
+          "type": "boolean"
+        },
+        "pairs": {
+          "default": [],
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "docs_dir": {
+      "default": ".",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "edit_url": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "editor_scheme": {
+      "default": "vscode",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "emoji": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "exclude": {
+      "default": [],
+      "type": "array",
+      "x-md2site-stability": "stable"
+    },
+    "extension_allow_remote": {
+      "default": false,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "external_check": {
+      "additionalProperties": true,
+      "properties": {
+        "concurrency": {
+          "default": 8,
+          "type": "integer"
+        },
+        "ignore": {
+          "default": [],
+          "type": "array"
+        },
+        "per_host": {
+          "default": 2,
+          "type": "integer"
+        },
+        "retries": {
+          "default": 1,
+          "type": "integer"
+        },
+        "timeout": {
+          "default": 10,
+          "type": "integer"
+        },
+        "ttl_hours": {
+          "default": 168,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "extra_css": {
+      "default": [],
+      "type": "array",
+      "x-md2site-stability": "stable"
+    },
+    "extra_js": {
+      "default": [],
+      "type": "array",
+      "x-md2site-stability": "stable"
+    },
+    "favicon": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "foreign_syntax_warnings": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "frontmatter": {
+      "additionalProperties": true,
+      "properties": {
+        "parser": {
+          "default": "builtin",
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "gallery": {
+      "additionalProperties": true,
+      "properties": {
+        "backlinks_from_galleries": {
+          "default": false,
+          "type": "boolean"
+        },
+        "default_group": {
+          "default": "tag",
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "git_dates": {
+      "default": false,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "glossary": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "head_html": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "html_policy": {
+      "default": "allow",
+      "enum": [
+        "allow",
+        "escape",
+        "sanitize"
+      ],
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "ignore": {
+      "default": [],
+      "type": "array",
+      "x-md2site-stability": "stable"
+    },
+    "includes": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "max_bytes": {
+          "default": 1000000,
+          "type": "integer"
+        },
+        "max_depth": {
+          "default": 8,
+          "type": "integer"
+        },
+        "roots": {
+          "default": [
+            "file",
+            "docs",
+            "repo"
+          ],
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "inline_extras": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "inline_svg": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "max_kb": {
+          "default": 256,
+          "type": "integer"
+        },
+        "trust": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "interactive_tasks": {
+      "default": "opt-in",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "jobs": {
+      "default": 1,
+      "type": "integer",
+      "x-md2site-stability": "experimental"
+    },
+    "lang": {
+      "default": "en",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "lightbox": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "link_ignore": {
+      "default": [],
+      "type": "array",
+      "x-md2site-stability": "stable"
+    },
+    "link_map": {
+      "additionalProperties": true,
+      "properties": {},
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "link_style": {
+      "default": "auto",
+      "enum": [
+        "auto",
+        "strict"
+      ],
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "linkify": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "llms": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "full": {
+          "default": "auto",
+          "type": "string"
+        },
+        "max_full_bytes": {
+          "default": 2000000,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "math": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "macros": {
+          "additionalProperties": true,
+          "properties": {},
+          "type": "object"
+        },
+        "max_length": {
+          "default": 4000,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "max_diagnostics_shown": {
+      "default": 200,
+      "type": "integer",
+      "x-md2site-stability": "stable"
+    },
+    "max_front_matter_bytes": {
+      "default": 262144,
+      "type": "integer",
+      "x-md2site-stability": "stable"
+    },
+    "max_highlight_bytes": {
+      "default": 262144,
+      "type": "integer",
+      "x-md2site-stability": "stable"
+    },
+    "mdx": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "experimental"
+    },
+    "mermaid": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "mermaid_interactive": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "nav": {
+      "default": null,
+      "x-md2site-stability": "stable"
+    },
+    "nav_from": {
+      "default": "auto",
+      "enum": [
+        "auto",
+        "mkdocs",
+        "none",
+        "sidebar",
+        "summary"
+      ],
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "nav_mode": {
+      "default": "auto",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "nav_sibling_limit": {
+      "default": 50,
+      "type": "integer",
+      "x-md2site-stability": "stable"
+    },
+    "nav_unlisted": {
+      "default": "append",
+      "enum": [
+        "append",
+        "hide"
+      ],
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "nav_window_threshold": {
+      "default": 150,
+      "type": "integer",
+      "x-md2site-stability": "stable"
+    },
+    "nojekyll": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "obsidian": {
+      "default": false,
+      "type": "boolean",
+      "x-md2site-stability": "experimental"
+    },
+    "output_dir": {
+      "default": "_site",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "prompt_max_bytes": {
+      "default": 65536,
+      "type": "integer",
+      "x-md2site-stability": "stable"
+    },
+    "redirects": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "formats": {
+          "default": [
+            "html"
+          ],
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "remote_branch": {
+      "default": "main",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "remote_repo_url": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "repo_root": {
+      "default": "auto",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "search": {
+      "additionalProperties": true,
+      "properties": {
+        "body_chars": {
+          "default": 6000,
+          "type": "integer"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "fuzzy": {
+          "default": true,
+          "type": "boolean"
+        },
+        "max_index_bytes": {
+          "default": 0,
+          "type": "integer"
+        },
+        "shard_threshold_bytes": {
+          "default": 400000,
+          "type": "integer"
+        },
+        "stemming": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "site_id": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "site_title": {
+      "default": "Project Documentation",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "site_url": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "social_image": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "source_link_mode": {
+      "default": "relative",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "tables": {
+      "additionalProperties": true,
+      "properties": {
+        "sortable_max_rows": {
+          "default": 5000,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "tags": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "templates_dir": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "theme": {
+      "additionalProperties": true,
+      "properties": {
+        "accent_color": {
+          "default": "#7c3aed",
+          "type": "string"
+        },
+        "accent_color_dark": {
+          "default": "#a78bfa",
+          "type": "string"
+        },
+        "code_theme_dark": {
+          "default": "github-dark",
+          "type": "string"
+        },
+        "code_theme_light": {
+          "default": "default",
+          "type": "string"
+        },
+        "dark": {
+          "additionalProperties": true,
+          "properties": {
+            "bg_primary": {
+              "default": "#0b0f19",
+              "type": "string"
+            },
+            "bg_sidebar": {
+              "default": "#111827",
+              "type": "string"
+            },
+            "text_primary": {
+              "default": "#f1f5f9",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "default_mode": {
+          "default": "system",
+          "type": "string"
+        },
+        "font_mono": {
+          "default": "'JetBrains Mono', 'Fira Code', monospace",
+          "type": "string"
+        },
+        "font_sans": {
+          "default": "system-ui, -apple-system, sans-serif",
+          "type": "string"
+        },
+        "light": {
+          "additionalProperties": true,
+          "properties": {
+            "bg_primary": {
+              "default": "#ffffff",
+              "type": "string"
+            },
+            "bg_sidebar": {
+              "default": "#f8fafc",
+              "type": "string"
+            },
+            "text_primary": {
+              "default": "#0f172a",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "stable"
+    },
+    "toc_depth": {
+      "default": [
+        2,
+        3
+      ],
+      "type": "array",
+      "x-md2site-stability": "stable"
+    },
+    "toc_marker": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    },
+    "url_prefix": {
+      "default": "",
+      "type": "string",
+      "x-md2site-stability": "stable"
+    },
+    "widgets": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "default": "auto",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "auto"
+            }
+          ]
+        },
+        "export_max_kb": {
+          "default": 256,
+          "type": "integer"
+        },
+        "height_max": {
+          "default": 1200,
+          "type": "integer"
+        },
+        "height_min": {
+          "default": 120,
+          "type": "integer"
+        },
+        "max_per_page": {
+          "default": 20,
+          "type": "integer"
+        },
+        "max_source_kb": {
+          "default": 128,
+          "type": "integer"
+        },
+        "state_max_kb": {
+          "default": 32,
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "x-md2site-stability": "experimental"
+    },
+    "wikilinks": {
+      "default": true,
+      "type": "boolean",
+      "x-md2site-stability": "stable"
+    }
+  },
+  "title": "md2site configuration",
+  "type": "object"
+}

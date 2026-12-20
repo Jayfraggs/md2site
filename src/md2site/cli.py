@@ -432,6 +432,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
 
+    # md2site config-schema
+    subparsers.add_parser(
+        "config-schema",
+        help="Print the JSON Schema (Draft 2020-12) for md2site.config.json.",
+    )
+
     # md2site tokens [PATH] [--config FILE] [--format json|css|md] [--out FILE]
     tokens_parser = subparsers.add_parser(
         "tokens",
@@ -1392,6 +1398,16 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_components(args)
     if args.command == "new":
         return _handle_new(args)
+    if args.command == "config-schema":
+        import json
+
+        from md2site.config_schema import build_config_json_schema
+
+        sys.stdout.write(
+            json.dumps(build_config_json_schema(), indent=2, sort_keys=True, ensure_ascii=False)
+            + "\n"
+        )
+        return 0
     if args.command == "tokens":
         return _handle_tokens(args)
     if args.command == "fix":

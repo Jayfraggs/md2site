@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 __version__ = "0.5.0"
 
-__all__ = ["__version__"]
+__all__ = ["__version__", "main"]
+
+
+def __getattr__(name: str) -> Any:
+    if name == "main":
+        from md2site.cli import main
+
+        return main
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
