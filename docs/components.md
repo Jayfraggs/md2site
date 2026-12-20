@@ -42,6 +42,7 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`mermaid_links`](#mermaid-links) | `shipped` | `must` | `fence` | yes | 0.6.0 |
 | [`mermaid_notes`](#mermaid-notes) | `shipped` | `must` | `fence` | yes | 0.6.0 |
 | [`design_system`](#design-system) | `shipped` | `must` | `container` | no | 0.6.0 |
+| [`widgets`](#widgets) | `experimental` | `must` | `fence` | yes | 0.6.0 |
 
 ## Details
 
@@ -605,4 +606,22 @@ Example:
 ````markdown
 ::: design-system all
 :::
+````
+
+### widgets {#widgets}
+
+**Status:** `experimental` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `true` · **Since:** `0.6.0`
+
+- **Syntax:** ````widget title="…" height=240 state=false export=none ... ````
+- **Rendered contract:** `<figure class="widget" data-widget-id="w-…"><iframe class="widget-frame" sandbox="allow-scripts" srcdoc="…"></iframe></figure>`
+- **Config keys:** `widgets.enabled`, `widgets.max_per_page`, `widgets.max_source_kb`, `widgets.state_max_kb`, `widgets.export_max_kb`, `widgets.height_min`, `widgets.height_max`
+- **Accessibility:** Experimental. Host-owned Copy/Download/Reset/Reload toolbar; announce() writes to aria-live region; noscript + source fallback.
+- **Search text:** widget title only (source code excluded)
+
+Example:
+
+````markdown
+```widget title="Hello widget" height=160
+<p>Hello from a sandboxed widget.</p>
+```
 ````

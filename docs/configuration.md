@@ -149,6 +149,15 @@ order: 3
     "export": false,
     "pairs": []
   },
+  "widgets": {
+    "enabled": "auto",
+    "max_per_page": 20,
+    "max_source_kb": 128,
+    "state_max_kb": 32,
+    "export_max_kb": 256,
+    "height_min": 120,
+    "height_max": 1200
+  },
   "charts": {
     "max_points": 5000,
     "max_per_page": 200
@@ -270,5 +279,6 @@ order: 3
 - `code_notation`: `{"markers": true, "notes": true}` enabling per-line `[!code ...]` markers and `(N)` numbered note annotations on code fences (see [Markdown Extensions](./markdown-extensions.md#code-annotations)).
 - `mermaid_interactive`: `true` (default) enabling build-time Mermaid `click` link resolution and `mermaid notes` definition lists while keeping `securityLevel: "strict"` (see [Search & Mermaid](./search-and-mermaid.md)).
 - `design_system`: `{"contrast_policy": "info", "export": false, "pairs": []}` controlling `MD2S028` contrast linting (`off`/`info`/`warn`), unconditional `assets/design-tokens.{json,css}` exports, and extra `{fg, bg, min}` pairs (see [Design System](./design-system.md)).
+- `widgets`: `{"enabled": "auto", "max_per_page": 20, "max_source_kb": 128, "state_max_kb": 32, "export_max_kb": 256, "height_min": 120, "height_max": 1200}` controlling experimental sandboxed `widget` fences (see [Widgets](./widgets.md) and [Widget Threat Model](./threat-model.md)).
 
 Unknown keys emit a warning; invalid types or enum values exit with code `2`.

@@ -564,6 +564,37 @@ COMPONENTS: tuple[Component, ...] = (
         since="0.6.0",
         status="shipped",
     ),
+    Component(
+        name="widgets",
+        tier="must",
+        kind="fence",
+        syntax='```widget title="…" height=240 state=false export=none ... ```',
+        example=(
+            '```widget title="Hello widget" height=160\n<p>Hello from a sandboxed widget.</p>\n```'
+        ),
+        contract=(
+            '<figure class="widget" data-widget-id="w-…">'
+            '<iframe class="widget-frame" sandbox="allow-scripts" srcdoc="…"></iframe>'
+            "</figure>"
+        ),
+        config_keys=(
+            "widgets.enabled",
+            "widgets.max_per_page",
+            "widgets.max_source_kb",
+            "widgets.state_max_kb",
+            "widgets.export_max_kb",
+            "widgets.height_min",
+            "widgets.height_max",
+        ),
+        needs_js=True,
+        a11y=(
+            "Experimental. Host-owned Copy/Download/Reset/Reload toolbar; "
+            "announce() writes to aria-live region; noscript + source fallback."
+        ),
+        search_text="widget title only (source code excluded)",
+        since="0.6.0",
+        status="experimental",
+    ),
 )
 
 COMPONENTS_BY_NAME: dict[str, Component] = {c.name: c for c in COMPONENTS}

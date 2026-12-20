@@ -31,6 +31,10 @@ Subsystem notes for future maintainers: how each piece works, how to test it, sh
 - **How to test:** `.venv/bin/pytest tests/test_design_system.py -q` and `.venv/bin/python md2site-final-prompt-pack/fixtures/run_manifest.py tests/fixtures/design_system`.
 - **Pinned assets:** None.
 
-## Sandboxed widgets
+## Sandboxed widgets (`widgets.py`, `widget-sdk.js`, `widgets.js`)
 
-- **How it works:** *(Added in Prompt 58–59.)*
+- **How it works:** `widgets.py` parses `widget` fenced code blocks with a bounded hand-written scanner (≤ 2 KB info string), validates parameters and `src` paths confined to `repo_root`, rejects whole-document bodies, enforces `widgets.enabled` (default `"auto"`, disabled under `html_policy: sanitize|escape` or `csp: true`), and emits an opaque-origin `<iframe class="widget-frame" sandbox="allow-scripts">` with an HTML-escaped `srcdoc` carrying the strict inner CSP, base stylesheet, and embedded `widget-sdk.js` (`≤ 4 KB`). `widgets.js` (`≤ 8 KB`, loaded only on pages with live widgets) owns the Copy/Download/Reset/Reload toolbar and validates every `postMessage` envelope (source, origin `"null"`, version, id, type allowlist, JSON depth/prototype keys, rate limit 20/s burst 40, disable after 50 violations).
+- **Threat model:** See [Widget Threat Model](threat-model.md). Never add `allow-same-origin`, `allow-popups`, `allow-top-navigation`, `allow-modals`, or `allow-downloads` to widget iframes.
+- **How to test:** `.venv/bin/pytest tests/test_widgets.py -q` and `.venv/bin/python md2site-final-prompt-pack/fixtures/run_manifest.py tests/fixtures/widgets`.
+- **Pinned assets:** None (`widget-sdk.js` and `widgets.js` are hand-written in `src/md2site/static/js/`).
+

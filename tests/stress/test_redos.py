@@ -33,6 +33,7 @@ from md2site import (
     svgsafe,
     titles,
     tokens,
+    widgets,
 )
 from md2site.config import Config
 from md2site.markdown import make_engine
@@ -210,6 +211,18 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
         (
             lambda s: tokens._VAR_CALL_RE.sub("x", s),
             lambda n: "var(--a," + ("b" * n) + ")",
+        ),
+    ],
+    "widgets.py:_WIDGET_ID_RE": [
+        (widgets._WIDGET_ID_RE.match, lambda n: ("a" * n) + "!"),
+    ],
+    "widgets.py:_WHOLE_DOC_RE": [
+        (widgets._WHOLE_DOC_RE.match, lambda n: (" " * n) + "<div"),
+    ],
+    "widgets.py:_REMOTE_ATTR_RE": [
+        (
+            widgets._REMOTE_ATTR_RE.finditer,
+            lambda n: "<script " + ("a " * max(1, n // 2)) + ">",
         ),
     ],
     "artifacts.py:cleaned": [

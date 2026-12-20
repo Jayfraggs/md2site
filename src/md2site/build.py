@@ -1068,6 +1068,9 @@ def run_pipeline(
         "components-js" in p.needs or "components-js" in (p.meta.get("_needs") or ())
         for p in site.pages
     )
+    has_widgets = any(
+        "widgets-js" in p.needs or "widgets-js" in (p.meta.get("_needs") or ()) for p in site.pages
+    )
 
     # Search index caching: regenerate only if indexed page content changed or outputs missing
     search_payloads = None
@@ -1259,6 +1262,7 @@ def run_pipeline(
         has_mermaid=has_mermaid,
         has_math=has_math,
         has_components_js=has_components_js,
+        has_widgets=has_widgets,
         search_index_js=search_payloads.index_js
         if (search_payloads and not search_reused)
         else None,
@@ -1277,6 +1281,7 @@ def run_pipeline(
         has_mermaid=has_mermaid,
         has_math=has_math,
         has_components_js=has_components_js,
+        has_widgets=has_widgets,
         has_search_index=config.search.enabled,
         search_shard_count=search_shard_count,
         search_sharded=search_sharded,

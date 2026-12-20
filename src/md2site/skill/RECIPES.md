@@ -50,6 +50,7 @@ Generated from `templates_pack/index.toml` and `components.py`. Use `md2site new
 - **`mermaid_links`** (fence): `click NODE_ID "target.md#anchor" ["tooltip"] [_self|_blank]`
 - **`mermaid_notes`** (fence): ````mermaid notes followed immediately by a definition list`
 - **`design_system`** (container): `::: design-system [all|colors|typography|spacing|components] ... :::`
+- **`widgets`** (fence): ````widget title="…" height=240 state=false export=none ... ````
 
 ## Conventions That Make Pages Good
 

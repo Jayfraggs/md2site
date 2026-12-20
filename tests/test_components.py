@@ -52,7 +52,7 @@ def test_component_catalog_completeness() -> None:
     assert len(COMPONENTS) == len(COMPONENTS_BY_NAME)
     for comp in COMPONENTS:
         assert comp.name.strip()
-        assert comp.status in ("planned", "shipped")
+        assert comp.status in ("planned", "shipped", "experimental")
         assert comp.tier in ("must", "should", "could")
         assert comp.kind.strip()
         assert comp.syntax.strip()

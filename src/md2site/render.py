@@ -792,6 +792,7 @@ def _base_context(
     has_mermaid: bool,
     has_math: bool = False,
     has_components_js: bool = False,
+    has_widgets: bool = False,
     page_meta: dict[str, Any] | None = None,
     meta_description: str = "",
     og_title: str = "",
@@ -909,6 +910,7 @@ def _base_context(
         ctx["has_mermaid"] = has_mermaid
         ctx["has_math"] = has_math
         ctx["has_components_js"] = has_components_js
+        ctx["has_widgets"] = has_widgets
         ctx["math_macros"] = (
             dict(site.config.math.macros) if (has_math and site.config.math.macros) else None
         )
@@ -970,6 +972,7 @@ def _base_context(
         "has_mermaid": has_mermaid,
         "has_math": has_math,
         "has_components_js": has_components_js,
+        "has_widgets": has_widgets,
         "math_macros": math_macros_dict,
         "theme": site.config.theme,
         "theme_css": theme_css,
@@ -1175,6 +1178,7 @@ def render_page(
     has_components_js = "components-js" in page.needs or "components-js" in (
         page.meta.get("_needs") or ()
     )
+    has_widgets = "widgets-js" in page.needs or "widgets-js" in (page.meta.get("_needs") or ())
 
     rendered_body = body_html
     if session is not None and session.nav_windowed:
@@ -1196,6 +1200,7 @@ def render_page(
         has_mermaid=has_mermaid,
         has_math=has_math,
         has_components_js=has_components_js,
+        has_widgets=has_widgets,
         page_meta=page.meta,
         meta_description=meta_desc,
         og_title=page.title or site.config.site_title,

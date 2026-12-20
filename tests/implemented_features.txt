@@ -69,3 +69,6 @@ mermaid_click_safety
 design_system
 design_tokens
 theme_contrast_lint
+widgets
+widget_escaping
+widget_policy
