@@ -5,7 +5,33 @@ order: 16
 
 # Maintaining md2site
 
-Subsystem notes for future maintainers: how each piece works, how to test it, sharp edges, and pinned assets.
+`md2site` is **feature-complete and in maintenance mode**. See [STATE.md](STATE.md) for the current snapshot, [stability.md](stability.md) for frozen vs experimental surfaces, and [resuming-with-an-agent.md](resuming-with-an-agent.md) for opening prompts.
+
+## Orientation (Pipeline → Modules)
+
+`scan` (`scanner.py`, `nav.py`) → `parse` (`markdown.py`, `ext_codenotes.py`, `mermaid_ext.py`) → `index` (`titles.py`, `slug.py`, `links.py`) → `resolve` (`links.py`, `wikilinks.py`, `ext_designsystem.py`, `widgets.py`) → `render` (`render.py`, `templates/`) → `emit` (`assets.py`, `search.py`, `build.py`).
+
+## Run Everything
+
+```bash
+.venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests   # ~1 s
+.venv/bin/pytest -q                                                          # ~25 s
+.venv/bin/pytest -m stress tests/stress/test_redos.py tests/stress/test_widgets_stress.py -q
+.venv/bin/md2site build docs --out /tmp/md2site-docs-check --strict          # ~1.2 s
+```
+
+Optional: `.venv/bin/pytest -m browser tests/browser/test_widget_isolation.py` (requires `.[browser]` + Playwright).
+
+## Routine Chores
+
+- **Vendored Mermaid/KaTeX:** wait ≥ 14 days after upstream release; update file in `src/md2site/static/vendor/`; update version, source URL, SHA-256, and date in `THIRD_PARTY_LICENSES.md`; re-run `test_mermaid_ext.py` and `test_stability_and_contracts.py`.
+- **Adding a diagnostic code:** add to `diagnostics_catalog.py`, re-export in `diagnostics.py`, regenerate `docs/diagnostics.md` and `docs/stability.md`.
+- **Adding a component:** add to `components.py`, regenerate `docs/components.md`, add contract golden under `tests/contracts/` + `contracts.lock`.
+- **Adding a config key:** add to `config.py` + `config_schema.py`, regenerate `docs/schema/config.schema.json` and `docs/stability.md`.
+- **Release:** bump `__version__` in `src/md2site/__init__.py`, update `CHANGELOG.md`, run full verification + wheel build (`python -m build`), tag `vX.Y.Z`, push tags.
+- **Security response:** reproduce privately per `SECURITY.md`, patch without weakening sandbox/CSP/escaping invariants, add regression tests, publish advisory + patch release.
+
+## Subsystems
 
 ## Code annotations (`ext_codenotes.py`)
 
