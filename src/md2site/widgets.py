@@ -363,6 +363,31 @@ def render_widget_html(
     )
 
 
+def find_widget_lint_hints(body: str, spec: WidgetSpec) -> list[str]:
+    """Return bounded advisory lint hints (emitted as ``MD2S030`` info) for widget source."""
+    hints: list[str] = []
+    low = body.lower()
+    if any(
+        tok in low for tok in ("localstorage", "sessionstorage", "indexeddb", "document.cookie")
+    ):
+        hints.append("browser storage API detected in widget; use md2site.setState() instead")
+    if any(tok in low for tok in ("fetch(", "xmlhttprequest", "websocket", "new image")):
+        hints.append("network API detected in widget; blocked by widget CSP (connect-src 'none')")
+    if "url(" in low and ("http://" in low or "https://" in low):
+        hints.append("remote URL in CSS url() detected in widget; blocked by widget CSP")
+    if "<form" in low and "forms" not in spec.permissions:
+        hints.append("<form> used without permissions=forms; form actions are also blocked by CSP")
+    if any(tok in low for tok in ("window.open", "alert(", "confirm(", "prompt(")):
+        hints.append("popup/modal API detected in widget; not available in the sandbox")
+    if "<link" in low:
+        hints.append("<link> tag in widget; external stylesheets are blocked by widget CSP")
+    if "<base" in low:
+        hints.append("<base> tag in widget; blocked by widget CSP (base-uri 'none')")
+    if "<script" in low and "src=" in low:
+        hints.append("<script src=...> in widget; external scripts are blocked by widget CSP")
+    return hints
+
+
 def expand_widgets(site: Any, engine: Any) -> bool:
     """Expand ``widget`` fence tokens across ``site.pages``."""
     config: Config = site.config
@@ -457,6 +482,16 @@ def expand_widgets(site: Any, engine: Any) -> bool:
                         line=line,
                         message=(f"Remote resource URL in widget will be blocked by CSP: {url}"),
                         target=url,
+                    )
+                )
+            for hint in find_widget_lint_hints(eff_body, spec):
+                site.diagnostics.append(
+                    Diagnostic(
+                        level="info",
+                        code=MD2S030,
+                        file=page_rel,
+                        line=line,
+                        message=hint,
                     )
                 )
 

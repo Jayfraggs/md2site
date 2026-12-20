@@ -257,3 +257,61 @@ console.log('OK');
 def test_parse_widget_info_empty() -> None:
     params, errors = parse_widget_info("   ")
     assert params == {} and errors == []
+
+
+def test_widget_lint_hints() -> None:
+    from md2site.widgets import WidgetSpec, find_widget_lint_hints
+
+    spec = WidgetSpec()
+    body = (
+        "<form><base href='/'><link rel='stylesheet' href='x.css'>"
+        "<script src='https://evil.example/a.js'></script>"
+        "<script>localStorage.setItem('a','1');fetch('https://e.test');"
+        "window.open('https://e.test');</script>"
+        "<style>body{background:url(https://e.test/a.png)}</style></form>"
+    )
+    hints = find_widget_lint_hints(body, spec)
+    joined = "\n".join(hints)
+    assert "md2site.setState()" in joined
+    assert "connect-src 'none'" in joined
+    assert "CSS url()" in joined
+    assert "permissions=forms" in joined
+    assert "popup/modal" in joined
+    assert "<link>" in joined
+    assert "<base>" in joined
+    assert "<script src=...>" in joined
+
+    # With permissions=forms, <form> hint is suppressed.
+    spec_forms = WidgetSpec(permissions=("forms",))
+    assert not any("permissions=forms" in h for h in find_widget_lint_hints("<form>", spec_forms))
+
+
+def test_parse_stored_state_hardening_via_node() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    js_path = (
+        Path(__file__).resolve().parent.parent / "src" / "md2site" / "static" / "js" / "widgets.js"
+    )
+    script = f"""
+global.window = {{ addEventListener() {{}} }};
+global.document = {{
+  readyState: 'loading',
+  addEventListener() {{}},
+  querySelectorAll() {{ return []; }}
+}};
+require({json.dumps(str(js_path))});
+const w = window.md2siteWidgets;
+const assert = (c, m) => {{ if (!c) {{ console.error('FAIL:', m); process.exit(1); }} }};
+const ok = w.parseStoredState('{{"a":1,"nested":{{"b":"hi"}}}}', 1024);
+assert(ok.ok === true && ok.value.a === 1, 'valid stored state');
+assert(Object.getPrototypeOf(ok.value) === null, 'null proto');
+assert(Object.getPrototypeOf(ok.value.nested) === null, 'nested null proto');
+assert(w.parseStoredState('not json', 1024).ok === false, 'corrupt json');
+assert(w.parseStoredState('x'.repeat(2000), 1024).ok === false, 'oversized');
+assert(w.parseStoredState('{{"__proto__":{{"polluted":1}}}}', 1024).ok === false, 'proto key');
+console.log('OK');
+"""
+    proc = subprocess.run([node, "-e", script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert "OK" in proc.stdout
