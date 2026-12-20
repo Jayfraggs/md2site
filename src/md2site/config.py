@@ -222,6 +222,14 @@ class TablesConfig:
 
 
 @dataclass(frozen=True)
+class CodeNotationConfig:
+    """Configuration for per-line code annotation markers and numbered notes."""
+
+    markers: bool = True
+    notes: bool = True
+
+
+@dataclass(frozen=True)
 class ChartsConfig:
     """Configuration for build-time SVG charts."""
 
@@ -361,6 +369,7 @@ class Config:
     interactive_tasks: str = "opt-in"
     glossary: str = ""
     tables: TablesConfig = field(default_factory=TablesConfig)
+    code_notation: CodeNotationConfig = field(default_factory=CodeNotationConfig)
     charts: ChartsConfig = field(default_factory=ChartsConfig)
     inline_svg: InlineSvgConfig = field(default_factory=InlineSvgConfig)
     artifacts: ArtifactsConfig = field(default_factory=ArtifactsConfig)
@@ -466,6 +475,7 @@ def default_config_dict() -> dict[str, Any]:
         "interactive_tasks": "opt-in",
         "glossary": "",
         "tables": {"sortable_max_rows": 5000},
+        "code_notation": {"markers": True, "notes": True},
         "charts": {"max_points": 5000, "max_per_page": 200},
         "inline_svg": {"enabled": True, "max_kb": 256, "trust": False},
         "artifacts": {
@@ -882,6 +892,13 @@ def load_config(
     if sortable_max_rows < 0:
         raise ConfigError("Invalid value for 'tables.sortable_max_rows': must be >= 0")
     tables_cfg = TablesConfig(sortable_max_rows=sortable_max_rows)
+    code_notation_dict = merged["code_notation"]
+    if not isinstance(code_notation_dict, dict):
+        raise ConfigError("Invalid value for 'code_notation': expected object")
+    code_notation_cfg = CodeNotationConfig(
+        markers=_require_bool(code_notation_dict, "markers", "code_notation"),
+        notes=_require_bool(code_notation_dict, "notes", "code_notation"),
+    )
     charts_dict = merged["charts"]
     if not isinstance(charts_dict, dict):
         raise ConfigError("Invalid value for 'charts': expected object")
@@ -1354,6 +1371,7 @@ def load_config(
         interactive_tasks=interactive_tasks,
         glossary=glossary_path,
         tables=tables_cfg,
+        code_notation=code_notation_cfg,
         charts=charts_cfg,
         inline_svg=inline_svg_cfg,
         artifacts=artifacts_cfg,

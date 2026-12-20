@@ -14,6 +14,7 @@ from md2site import (
     aliases,
     attrs,
     chartmath,
+    ext_codenotes,
     ext_components,
     foreign,
     frontmatter,
@@ -193,6 +194,18 @@ REGISTERED_REGEX_TESTS: dict[str, list[tuple[Callable[[str], object], Callable[[
     ],
     "chartmath.py:_DECIMAL_RE": [
         (chartmath._DECIMAL_RE.match, lambda n: ("1" * n) + "." + ("2" * n) + "e!"),
+    ],
+    "ext_codenotes.py:_ESCAPED_MARKER_RE": [
+        (
+            lambda s: ext_codenotes._ESCAPED_MARKER_RE.sub("[!code", s),
+            lambda n: ("[!code " * max(1, n // 7)) + "x",
+        ),
+    ],
+    "ext_codenotes.py:_MARKER_RE": [
+        (ext_codenotes._MARKER_RE.finditer, lambda n: ("[!code " * max(1, n // 7)) + "x"),
+    ],
+    "ext_codenotes.py:_NOTE_REF_RE": [
+        (ext_codenotes._NOTE_REF_RE.finditer, lambda n: ("(1" * max(1, n // 2)) + "!"),
     ],
     "ext_components.py:_CHIP_ENTRY_RE": [
         (ext_components._CHIP_ENTRY_RE.match, lambda n: ("a/" * max(1, n // 2)) + ":12-!"),

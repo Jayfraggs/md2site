@@ -44,6 +44,8 @@ Generated from `templates_pack/index.toml` and `components.py`. Use `md2site new
 - **`artifact_embed`** (artifact): `artifacts.mode: embed (default) or standalone`
 - **`gallery`** (container): `::: gallery from=DIR [group=tag|folder|status|none][sort=title|date|order|path] [limit=N] [cols=N]`
 - **`components`** (umbrella): `Umbrella feature covering all v0.5 structural and inline components`
+- **`code_markers`** (fence): `Trailing comment [!code highlight|++|--|warning|error|focus[:N]]`
+- **`code_notes`** (fence): `Trailing comment (N) (1-99) immediately followed by an ordered list`
 
 ## Conventions That Make Pages Good
 

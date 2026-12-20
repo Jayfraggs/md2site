@@ -37,6 +37,8 @@ Run `md2site components` for a terminal summary or `md2site components <NAME> --
 | [`artifact_embed`](#artifact-embed) | `shipped` | `must` | `artifact` | no | 0.5.0 |
 | [`gallery`](#gallery) | `shipped` | `must` | `container` | no | 0.5.0 |
 | [`components`](#components) | `shipped` | `must` | `umbrella` | no | 0.5.0 |
+| [`code_markers`](#code-markers) | `shipped` | `must` | `fence` | no | 0.6.0 |
+| [`code_notes`](#code-notes) | `shipped` | `must` | `fence` | yes | 0.6.0 |
 
 ## Details
 
@@ -502,4 +504,43 @@ Example:
 # Components
 
 [Ready]{.badge .success}
+````
+
+### code_markers {#code-markers}
+
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `false` · **Since:** `0.6.0`
+
+- **Syntax:** `Trailing comment [!code highlight|++|--|warning|error|focus[:N]]`
+- **Rendered contract:** `<div class="code-block" data-notation="true"><span class="code-line" data-kind="add">...</span></div>`
+- **Config keys:** `code_notation.markers`, `max_highlight_bytes`
+- **Accessibility:** Gutter symbols with alt text and forced-colors/print support; never colour-only.
+- **Search text:** markers stripped; code excluded
+
+Example:
+
+````markdown
+```ts
+const a = 1; // [!code ++]
+const b = 2; // [!code --]
+```
+````
+
+### code_notes {#code-notes}
+
+**Status:** `shipped` · **Tier:** `must` · **Kind:** `fence` · **Needs JS:** `true` · **Since:** `0.6.0`
+
+- **Syntax:** `Trailing comment (N) (1-99) immediately followed by an ordered list`
+- **Rendered contract:** `<div class="code-annotated"><div class="code-block" data-notation="true">...<span class="code-note-ref" data-note="1">1</span>...</div><ol class="code-notes"><li id="...-note-1">...</li></ol></div>`
+- **Config keys:** `code_notation.notes`
+- **Accessibility:** Ordered list remains visible without JS/in print; popovers manage focus and Esc.
+- **Search text:** note list text included
+
+Example:
+
+````markdown
+```js
+const retries = 3; // (1)
+```
+
+1. Maximum retry attempts.
 ````

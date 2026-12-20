@@ -60,7 +60,7 @@ def test_component_catalog_completeness() -> None:
         assert comp.contract.strip()
         assert comp.a11y.strip()
         assert comp.search_text.strip()
-        assert comp.since == "0.5.0"
+        assert comp.since in ("0.5.0", "0.6.0")
 
 
 def test_docs_components_in_sync_with_catalog() -> None:

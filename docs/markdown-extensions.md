@@ -217,3 +217,30 @@ Attach `{ .inline }` to a local `.svg` image (`![Alt text](figs/diagram.svg "Cap
 ## Cards (`::: cards`) & Galleries (`::: gallery`) {#cards}
 
 Use `::: cards [cols=N]` with a bullet list (`- [Title](target.md) Description`) to render a responsive `<div class="cards">` grid (items without a leading link render as `<div class="card">`). Use `::: gallery from=DIR [group=tag|folder|status|none]` to generate a grouped card grid over pages and HTML artifacts (see [Galleries](galleries.md)).
+
+## Code Annotations (`[!code ...]` & `(N)` Notes) {#code-annotations}
+
+Attach per-line visual markers inside trailing code comments (detected via Pygments comment tokens so strings and template literals stay untouched). Supported kinds: `highlight`, `++` (added), `--` (removed), `warning`, `error`, and `focus` (optional `:N` range, e.g. `++:3`). Escape literal markers with `[\!code ++]` (printed as `[!code ++]`).
+
+```ts
+const keep = true; // [\!code highlight]
+const added = 1; // [\!code ++]
+const removed = 2; // [\!code --]
+```
+
+Live example (copying omits removed lines, markers, and line numbers; `llms.txt` and **Copy as Markdown** keep the original source):
+
+```ts
+const base = 1; // [!code highlight]
+const added = 2; // [!code ++]
+const old = 3; // [!code --]
+const warn = 4; // [!code warning]
+```
+
+To attach **numbered notes**, put `(1)`–`(99)` in a trailing comment and place an ordered list immediately after the code block:
+
+```js
+const retries = 3; // (1)
+```
+
+1. Maximum retry attempts before failing.

@@ -477,6 +477,41 @@ COMPONENTS: tuple[Component, ...] = (
         since="0.5.0",
         status="shipped",
     ),
+    Component(
+        name="code_markers",
+        tier="must",
+        kind="fence",
+        syntax="Trailing comment [!code highlight|++|--|warning|error|focus[:N]]",
+        example="```ts\nconst a = 1; // [!code ++]\nconst b = 2; // [!code --]\n```",
+        contract=(
+            '<div class="code-block" data-notation="true"><span class="code-line"'
+            ' data-kind="add">...</span></div>'
+        ),
+        config_keys=("code_notation.markers", "max_highlight_bytes"),
+        needs_js=False,
+        a11y="Gutter symbols with alt text and forced-colors/print support; never colour-only.",
+        search_text="markers stripped; code excluded",
+        since="0.6.0",
+        status="shipped",
+    ),
+    Component(
+        name="code_notes",
+        tier="must",
+        kind="fence",
+        syntax="Trailing comment (N) (1-99) immediately followed by an ordered list",
+        example="```js\nconst retries = 3; // (1)\n```\n\n1. Maximum retry attempts.",
+        contract=(
+            '<div class="code-annotated"><div class="code-block" data-notation="true">'
+            '...<span class="code-note-ref" data-note="1">1</span>...</div>'
+            '<ol class="code-notes"><li id="...-note-1">...</li></ol></div>'
+        ),
+        config_keys=("code_notation.notes",),
+        needs_js=True,
+        a11y="Ordered list remains visible without JS/in print; popovers manage focus and Esc.",
+        search_text="note list text included",
+        since="0.6.0",
+        status="shipped",
+    ),
 )
 
 COMPONENTS_BY_NAME: dict[str, Component] = {c.name: c for c in COMPONENTS}

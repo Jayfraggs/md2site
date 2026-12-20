@@ -121,6 +121,46 @@
     onDone(fallbackCopy(text));
   }
 
+  function extractCodeCopyText(block, pre) {
+    if (block && block.getAttribute("data-notation") === "true") {
+      var lines = pre.querySelectorAll(".code-line");
+      var kept = [];
+      for (var i = 0; i < lines.length; i++) {
+        var ln = lines[i];
+        if (ln.getAttribute("data-kind") === "remove") {
+          continue;
+        }
+        var lc = ln.cloneNode(true);
+        var strip = lc.querySelectorAll(".code-note-ref, .code-ln");
+        for (var j = 0; j < strip.length; j++) {
+          if (strip[j].parentNode) {
+            strip[j].parentNode.removeChild(strip[j]);
+          }
+        }
+        kept.push(lc.textContent || "");
+      }
+      var joined = kept.join("\n");
+      var rawText = pre.textContent || "";
+      if (kept.length > 0 && rawText.charAt(rawText.length - 1) === "\n") {
+        joined += "\n";
+      }
+      return joined;
+    }
+    var codeEl = pre.querySelector("code");
+    var source = codeEl || pre;
+    var clone = source.cloneNode(true);
+    var lns = clone.querySelectorAll(".code-ln");
+    for (var k = 0; k < lns.length; k++) {
+      if (lns[k].parentNode) {
+        lns[k].parentNode.removeChild(lns[k]);
+      }
+    }
+    return clone.textContent || "";
+  }
+
+  window.md2site = window.md2site || {};
+  window.md2site.extractCodeCopyText = extractCodeCopyText;
+
   function initCopyButtons() {
     var blocks = document.querySelectorAll(".code-block");
     for (var i = 0; i < blocks.length; i++) {
@@ -140,16 +180,7 @@
 
         var timerId = null;
         btn.addEventListener("click", function () {
-          var codeEl = pre.querySelector("code");
-          var source = codeEl || pre;
-          var clone = source.cloneNode(true);
-          var lns = clone.querySelectorAll(".code-ln");
-          for (var k = 0; k < lns.length; k++) {
-            if (lns[k].parentNode) {
-              lns[k].parentNode.removeChild(lns[k]);
-            }
-          }
-          var text = clone.textContent || "";
+          var text = extractCodeCopyText(block, pre);
           copyText(text, function (ok) {
             if (!ok) {
               btn.textContent = "Failed";

@@ -936,15 +936,45 @@ def _make_fence_renderer(
             else "code-block"
         )
 
+        cn_meta = (token.meta or {}).get("codenotes")
+        if cn_meta is not None and cn_meta.has_notation:
+            from md2site.ext_codenotes import render_annotated_code_block
+
+            title_html = (
+                f'<div class="code-title">{html.escape(meta.title)}</div>\n'
+                if meta.title is not None
+                else ""
+            )
+            return render_annotated_code_block(
+                cn_meta,
+                cb_cls=cb_cls,
+                id_attr=id_attr,
+                escaped_lang=escaped_lang,
+                lexer=lexer,
+                formatter=formatter,
+                hl_intervals=meta.hl_intervals,
+                line_numbers=meta.line_numbers,
+                line_start=meta.line_start,
+                title_html=title_html,
+                id_prefix=str((token.meta or {}).get("codenotes_id_prefix", "cn")),
+                clamped_line_set_fn=clamped_line_set,
+            )
+
+        code_content = (
+            cn_meta.cleaned_code
+            if (cn_meta is not None and cn_meta.unescaped_only)
+            else token.content
+        )
+
         # Keep existing byte-identical output for plain fences with no extra metadata
         if not meta.title and not meta.hl_intervals and not meta.line_numbers:
             if lexer is not None:
-                highlighted = highlight(token.content, lexer, formatter)
+                highlighted = highlight(code_content, lexer, formatter)
                 return (
                     f'<div class="{cb_cls}"{id_attr} data-lang="{escaped_lang}">'
                     f"{highlighted}</div>\n"
                 )
-            escaped_code = html.escape(token.content, quote=False)
+            escaped_code = html.escape(code_content, quote=False)
             return (
                 f'<div class="{cb_cls}"{id_attr} data-lang="{escaped_lang}">'
                 f"<pre><code>{escaped_code}</code></pre></div>\n"
@@ -966,10 +996,10 @@ def _make_fence_renderer(
         line_start = meta.line_start if meta.line_start is not None else 1
 
         if lexer is not None:
-            highlighted = highlight(token.content, lexer, formatter)
+            highlighted = highlight(code_content, lexer, formatter)
             if meta.hl_intervals or meta.line_numbers:
-                num_lines = token.content.count("\n") + (
-                    1 if token.content and not token.content.endswith("\n") else 0
+                num_lines = code_content.count("\n") + (
+                    1 if code_content and not code_content.endswith("\n") else 0
                 )
                 hl_set = clamped_line_set(meta.hl_intervals, num_lines)
                 highlighted = _decorate_pygments_html(
@@ -981,7 +1011,7 @@ def _make_fence_renderer(
             body_html = highlighted
         else:
             body_html = _render_plain_lines(
-                token.content,
+                code_content,
                 meta.hl_intervals,
                 line_numbers=meta.line_numbers,
                 line_start=line_start,
@@ -1014,6 +1044,9 @@ def make_engine(config: Config) -> MarkdownIt:
             "md2site_site_id": config.site_id,
             "md2site_charts_max_points": config.charts.max_points,
             "md2site_charts_max_per_page": config.charts.max_per_page,
+            "md2site_code_notation_markers": config.code_notation.markers,
+            "md2site_code_notation_notes": config.code_notation.notes,
+            "md2site_max_highlight_bytes": config.max_highlight_bytes,
         },
     ).enable(["table", "strikethrough"])
     md.use(front_matter_plugin)
@@ -1576,6 +1609,22 @@ def parse(
             trusted_mdx_tags=mdx_trusted_tags,
         )
 
+    codenote_diags: list[Diagnostic] = []
+    codenotes_needs_js = False
+    markers_enabled = bool(engine.options.get("md2site_code_notation_markers", True))
+    notes_enabled = bool(engine.options.get("md2site_code_notation_notes", True))
+    if (markers_enabled or notes_enabled) and any(t.type == "fence" for t in tokens):
+        from md2site.ext_codenotes import transform_codenote_tokens
+
+        codenote_diags, codenotes_needs_js = transform_codenote_tokens(
+            tokens,
+            file_rel=page_rel_str,
+            markers_enabled=markers_enabled,
+            notes_enabled=notes_enabled,
+            max_highlight_bytes=int(engine.options.get("md2site_max_highlight_bytes", 262144)),
+            parse_fence_info=parse_fence_info,
+        )
+
     page.tokens = tokens
     page.headings = env["headings"]
     page.text = _extract_plain_text(tokens)
@@ -1583,6 +1632,7 @@ def parse(
         any(t.type == "step_open" for t in tokens)
         or env.get("_md2s_needs_components_js")
         or abbr_wrapped
+        or codenotes_needs_js
     ):
         page.needs.add("components-js")
         page.meta["_needs"] = sorted(page.needs)
@@ -1594,7 +1644,13 @@ def parse(
 
             page.tags = expand_tag_hierarchy((*page.tags, *inline_tags))
 
-    parse_diags: list[Diagnostic] = [*mdx_diags, *obs_comment_diags, *sanitize_diags, *abbr_diags]
+    parse_diags: list[Diagnostic] = [
+        *mdx_diags,
+        *obs_comment_diags,
+        *sanitize_diags,
+        *abbr_diags,
+        *codenote_diags,
+    ]
     if is_obsidian:
         from md2site.obsidian import UNSUPPORTED_QUERY_LANGS
 
