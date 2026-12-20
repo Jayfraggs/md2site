@@ -57,6 +57,7 @@
 | Browser engine quirk in `srcdoc` CSP inheritance under `csp: true` | Low | High | **Eliminated** (widgets disabled when `csp: true` until tested across all 3 engines) |
 | Prototype pollution via state JSON | Low | High | **Mitigated** (recursive key blocklist + depth cap + `JSON.parse` validation on host) |
 | Host storage quota exhaustion (`localStorage`) | Low | Low | **Mitigated** (per-widget `state_max_kb` cap + silent degradation on quota/private-mode errors) |
+| Widget self-frame navigation (`<meta http-equiv="refresh">`, `location.assign`) | Low | Low | **Accepted with mitigation** (verified across Chromium/Firefox/WebKit: `sandbox="allow-scripts"` permits the iframe to navigate *itself*, never `top`, and cannot read host DOM/cookies/storage to exfiltrate; build emits `MD2S030` lint hint) |
 | Widget fails to start or hangs before handshake | Medium | Low | **Mitigated** (5 s watchdog shows "Widget did not start" with Reload button) |
 
 ## Maintenance Review Checklist

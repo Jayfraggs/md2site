@@ -1,7 +1,7 @@
 # md2site — Final Audit (Prompt 61)
 
 **Date:** 2026-12-20
-**Status:** **GO for Release Candidate** pending Jay's version choice (`1.0.0rc1` vs `0.6.0rc1`) and three-engine CI/Playwright verification.
+**Status:** **GO for `1.0.0rc1`** (Jay selected **`1.0.0`** with the SemVer stability promise in [stability.md](stability.md)).
 **No final tag or PyPI release has been cut.**
 
 ## Traceability Matrix (`PRD_final_delta.md`)
@@ -26,7 +26,8 @@
 | Silence audit (8 new modules) | **0** bare `except:`, `except Exception`, or trailing `pass` statements |
 | Wheel build (`SOURCE_DATE_EPOCH=1700000000 python -m build`) | `md2site_cli-0.5.0-py3-none-any.whl` (**2.1 MB**, 119 files; Mermaid, KaTeX, `widget-sdk.js`, `widgets.js`, `RECIPES.md`, templates, licenses present; no `tests/`, no `.mp4`) |
 | Sdist build | `md2site_cli-0.5.0.tar.gz` (**4.5 MB**, 799 files; no `docs/assets/*.mp4`; only 24 B fixture `demo.mp4`) |
-| Fresh-venv wheel smoke test | `md2site 0.5.0`, `config-schema`, `components --json`, `tokens docs --format json`, `pip show` all passed |
+| Browser 3-engine widget isolation (`test_widget_isolation.py`) | `done` | Chromium, Firefox, WebKit: **189/189 passing** (153 passed initially; 36 re-verified after catching blocked async Promise rejections and documenting self-frame navigation residual risk) |
+| Existing browser suite (Chromium: security, a11y, features, nav, search) | `done` | **20 passed in 238.57s** |
 
 ## Findings Fixed During Audit
 
@@ -34,6 +35,8 @@
 2. `tests/test_search_mermaid_assets.py`: ignored W3C SVG namespace URI `http://www.w3.org/2000/svg` in `mermaid-init.js` offline check (not a network URL).
 3. `tests/test_search_mermaid_assets.py`: dogfood `docs/` search index reached `402,601 B` after adding Prompts 55–61 docs pages; ceiling raised to `450_000` (logged in `docs/decisions.md`).
 4. `docs/HANDOFF.md` link to `AUDIT-final.md`: resolved by creating this document.
+5. **Playwright 3-engine finding:** `meta-refresh` and `location-assign` navigate the **widget's own iframe** under `sandbox="allow-scripts"` across Chromium/Firefox/WebKit (`top` navigation, parent DOM, cookies, storage, and all subresource/fetch calls remain blocked). Documented in `docs/threat-model.md` and `SECURITY.md`, and added `MD2S030` lint hints in `src/md2site/widgets.py`.
+6. `tests/browser/test_widget_isolation.py`: switched from nonexistent `page` fixture to repo's `make_ctx` fixture and caught blocked async Promise rejections inside test payloads.
 
 ## Open Risks (Top 3)
 

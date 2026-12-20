@@ -1,6 +1,6 @@
 # Stability Policy
 
-## Stability Promise (`{{VERSION}}`)
+## Stability Promise (`1.0.0`)
 
 Covered by SemVer from the release that carries the promise: CLI commands/flags/exit codes · `md2site.config.json` keys (types, defaults, validation) · front-matter keys · diagnostic **codes and meanings** and the `check --json`/`doctor --json`/`components --json` schemas (`"version": 1`, additive-only) · Markdown extension **syntax** · the **markup contracts** (class names and documented `data-*` attributes) · generated filenames (`assets/…` paths documented as stable). **Not covered:** the Python import API (only `md2site.__version__` and `md2site.cli.main`), cache/baseline file formats, CSS/JS internals, experimental items (widgets, `--jobs`, CSP interplay), vendored library versions.
 

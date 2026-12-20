@@ -32,3 +32,4 @@ Sandboxed widgets run in opaque-origin iframes (`sandbox="allow-scripts"`, no `a
 - **CPU/memory exhaustion inside a widget frame:** mitigated with `loading="lazy"` and a host **Reload widget** button; browsers cannot hard-cap per-iframe CPU inside a tab.
 - **Visual deception inside the frame rectangle:** mitigated by the host-owned title, border, toolbar, and inspectable **Source** disclosure.
 - **Site CSP interplay (`csp: true`):** widgets are disabled with `MD2S030` whenever site-level CSP is enabled.
+- **Self-frame navigation (`<meta http-equiv="refresh">`, `location.assign`):** `sandbox="allow-scripts"` permits a widget iframe to navigate *itself* (verified on Chromium/Firefox/WebKit); top-window navigation, parent DOM, cookies, storage, and all subresource/fetch network calls remain blocked. Build-time `MD2S030` hints flag these patterns.

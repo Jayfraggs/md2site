@@ -385,6 +385,15 @@ def find_widget_lint_hints(body: str, spec: WidgetSpec) -> list[str]:
         hints.append("<base> tag in widget; blocked by widget CSP (base-uri 'none')")
     if "<script" in low and "src=" in low:
         hints.append("<script src=...> in widget; external scripts are blocked by widget CSP")
+    if "http-equiv" in low and "refresh" in low:
+        hints.append(
+            "<meta http-equiv=refresh> in widget; can navigate the iframe itself away from srcdoc"
+        )
+    if any(tok in low for tok in ("location.assign", "location.replace", "location.href")):
+        hints.append(
+            "location navigation in widget; top is blocked by sandbox, "
+            "but self-frame navigation is allowed by browsers"
+        )
     return hints
 
 

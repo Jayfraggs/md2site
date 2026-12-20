@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0rc1] - 2026-12-20
+
 ### Added
 
 - Per-line code annotations (`src/md2site/ext_codenotes.py`, `code_notation: {"markers": true, "notes": true}`): `[!code highlight|++|--|warning|error|focus[:N]]` markers via Pygments comment tokens (with bounded quote-aware fallback for lexers missing or over `max_highlight_bytes`), `[\!code ...]` escaping, numbered `(1)`–`(99)` note callouts paired with a trailing ordered list, progressive-enhancement popovers in `components.js`, `app.js` `extractCodeCopyText` skipping `remove` lines/markers/line numbers, and `MD2S028`–`MD2S031` diagnostic catalog definitions + `docs/maintaining.md`.

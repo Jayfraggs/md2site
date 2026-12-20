@@ -1,13 +1,13 @@
 # Release Candidate Soak Checklist
 
-Use this checklist during the **one-week soak** on the release candidate (`1.0.0rc1` or `0.6.0rc1`, pending Jay's version choice).
+Use this checklist during the **one-week soak** on `1.0.0rc1` before tagging final `1.0.0`.
 
 ## Install the RC in a Clean Environment
 
 ```bash
-pipx install --pip-args="--pre" md2site-cli==<RC_VERSION>
+pipx install --pip-args="--pre" md2site-cli==1.0.0rc1
 # or
-uvx --from "md2site-cli==<RC_VERSION>" md2site --version
+uvx --from "md2site-cli==1.0.0rc1" md2site --version
 ```
 
 ## Real-World Soak (3 Documentation Sets)
