@@ -267,6 +267,40 @@ def test_refuses_unsafe_output_dir(tmp_path: Path) -> None:
             clean_stale_files(bad_out, [], cfg)
 
 
+def test_clean_stale_files_reaps_dead_tmp_and_preserves_live_tmp(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    out_dir = docs / "_site"
+    docs.mkdir(parents=True)
+    out_dir.mkdir(parents=True)
+    cfg = Config(docs_dir=docs, output_dir=out_dir, repo_root=repo)
+
+    # Spawn and wait on a tiny child process to guarantee a dead PID on POSIX.
+    dead_proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead_pid = dead_proc.pid
+    dead_proc.wait(timeout=10)
+
+    dead_tmp = out_dir / f".tmp.{dead_pid}.12345"
+    live_tmp = out_dir / f".tmp.{os.getpid()}.12345"
+    other_tmp = out_dir / ".tmp.custom"
+    dead_tmp.write_bytes(b"orphaned")
+    live_tmp.write_bytes(b"inflight")
+    other_tmp.write_bytes(b"unknown")
+
+    removed = clean_stale_files(out_dir, [], cfg)
+    if os.name == "posix":
+        assert dead_tmp in removed
+        assert not dead_tmp.exists()
+    else:
+        assert dead_tmp.exists()
+    assert live_tmp.exists()
+    assert other_tmp.exists()
+
+
 def test_new_js_has_no_fetch_or_modules_or_cdns() -> None:
     js_dir = Path(__file__).resolve().parent.parent / "src" / "md2site" / "static" / "js"
     for name in ("search-core.js", "search.js", "mermaid-init.js"):

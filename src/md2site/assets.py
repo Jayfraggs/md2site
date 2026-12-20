@@ -236,6 +236,33 @@ def emit_copies(site: Site, out_dir: Path) -> list[Path]:
     return written
 
 
+def _is_live_tmp_file(name: str) -> bool:
+    """Return True if ``name`` is a ``.tmp.*`` file that must be preserved.
+
+    Orphaned ``.tmp.<pid>.<tid>`` files left behind when a build process is
+    killed (e.g. ``SIGKILL``) are safe to remove once ``<pid>`` is no longer
+    running. Unknown ``.tmp.*`` names and live PIDs are preserved so
+    concurrent builds never delete each other's in-flight writes.
+    """
+    if not name.startswith(".tmp."):
+        return False
+    parts = name.split(".")
+    if len(parts) != 4 or not parts[2].isdigit() or not parts[3].isdigit():
+        return True
+    if os.name != "posix":
+        return True
+    pid = int(parts[2])
+    if pid <= 0:
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def clean_stale_files(
     out_dir: Path,
     expected_rel_paths: Iterable[PurePosixPath | str],
@@ -273,7 +300,7 @@ def clean_stale_files(
                 dirs_bottom_up.append(e_path_str)
             elif (
                 (entry.is_file(follow_symlinks=False) or entry.is_symlink())
-                and not name.startswith(".tmp.")
+                and not _is_live_tmp_file(name)
                 and entry_rel_posix not in expected_set
             ):
                 ep = Path(e_path_str)
