@@ -1,2 +1,0 @@
-::: tip
-No closer here.

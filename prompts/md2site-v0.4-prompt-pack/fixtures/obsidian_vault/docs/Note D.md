@@ -1,3 +1,0 @@
-# Note D
-
-![[Note C]]

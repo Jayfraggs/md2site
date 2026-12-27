@@ -1,5 +1,0 @@
-# FAQ
-
-## Why md?
-
-Because.

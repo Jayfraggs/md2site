@@ -353,46 +353,6 @@
  },
  {
   "corpus": "docs",
-  "query": "in:prompts mermaid",
-  "expect_top3": [
-   "prompts/06_search_mermaid_assets.html"
-  ],
-  "category": "field"
- },
- {
-  "corpus": "docs",
-  "query": "in:prompts scaffold",
-  "expect_top3": [
-   "prompts/01_scaffold_and_cli_skeleton.html"
-  ],
-  "category": "field"
- },
- {
-  "corpus": "docs",
-  "query": "in:prompts markdown engine",
-  "expect_top3": [
-   "prompts/03_markdown_engine.html"
-  ],
-  "category": "field"
- },
- {
-  "corpus": "docs",
-  "query": "in:prompts link rewriter",
-  "expect_top3": [
-   "prompts/04_link_rewriter_and_diagnostics.html"
-  ],
-  "category": "field"
- },
- {
-  "corpus": "docs",
-  "query": "in:prompts final audit",
-  "expect_top3": [
-   "prompts/12_final_audit.html"
-  ],
-  "category": "field"
- },
- {
-  "corpus": "docs",
   "query": "diagnostics -stress",
   "expect_top3": [
    "diagnostics.html"
@@ -793,9 +753,7 @@
   "expect_top3": [
    "diagnostics.html"
   ],
-  "must_not_include": [
-   "prompts/04_link_rewriter_and_diagnostics.html"
-  ],
+  "must_not_include": [],
   "category": "negation"
  },
  {
