@@ -53,7 +53,7 @@ jobs:
           fi
 
       - name: Cache real-world stress corpora
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/md2site-stress
           key: stress-corpora-v1-${{ hashFiles('tests/stress/corpora.toml') }}
