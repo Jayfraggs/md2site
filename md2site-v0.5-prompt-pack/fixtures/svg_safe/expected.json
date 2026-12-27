@@ -1,0 +1,79 @@
+{
+ "name": "svg_safe",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "sanitize",
+   "config": {
+    "html_policy": "sanitize"
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "safe_svg",
+     "page": "svg.md",
+     "scope": "article",
+     "id": "safe-svg-survives",
+     "contains": [
+      "viewBox=\"0 0 120 40\"",
+      "<title>Safe box</title>",
+      "fill=\"#7c3aed\"",
+      "<rect",
+      "<text"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "safe_svg",
+     "page": "svg.md",
+     "scope": "article",
+     "id": "decorative-svg-hidden",
+     "contains": [
+      "aria-hidden=\"true\""
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "safe_svg",
+     "page": "svg.md",
+     "scope": "article",
+     "id": "hostile-svg-neutralized",
+     "not_contains": [
+      "onload",
+      "<script",
+      "alert(",
+      "foreignObject",
+      "<animate",
+      "javascript:",
+      "xlink:href",
+      "url(javascript",
+      "<use",
+      "data:image/svg+xml"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "safe_svg",
+     "id": "sanitizer-reports",
+     "contains_code": "MD2S021"
+    },
+    {
+     "type": "html",
+     "feature": "svg_figure",
+     "page": "svg.md",
+     "scope": "article",
+     "id": "inline-svg-figure",
+     "contains": [
+      "class=\"svg-figure\"",
+      "class=\"copy-svg\"",
+      "<title>Pipeline</title>",
+      "fill=\"var(--accent)\""
+     ],
+     "not_contains": [
+      "alert(1)"
+     ]
+    }
+   ]
+  }
+ ]
+}

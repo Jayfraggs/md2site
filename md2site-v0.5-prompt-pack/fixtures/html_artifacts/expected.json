@@ -1,0 +1,242 @@
+{
+ "name": "html_artifacts",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {
+    "artifacts": {
+     "paths": [
+      "artifacts/**"
+     ]
+    }
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "artifact_embed",
+     "page": "artifacts/triage.html",
+     "scope": "page",
+     "id": "embed-wrapper",
+     "regex": [
+      "<iframe[^>]*class=\"artifact-frame\"",
+      "sandbox=\"(?![^\"]*allow-same-origin)[^\"]*allow-scripts[^\"]*\"",
+      "<iframe[^>]*title=\"Cycle 14 triage\"",
+      "src=\"(\\./)?triage\\.raw\\.html\""
+     ],
+     "contains": [
+      "class=\"artifact-open\""
+     ]
+    },
+    {
+     "type": "link",
+     "feature": "artifact_embed",
+     "page": "artifacts/triage.html",
+     "text": "Open standalone",
+     "target": "artifacts/triage.raw.html"
+    },
+    {
+     "type": "html",
+     "feature": "artifact_embed",
+     "page": "artifacts/triage.raw.html",
+     "scope": "page",
+     "id": "raw-copy-intact",
+     "contains": [
+      "zebra-quartz-81",
+      "window.cfg"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "artifact_pages",
+     "page": "loose.html",
+     "scope": "page",
+     "id": "marker-opt-in-outside-paths",
+     "contains": [
+      "<iframe"
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "artifact_pages",
+     "id": "plain-html-stays-asset",
+     "absent": [
+      "plain.html",
+      "plain.raw.html"
+     ]
+    },
+    {
+     "type": "files",
+     "feature": "artifact_pages",
+     "id": "hidden-built-but-unlisted",
+     "exists": [
+      "artifacts/hidden.html"
+     ]
+    },
+    {
+     "type": "search_index",
+     "feature": "artifact_search",
+     "id": "artifacts-indexed",
+     "contains": [
+      "Cycle 14 triage",
+      "Planning board",
+      "Loose artifact",
+      "zebra-quartz-81"
+     ],
+     "not_contains": [
+      "Hidden draft",
+      "Plain helper"
+     ]
+    },
+    {
+     "type": "nav_order",
+     "feature": "artifact_pages",
+     "id": "artifacts-in-nav",
+     "page": "index.md",
+     "labels": [
+      "Cycle 14 triage",
+      "Planning board"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "artifact_pages",
+     "page": "index.md",
+     "scope": "page",
+     "id": "hidden-not-in-nav",
+     "not_contains": [
+      "Hidden draft"
+     ]
+    },
+    {
+     "type": "link",
+     "feature": "artifact_links",
+     "page": "index.md",
+     "text": "Triage results",
+     "target": "artifacts/triage.html",
+     "fragment": "results"
+    },
+    {
+     "type": "link",
+     "feature": "artifact_links",
+     "page": "index.md",
+     "text": "Other artifact",
+     "target": "artifacts/other.html"
+    },
+    {
+     "type": "link",
+     "feature": "artifact_links",
+     "page": "index.md",
+     "text": "Loose",
+     "target": "loose.html"
+    },
+    {
+     "type": "diagnostics",
+     "feature": "artifact_links",
+     "id": "artifact-diagnostics",
+     "exact": false,
+     "expect": [
+      {
+       "code": "MD2S001",
+       "file": "artifacts/triage.html",
+       "line": 14
+      },
+      {
+       "code": "MD2S005",
+       "file": "artifacts/triage.html",
+       "line": 15
+      },
+      {
+       "code": "MD2S002",
+       "file": "artifacts/triage.html",
+       "line": 17
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 4
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 6
+      }
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "artifact_links",
+     "id": "valid-links-quiet",
+     "absent": [
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 3
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 3
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 5
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 5
+      },
+      {
+       "code": "MD2S001",
+       "file": "index.md",
+       "line": 7
+      },
+      {
+       "code": "MD2S005",
+       "file": "index.md",
+       "line": 7
+      }
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "artifact_pages",
+     "id": "remote-resource-notice",
+     "contains_code": "MD2S023"
+    },
+    {
+     "type": "diagnostics",
+     "feature": "artifact_pages",
+     "id": "plain-html-notice",
+     "contains_code": "MD2S027"
+    },
+    {
+     "type": "html",
+     "feature": "gallery",
+     "page": "artifacts/index.md",
+     "scope": "article",
+     "id": "gallery-structure",
+     "regex": [
+      "<h2[^>]*>\\s*planning\\s*<span class=\"gallery-count\">2</span>",
+      "<h2[^>]*>\\s*editor\\s*<span class=\"gallery-count\">1</span>",
+      "href=\"(\\./)?triage\\.html\"",
+      "href=\"(\\./)?other\\.html\"",
+      "class=\"gallery-nav\""
+     ],
+     "count": {
+      "class=\"gallery-group\"": 2,
+      "class=\"card\"": 3
+     },
+     "contains": [
+      "class=\"gallery\""
+     ],
+     "not_contains": [
+      "Hidden draft"
+     ]
+    }
+   ]
+  }
+ ]
+}

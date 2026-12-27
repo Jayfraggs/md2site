@@ -1,0 +1,188 @@
+{
+ "name": "components_basic",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "html",
+     "feature": "badges",
+     "page": "badges.md",
+     "scope": "article",
+     "id": "badge-variants",
+     "contains": [
+      "<span class=\"badge badge-danger\">Blocking</span>",
+      "<span class=\"badge badge-neutral\">Nit</span>",
+      "<span class=\"badge badge-success\">safe</span>",
+      "<span class=\"badge badge-info\">worth a look</span>",
+      "<span class=\"badge badge-warning\">needs attention</span>",
+      "<span class=\"accent-text\">colored</span>",
+      "<span class=\"badge badge-neutral\">x</span>"
+     ],
+     "count": {
+      "class=\"badge badge-success\"": 2,
+      "class=\"badge badge-danger\"": 2
+     }
+    },
+    {
+     "type": "html",
+     "feature": "badges",
+     "page": "badges.md",
+     "scope": "article",
+     "id": "badge-safety-and-literals",
+     "not_contains": [
+      "onclick"
+     ],
+     "contains": [
+      "array[0]{x}",
+      "[just brackets]"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "tldr",
+     "page": "tldr_block.md",
+     "scope": "article",
+     "id": "tldr-container",
+     "regex": [
+      "<aside class=\"tldr\"[^>]*>\\s*<p class=\"tldr-title\">TL;DR</p>"
+     ],
+     "contains": [
+      "consumes a token"
+     ],
+     "not_contains": [
+      "::: tldr"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "tldr",
+     "page": "tldr_custom.md",
+     "scope": "article",
+     "id": "tldr-custom-title",
+     "regex": [
+      "class=\"tldr-title\">In short</p>"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "tldr",
+     "page": "tldr_front.md",
+     "scope": "article",
+     "id": "tldr-from-front-matter",
+     "regex": [
+      "</h1>\\s*<aside class=\"tldr\"",
+      "Front matter summary\\."
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "compare",
+     "page": "compare.md",
+     "scope": "article",
+     "id": "compare-structure",
+     "regex": [
+      "<div class=\"compare\" data-columns=\"3\"",
+      "class=\"compare-title\"[^>]*>Three approaches<"
+     ],
+     "count": {
+      "class=\"compare-option\"": 3,
+      "data-recommended=\"true\"": 1,
+      "class=\"compare-pros\"": 3,
+      "class=\"compare-cons\"": 3
+     },
+     "not_contains": [
+      "{ .recommended }"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "timeline",
+     "page": "timeline.md",
+     "scope": "article",
+     "id": "timeline-structure",
+     "regex": [
+      "<ol class=\"timeline\"",
+      "class=\"timeline-when\">14:02<",
+      "<time datetime=\"2026-12-02\"",
+      "class=\"timeline-title\"[^>]*>Incident timeline<"
+     ],
+     "count": {
+      "class=\"timeline-item\"": 5,
+      "data-level=\"danger\"": 1,
+      "data-level=\"success\"": 1
+     },
+     "not_contains": [
+      "{ .danger }"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "steps",
+     "page": "steps.md",
+     "scope": "article",
+     "id": "steps-structure",
+     "regex": [
+      "<ol class=\"steps\"",
+      "class=\"step-title\">Identify the caller<",
+      ">code/ratelimit\\.ts:21<",
+      "href=\"[^\"]*code/ratelimit\\.ts\""
+     ],
+     "count": {
+      "class=\"step\"": 3,
+      "<details": 3,
+      "class=\"file-chip\"": 2
+     }
+    },
+    {
+     "type": "diagnostics",
+     "feature": "steps",
+     "id": "steps-misuse",
+     "only_files": [
+      "steps_bad.md"
+     ],
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S025",
+       "file": "steps_bad.md",
+       "line": 3
+      }
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "cards",
+     "page": "cards.md",
+     "scope": "article",
+     "id": "cards-structure",
+     "regex": [
+      "<div class=\"cards\" data-columns=\"3\"",
+      "class=\"card-title\">Badges<",
+      "class=\"card-desc\">Inline status badges\\.<",
+      "href=\"(\\./)?badges\\.html\"",
+      "href=\"(\\./)?compare\\.html\""
+     ],
+     "count": {
+      "class=\"card\"": 3
+     }
+    },
+    {
+     "type": "diagnostics",
+     "feature": "components",
+     "id": "components-umbrella",
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S025",
+       "file": "steps_bad.md",
+       "line": 3
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

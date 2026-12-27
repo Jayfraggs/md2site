@@ -1,0 +1,103 @@
+{
+ "name": "mermaid_click",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "html",
+     "feature": "mermaid_links",
+     "page": "diagram.md",
+     "scope": "article",
+     "id": "links-resolved-at-build-time",
+     "regex": [
+      "<pre class=\"mermaid\"[^>]*data-links=\"[^\"]*&quot;A&quot;:[^\"]*steps\\.html#build",
+      "data-links=\"[^\"]*https://example\\.com/deploy"
+     ],
+     "not_contains": [
+      "click A",
+      "click C",
+      "click D"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "mermaid_click_safety",
+     "page": "diagram.md",
+     "scope": "article",
+     "id": "call-callbacks-rejected",
+     "not_contains": [
+      "alert(1)",
+      "click B"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "mermaid_click_safety",
+     "page": "assets/mermaid-init.js",
+     "scope": "page",
+     "id": "security-level-stays-strict",
+     "contains": [
+      "strict"
+     ],
+     "not_contains": [
+      "loose"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "mermaid_links",
+     "id": "click-diagnostics",
+     "only_files": [
+      "diagram.md"
+     ],
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S001",
+       "file": "diagram.md",
+       "line": 10
+      },
+      {
+       "code": "MD2S025",
+       "file": "diagram.md",
+       "line": 11
+      }
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "mermaid_notes",
+     "page": "notes.md",
+     "scope": "article",
+     "id": "notes-deflist-linked",
+     "contains": [
+      "class=\"diagram-notes\"",
+      "data-notes="
+     ],
+     "count": {
+      "<dt": 3
+     }
+    },
+    {
+     "type": "diagnostics",
+     "feature": "mermaid_notes",
+     "id": "unmatched-note-term",
+     "only_files": [
+      "notes.md"
+     ],
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S025",
+       "file": "notes.md",
+       "line": 14
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

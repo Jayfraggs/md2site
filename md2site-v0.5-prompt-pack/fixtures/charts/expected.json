@@ -1,0 +1,82 @@
+{
+ "name": "charts",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "default",
+   "config": {},
+   "cases": [
+    {
+     "type": "html",
+     "feature": "charts",
+     "page": "charts.md",
+     "scope": "article",
+     "id": "bar-and-line",
+     "regex": [
+      "<title[^>]*>API p95 latency \\(ms\\)</title>",
+      "<figcaption>Lower is better</figcaption>"
+     ],
+     "count": {
+      "class=\"chart chart-bar\"": 2,
+      "class=\"chart-bar-rect\"": 7,
+      "class=\"chart chart-line\"": 1,
+      "class=\"chart-line-path\"": 2,
+      "class=\"chart chart-sparkline\"": 1,
+      "role=\"img\"": 4,
+      "<details class=\"chart-data\">": 4,
+      "class=\"chart-error\"": 1
+     },
+     "not_contains": [
+      "<script"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "charts",
+     "page": "charts.md",
+     "scope": "article",
+     "id": "chart-title-escaping",
+     "contains": [
+      "&lt;b&gt;x&lt;/b&gt;"
+     ],
+     "not_contains": [
+      "<b>x</b>"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "charts",
+     "id": "bad-chart-data",
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S024",
+       "file": "charts.md",
+       "line": 33
+      }
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "stats",
+     "page": "stats.md",
+     "scope": "article",
+     "id": "stats-structure",
+     "regex": [
+      "class=\"stat-value\">184 ms<",
+      "class=\"stat-label\">API p95 latency<",
+      "class=\"stat-delta\">↓ 12% wk/wk<"
+     ],
+     "count": {
+      "class=\"stat\"": 3,
+      "data-trend=\"good\"": 2,
+      "data-trend=\"bad\"": 1
+     },
+     "contains": [
+      "class=\"stats\""
+     ]
+    }
+   ]
+  }
+ ]
+}

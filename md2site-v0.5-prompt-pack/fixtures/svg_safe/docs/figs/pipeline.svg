@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40" width="120" height="40"><title>Pipeline</title><rect x="2" y="2" width="116" height="36" rx="6" fill="var(--accent)"/><script>alert(1)</script><text x="14" y="26" fill="#fff">build</text></svg>

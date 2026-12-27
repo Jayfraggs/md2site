@@ -1,0 +1,193 @@
+{
+ "name": "widgets",
+ "docs": "docs",
+ "groups": [
+  {
+   "id": "enabled",
+   "config": {
+    "widgets": {
+     "enabled": true
+    }
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "widgets",
+     "page": "widget.md",
+     "scope": "article",
+     "id": "iframe-sandbox-and-markup",
+     "regex": [
+      "<iframe class=\"widget-frame\"[^>]*sandbox=\"allow-scripts\"",
+      "<iframe[^>]*title=\"Rate-limit tuner\"",
+      "<iframe[^>]*height=\"320\"",
+      "<iframe[^>]*srcdoc=\""
+     ],
+     "not_contains": [
+      "allow-same-origin",
+      "allow-top-navigation",
+      "allow-popups"
+     ],
+     "count": {
+      "<iframe": 1
+     }
+    },
+    {
+     "type": "html",
+     "feature": "widgets",
+     "page": "widget.md",
+     "scope": "article",
+     "id": "srcdoc-carries-csp-and-sdk",
+     "regex": [
+      "connect-src (?:'|&#x27;|&#39;)none",
+      "default-src (?:'|&#x27;|&#39;)none"
+     ],
+     "contains": [
+      "Content-Security-Policy",
+      "md2site-widget-sdk"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "widgets",
+     "page": "widget.md",
+     "scope": "article",
+     "id": "host-toolbar-and-source",
+     "regex": [
+      "class=\"widget-toolbar\"[^>]*hidden",
+      "class=\"widget-copy\"[^>]*disabled"
+     ],
+     "contains": [
+      "class=\"widget-download\"",
+      "class=\"widget-reset\"",
+      "class=\"widget-source\"",
+      "data-widget-id=",
+      "<noscript>"
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "widget_escaping",
+     "page": "widget_hostile.md",
+     "scope": "article",
+     "id": "hostile-body-cannot-break-out",
+     "not_contains": [
+      "</iframe><script>alert(1)</script>",
+      "<img src=\"x\" onerror"
+     ],
+     "contains": [
+      "&lt;/iframe&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
+     ],
+     "count": {
+      "<iframe": 1
+     }
+    },
+    {
+     "type": "html",
+     "feature": "widget_escaping",
+     "page": "widget_hostile.md",
+     "scope": "article",
+     "id": "title-escaped",
+     "not_contains": [
+      "<b>bold</b>"
+     ],
+     "contains": [
+      "&lt;b&gt;bold&lt;/b&gt;"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "widgets",
+     "id": "remote-script-noticed",
+     "contains_code": "MD2S023"
+    },
+    {
+     "type": "diagnostics",
+     "feature": "widgets",
+     "id": "bad-widget-single-diagnostic",
+     "only_files": [
+      "widget_bad.md"
+     ],
+     "exact": true,
+     "expect": [
+      {
+       "code": "MD2S029",
+       "file": "widget_bad.md",
+       "line": 3
+      }
+     ]
+    },
+    {
+     "type": "html",
+     "feature": "widgets",
+     "page": "widget_bad.md",
+     "scope": "article",
+     "id": "bad-widget-falls-back-to-code",
+     "not_contains": [
+      "<iframe"
+     ],
+     "contains": [
+      "too tall and unknown param"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "disabled",
+   "config": {
+    "widgets": {
+     "enabled": false
+    }
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "widget_policy",
+     "page": "widget.md",
+     "scope": "article",
+     "id": "disabled-renders-code",
+     "not_contains": [
+      "<iframe",
+      "srcdoc"
+     ],
+     "contains": [
+      "md2site.ready"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "widget_policy",
+     "id": "disabled-notice",
+     "contains_code": "MD2S030"
+    }
+   ]
+  },
+  {
+   "id": "sanitize-default-off",
+   "config": {
+    "html_policy": "sanitize"
+   },
+   "cases": [
+    {
+     "type": "html",
+     "feature": "widget_policy",
+     "page": "widget.md",
+     "scope": "article",
+     "id": "disabled-renders-code",
+     "not_contains": [
+      "<iframe",
+      "srcdoc"
+     ],
+     "contains": [
+      "md2site.ready"
+     ]
+    },
+    {
+     "type": "diagnostics",
+     "feature": "widget_policy",
+     "id": "disabled-notice",
+     "contains_code": "MD2S030"
+    }
+   ]
+  }
+ ]
+}
